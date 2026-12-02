@@ -44,6 +44,8 @@ static void task_exit(void) {
 }
 
 static void task_trampoline(void) {
+    /* Interrupt gates clear IF; new tasks must re-enable timer preemption. */
+    __asm__ volatile ("sti" : : : "memory");
     asteroid_serial_write("ASTEROID OS: PREEMPTIVE_TASK_STARTED\r\n");
     asteroid_task_entry_t entry = current_task->entry;
     void *argument = current_task->argument;
