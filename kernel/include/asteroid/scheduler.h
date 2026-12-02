@@ -1,0 +1,17 @@
+#ifndef ASTEROID_SCHEDULER_H
+#define ASTEROID_SCHEDULER_H
+
+#include <stdbool.h>
+#include <stdint.h>
+
+typedef void (*asteroid_task_entry_t)(void *argument);
+
+#define ASTEROID_SCHEDULER_MAX_TASKS 8U
+#define ASTEROID_TASK_STACK_SIZE (16U * 1024U)
+
+bool asteroid_scheduler_init(void);
+int asteroid_scheduler_create(asteroid_task_entry_t entry, void *argument);
+void asteroid_scheduler_yield(void);
+uint32_t asteroid_scheduler_task_count(void);
+
+#endif

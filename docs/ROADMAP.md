@@ -17,7 +17,8 @@
 - [x] Interrupt descriptor table and exception handling
 - [x] PIT timer and hardware interrupt delivery
 - [x] Kernel heap and core diagnostics
-- [ ] Basic preemptive scheduler and context switching
+- [ ] Cooperative task scheduler and context switching (implementation in validation)
+- [ ] Timer-driven preemptive scheduling and safe interrupt-frame switching
 
 ## Stage 3 — OS services
 - [ ] Processes, system calls, and multitasking

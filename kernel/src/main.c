@@ -8,6 +8,7 @@
 #include <asteroid/heap.h>
 #include <asteroid/timer.h>
 #include <asteroid/keyboard.h>
+#include <asteroid/scheduler.h>
 
 __attribute__((used, section(".limine_requests")))
 static volatile uint64_t base_revision[] = LIMINE_BASE_REVISION(6);
@@ -244,6 +245,42 @@ void kmain(void) {
         halt_forever();
     }
     asteroid_serial_write("ASTEROID OS: PIT_TIMER_TICK_OK\r\n");
+
+    if (!asteroid_scheduler_init()) {
+        asteroid_serial_write("ASTEROID OS: SCHEDULER_INIT_FAILED\r\n");
+        halt_forever();
+    }
+    asteroid_serial_write("ASTEROID OS: SCHEDULER_INIT_OK\r\n");
+
+    static volatile uint32_t scheduler_task_a_runs;
+    static volatile uint32_t scheduler_task_b_runs;
+    void scheduler_test_task_a(void *argument) {
+        (void)argument;
+        for (uint32_t i = 0; i < 3; i++) {
+            scheduler_task_a_runs++;
+            asteroid_scheduler_yield();
+        }
+    }
+    void scheduler_test_task_b(void *argument) {
+        (void)argument;
+        for (uint32_t i = 0; i < 3; i++) {
+            scheduler_task_b_runs++;
+            asteroid_scheduler_yield();
+        }
+    }
+    if (asteroid_scheduler_create(scheduler_test_task_a, NULL) < 0 ||
+        asteroid_scheduler_create(scheduler_test_task_b, NULL) < 0 ||
+        asteroid_scheduler_task_count() != 3U) {
+        asteroid_serial_write("ASTEROID OS: SCHEDULER_CREATE_FAILED\r\n");
+        halt_forever();
+    }
+    asteroid_scheduler_yield();
+    asteroid_serial_write("ASTEROID OS: CONTEXT_SWITCH_RETURNED\r\n");
+    if (scheduler_task_a_runs != 3U || scheduler_task_b_runs != 3U) {
+        asteroid_serial_write("ASTEROID OS: SCHEDULER_ROUND_ROBIN_FAILED\r\n");
+        halt_forever();
+    }
+    asteroid_serial_write("ASTEROID OS: SCHEDULER_ROUND_ROBIN_OK\r\n");
 #if defined(ASTEROID_TEST_DIVIDE)
     asteroid_serial_write("ASTEROID OS: triggering divide-by-zero test.\r\n");
     __asm__ volatile ("xorq %%rcx, %%rcx; movq $1, %%rax; xorq %%rdx, %%rdx; divq %%rcx"
