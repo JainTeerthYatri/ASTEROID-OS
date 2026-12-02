@@ -12,40 +12,45 @@ struct interrupt_frame {
     uint64_t vector, error_code, rip, cs, rflags;
 };
 
-struct __attribute__((packed)) gdt_pointer {
-    uint16_t limit;
-    uint64_t base;
-};
-
+struct __attribute__((packed)) gdt_pointer { uint16_t limit; uint64_t base; };
 struct __attribute__((packed)) idt_entry {
-    uint16_t offset_low;
-    uint16_t selector;
-    uint8_t ist;
-    uint8_t type_attributes;
+    uint16_t offset_low, selector;
+    uint8_t ist, type_attributes;
     uint16_t offset_mid;
-    uint32_t offset_high;
-    uint32_t reserved;
+    uint32_t offset_high, reserved;
+};
+struct __attribute__((packed)) idt_pointer { uint16_t limit; uint64_t base; };
+
+struct __attribute__((packed)) tss64 {
+    uint32_t reserved0;
+    uint64_t rsp0, rsp1, rsp2;
+    uint64_t reserved1;
+    uint64_t ist1, ist2, ist3, ist4, ist5, ist6, ist7;
+    uint64_t reserved2;
+    uint16_t reserved3;
+    uint16_t io_map_base;
 };
 
-struct __attribute__((packed)) idt_pointer {
-    uint16_t limit;
-    uint64_t base;
-};
-
-static uint64_t gdt[3] __attribute__((aligned(16))) = {
-    0x0000000000000000ULL,
-    0x00AF9A000000FFFFULL,
-    0x00CF92000000FFFFULL
-};
-
+static uint64_t gdt[7] __attribute__((aligned(16)));
+static struct tss64 tss __attribute__((aligned(16)));
 static struct idt_entry idt[256] __attribute__((aligned(16)));
 
 extern void asteroid_gdt_load(const struct gdt_pointer *pointer);
 extern void asteroid_isr_stub_table(void);
+extern void asteroid_isr128(void);
+
+static void gdt_set_tss(uint64_t base, uint32_t limit) {
+    gdt[5] = ((uint64_t)(limit & 0xFFFFU)) |
+             ((base & 0xFFFFFFULL) << 16) |
+             (0x89ULL << 40) |
+             ((uint64_t)((limit >> 16) & 0x0FU) << 48) |
+             (((base >> 24) & 0xFFULL) << 56);
+    gdt[6] = base >> 32;
+}
 
 static void idt_set_gate(uint8_t vector, uintptr_t handler) {
     idt[vector].offset_low = (uint16_t)(handler & 0xFFFF);
-    idt[vector].selector = 0x08;
+    idt[vector].selector = ASTEROID_KERNEL_CODE_SELECTOR;
     idt[vector].ist = 0;
     idt[vector].type_attributes = 0x8E;
     idt[vector].offset_mid = (uint16_t)((handler >> 16) & 0xFFFF);
@@ -54,6 +59,16 @@ static void idt_set_gate(uint8_t vector, uintptr_t handler) {
 }
 
 void asteroid_gdt_init(void) {
+    gdt[0] = 0;
+    gdt[1] = 0x00AF9A000000FFFFULL; /* Ring 0 code. */
+    gdt[2] = 0x00CF92000000FFFFULL; /* Ring 0 data. */
+    gdt[3] = 0x00CFF2000000FFFFULL; /* Ring 3 data. */
+    gdt[4] = 0x00AFFA000000FFFFULL; /* Ring 3 code. */
+
+    __asm__ volatile ("mov %%rsp, %0" : "=r"(tss.rsp0));
+    tss.io_map_base = sizeof(tss);
+    gdt_set_tss((uint64_t)(uintptr_t)&tss, sizeof(tss) - 1U);
+
     struct gdt_pointer pointer = {
         .limit = (uint16_t)(sizeof(gdt) - 1),
         .base = (uint64_t)(uintptr_t)gdt
@@ -66,16 +81,13 @@ void asteroid_idt_init(void) {
     for (uint16_t vector = 0; vector < 34; vector++) {
         idt_set_gate((uint8_t)vector, stubs[vector]);
     }
-
-    extern void asteroid_isr128(void);
     idt_set_gate(128, (uintptr_t)asteroid_isr128);
-    idt[128].type_attributes = 0xEE; /* Present, DPL 3, 64-bit interrupt gate. */
+    idt[128].type_attributes = 0xEE;
 
     struct idt_pointer pointer = {
         .limit = (uint16_t)(sizeof(idt) - 1),
         .base = (uint64_t)(uintptr_t)idt
     };
-
     __asm__ volatile ("lidt %0" : : "m"(pointer));
 }
 
@@ -105,21 +117,13 @@ void asteroid_exception_dispatch(struct interrupt_frame *frame) {
         "Hypervisor Injection Exception", "VMM Communication Exception",
         "Security Exception", "Reserved"
     };
-
     asteroid_serial_write("\r\nASTEROID OS: CPU EXCEPTION: ");
-    if (frame->vector < 32) {
-        asteroid_serial_write(names[frame->vector]);
-    } else {
-        asteroid_serial_write("Unknown");
-    }
-    if (frame->vector == 0) {
+    if (frame->vector < 32) asteroid_serial_write(names[frame->vector]);
+    else asteroid_serial_write("Unknown");
+    if (frame->vector == 0)
         asteroid_serial_write("\r\nASTEROID OS: TEST_DIVIDE_EXCEPTION_OK\r\n");
-    } else if (frame->vector == 6) {
+    else if (frame->vector == 6)
         asteroid_serial_write("\r\nASTEROID OS: TEST_INVALID_OPCODE_EXCEPTION_OK\r\n");
-    }
     asteroid_serial_write("\r\nASTEROID OS: exception handler halted the CPU.\r\n");
-
-    for (;;) {
-        __asm__ volatile ("cli; hlt");
-    }
+    for (;;) __asm__ volatile ("cli; hlt");
 }
