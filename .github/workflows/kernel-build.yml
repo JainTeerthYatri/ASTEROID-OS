@@ -84,6 +84,8 @@ jobs:
             grep -q "ASTEROID OS: HEAP_BASIC_ALLOC_OK" "$log"
             grep -q "ASTEROID OS: HEAP_FREE_COALESCE_OK" "$log"
             grep -q "ASTEROID OS: HEAP_ARENA_RECLAIM_OK" "$log"
+            grep -q "ASTEROID OS: PIT_TIMER_INIT_OK" "$log"
+            grep -q "ASTEROID OS: PIT_TIMER_TICK_OK" "$log"
             if [ "$qemu_status" -ne 124 ] && [ "$qemu_status" -ne 0 ]; then
               echo "$label QEMU exited unexpectedly with status $qemu_status"
               exit 1
