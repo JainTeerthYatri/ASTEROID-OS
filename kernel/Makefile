@@ -31,8 +31,11 @@ $(BUILD_DIR)/vmm.o: kernel/mm/vmm.c | $(BUILD_DIR)
 $(BUILD_DIR)/heap.o: kernel/mm/heap.c | $(BUILD_DIR)
 	$(CC) $(CFLAGS) -c $< -o $@
 
-$(BUILD_DIR)/asteroid-kernel.elf: $(BUILD_DIR)/main.o $(BUILD_DIR)/descriptors.o $(BUILD_DIR)/interrupts.o $(BUILD_DIR)/pmm.o $(BUILD_DIR)/vmm.o $(BUILD_DIR)/heap.o kernel/linker.ld
-	$(LD) $(LDFLAGS) -o $@ $(BUILD_DIR)/main.o $(BUILD_DIR)/descriptors.o $(BUILD_DIR)/interrupts.o $(BUILD_DIR)/pmm.o $(BUILD_DIR)/vmm.o $(BUILD_DIR)/heap.o
+$(BUILD_DIR)/timer.o: kernel/arch/x86_64/timer.c | $(BUILD_DIR)
+	$(CC) $(CFLAGS) -c $< -o $@
+
+$(BUILD_DIR)/asteroid-kernel.elf: $(BUILD_DIR)/main.o $(BUILD_DIR)/descriptors.o $(BUILD_DIR)/interrupts.o $(BUILD_DIR)/pmm.o $(BUILD_DIR)/vmm.o $(BUILD_DIR)/heap.o $(BUILD_DIR)/timer.o kernel/linker.ld
+	$(LD) $(LDFLAGS) -o $@ $(BUILD_DIR)/main.o $(BUILD_DIR)/descriptors.o $(BUILD_DIR)/interrupts.o $(BUILD_DIR)/pmm.o $(BUILD_DIR)/vmm.o $(BUILD_DIR)/heap.o $(BUILD_DIR)/timer.o
 
 clean:
 	rm -rf build build-divide build-invalid
