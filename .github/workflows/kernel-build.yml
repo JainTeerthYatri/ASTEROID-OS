@@ -27,6 +27,11 @@ jobs:
       - name: Build production kernel
         run: make -f kernel/Makefile CC=x86_64-linux-gnu-gcc LD=x86_64-linux-gnu-ld
 
+      - name: Inspect kernel symbols and load segments
+        run: |
+          x86_64-linux-gnu-nm -n build/asteroid-kernel.elf | grep -E 'asteroid_(enter_user_mode|user_return_trampoline|isr128)| kmain' || true
+          x86_64-linux-gnu-readelf -l build/asteroid-kernel.elf
+
       - name: Build Limine host utility
         run: |
           mkdir -p tools/limine
@@ -116,6 +121,7 @@ jobs:
 
       - name: Upload kernels, ISOs, and serial logs
         uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: asteroid-os-kernel-self-tests
           path: |
