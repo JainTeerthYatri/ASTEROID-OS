@@ -1,0 +1,38 @@
+#ifndef ASTEROID_PROCESS_H
+#define ASTEROID_PROCESS_H
+
+#include <stdbool.h>
+#include <stdint.h>
+#include <asteroid/scheduler.h>
+
+#define ASTEROID_PROCESS_MAX ASTEROID_SCHEDULER_MAX_TASKS
+#define ASTEROID_PROCESS_NAME_MAX 24U
+
+typedef uint32_t asteroid_pid_t;
+typedef void (*asteroid_process_entry_t)(void *argument);
+
+typedef enum {
+    ASTEROID_PROCESS_UNUSED = 0,
+    ASTEROID_PROCESS_READY,
+    ASTEROID_PROCESS_RUNNING,
+    ASTEROID_PROCESS_EXITED
+} asteroid_process_state_t;
+
+typedef struct {
+    asteroid_pid_t pid;
+    asteroid_pid_t parent_pid;
+    asteroid_process_state_t state;
+    int32_t exit_code;
+    char name[ASTEROID_PROCESS_NAME_MAX];
+} asteroid_process_info_t;
+
+bool asteroid_process_init(void);
+asteroid_pid_t asteroid_process_create(const char *name,
+                                       asteroid_process_entry_t entry,
+                                       void *argument);
+asteroid_pid_t asteroid_process_current_pid(void);
+uint32_t asteroid_process_count(void);
+bool asteroid_process_get_info(asteroid_pid_t pid,
+                               asteroid_process_info_t *out_info);
+
+#endif
