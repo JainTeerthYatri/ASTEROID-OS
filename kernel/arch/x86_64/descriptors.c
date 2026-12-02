@@ -31,7 +31,7 @@ struct __attribute__((packed)) tss64 {
     uint16_t io_map_base;
 };
 
-static uint64_t gdt[7] __attribute__((aligned(16)));
+static uint64_t gdt[8] __attribute__((aligned(16)));
 static struct tss64 tss __attribute__((aligned(16)));
 static struct idt_entry idt[256] __attribute__((aligned(16)));
 
@@ -40,12 +40,12 @@ extern void asteroid_isr_stub_table(void);
 extern void asteroid_isr128(void);
 
 static void gdt_set_tss(uint64_t base, uint32_t limit) {
-    gdt[5] = ((uint64_t)(limit & 0xFFFFU)) |
+    gdt[6] = ((uint64_t)(limit & 0xFFFFU)) |
              ((base & 0xFFFFFFULL) << 16) |
              (0x89ULL << 40) |
              ((uint64_t)((limit >> 16) & 0x0FU) << 48) |
              (((base >> 24) & 0xFFULL) << 56);
-    gdt[6] = base >> 32;
+    gdt[7] = base >> 32;
 }
 
 static void idt_set_gate(uint8_t vector, uintptr_t handler) {
@@ -62,8 +62,9 @@ void asteroid_gdt_init(void) {
     gdt[0] = 0;
     gdt[1] = 0x00AF9A000000FFFFULL; /* Ring 0 code. */
     gdt[2] = 0x00CF92000000FFFFULL; /* Ring 0 data. */
-    gdt[3] = 0x00CFF2000000FFFFULL; /* Ring 3 data. */
+    gdt[3] = 0x00CFF2000000FFFFULL; /* Legacy user data slot, unused. */
     gdt[4] = 0x00AFFA000000FFFFULL; /* Ring 3 code. */
+    gdt[5] = 0x008FF3000000FFFFULL; /* Ring 3 writable stack data, accessed, 64-bit. */
 
     __asm__ volatile ("mov %%rsp, %0" : "=r"(tss.rsp0));
     tss.io_map_base = sizeof(tss);
