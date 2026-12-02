@@ -7,6 +7,7 @@
 
 #define ASTEROID_PROCESS_MAX ASTEROID_SCHEDULER_MAX_TASKS
 #define ASTEROID_PROCESS_NAME_MAX 24U
+#define ASTEROID_PROCESS_KERNEL_STACK_SIZE 2048U
 
 typedef uint32_t asteroid_pid_t;
 typedef void (*asteroid_process_entry_t)(void *argument);
@@ -31,6 +32,7 @@ asteroid_pid_t asteroid_process_create(const char *name,
                                        asteroid_process_entry_t entry,
                                        void *argument);
 asteroid_pid_t asteroid_process_current_pid(void);
+uintptr_t asteroid_process_kernel_stack_top(asteroid_pid_t pid);
 uint32_t asteroid_process_count(void);
 bool asteroid_process_get_info(asteroid_pid_t pid,
                                asteroid_process_info_t *out_info);
