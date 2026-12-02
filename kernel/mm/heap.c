@@ -115,7 +115,9 @@ void *asteroid_kmalloc(size_t requested_size) {
                 }
 
                 size_t remainder = block->size - size;
+                bool did_split = false;
                 if (remainder >= block_header_size() + MIN_SPLIT_SIZE) {
+                    did_split = true;
                     uint8_t *payload = (uint8_t *)block + block_header_size();
                     heap_block_t *split = (heap_block_t *)(payload + size);
                     split->size = remainder - block_header_size();
@@ -133,7 +135,7 @@ void *asteroid_kmalloc(size_t requested_size) {
                 }
 
                 block->free = false;
-                free_bytes -= block->size;
+                free_bytes -= block->size + (did_split ? block_header_size() : 0);
                 return (uint8_t *)block + block_header_size();
             }
         }
