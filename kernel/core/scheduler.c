@@ -59,8 +59,7 @@ int asteroid_scheduler_create(asteroid_task_entry_t entry, void *argument) {
         if (tasks[i].state != TASK_UNUSED) continue;
 
         uintptr_t top = (uintptr_t)&task_stacks[i - 1U][ASTEROID_TASK_STACK_SIZE];
-        top &= ~(uintptr_t)0xFULL;
-        top |= 0x8ULL; /* SysV AMD64 function-entry stack alignment. */
+        top = (top & ~(uintptr_t)0xFULL) - 8ULL; /* SysV AMD64 function-entry stack alignment. */
         struct asteroid_interrupt_frame *frame =
             (struct asteroid_interrupt_frame *)(top - sizeof(*frame));
 
