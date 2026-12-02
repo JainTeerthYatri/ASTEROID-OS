@@ -92,6 +92,9 @@ jobs:
             grep -q "ASTEROID OS: PREEMPTIVE_TASK_STARTED" "$log"
             grep -q "ASTEROID OS: PREEMPTIVE_CONTEXT_SWITCH_RETURNED" "$log"
             grep -q "ASTEROID OS: PREEMPTIVE_SCHEDULER_ROUND_ROBIN_OK" "$log"
+            grep -q "ASTEROID OS: PROCESS_INIT_OK" "$log"
+            grep -q "ASTEROID OS: PROCESS_CREATE_OK" "$log"
+            grep -q "ASTEROID OS: PROCESS_LIFECYCLE_OK" "$log"
             if [ "$qemu_status" -ne 124 ] && [ "$qemu_status" -ne 0 ]; then
               echo "$label QEMU exited unexpectedly with status $qemu_status"
               exit 1
