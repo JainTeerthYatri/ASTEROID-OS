@@ -91,10 +91,9 @@ asteroid_isr_common:
     pushq %r15
 
     movq %rsp, %rdi
-    movq %rsp, %r12
     andq $-16, %rsp
     call asteroid_exception_dispatch
-    movq %r12, %rsp
+    movq %rax, %rsp
 
     popq %r15
     popq %r14

@@ -279,9 +279,14 @@ void kmain(void) {
         asteroid_serial_write("ASTEROID OS: SCHEDULER_CREATE_FAILED\r\n");
         halt_forever();
     }
-    asteroid_scheduler_yield();
+    __asm__ volatile ("sti" : : : "memory");
+    while (scheduler_task_a_runs != 3U || scheduler_task_b_runs != 3U) {
+        __asm__ volatile ("hlt" : : : "memory");
+    }
+    __asm__ volatile ("cli" : : : "memory");
     asteroid_serial_write("ASTEROID OS: PREEMPTIVE_CONTEXT_SWITCH_RETURNED\r\n");
-    if (scheduler_task_a_runs != 3U || scheduler_task_b_runs != 3U ||\n        asteroid_scheduler_terminated_count() != 2U) {
+    if (scheduler_task_a_runs != 3U || scheduler_task_b_runs != 3U ||
+        asteroid_scheduler_terminated_count() != 2U) {
         asteroid_serial_write("ASTEROID OS: SCHEDULER_ROUND_ROBIN_FAILED\r\n");
         halt_forever();
     }

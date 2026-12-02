@@ -3,6 +3,7 @@
 #include <asteroid/arch.h>
 #include <asteroid/timer.h>
 #include <asteroid/keyboard.h>
+#include <asteroid/scheduler.h>
 
 struct __attribute__((packed)) gdt_pointer {
     uint16_t limit;
@@ -22,12 +23,6 @@ struct __attribute__((packed)) idt_entry {
 struct __attribute__((packed)) idt_pointer {
     uint16_t limit;
     uint64_t base;
-};
-
-struct interrupt_frame {
-    uint64_t r15, r14, r13, r12, r11, r10, r9, r8;
-    uint64_t rsi, rdi, rbp, rdx, rcx, rbx, rax;
-    uint64_t vector, error_code, rip, cs, rflags;
 };
 
 static uint64_t gdt[3] __attribute__((aligned(16))) = {
@@ -73,14 +68,14 @@ void asteroid_idt_init(void) {
     __asm__ volatile ("lidt %0" : : "m"(pointer));
 }
 
-void asteroid_exception_dispatch(struct interrupt_frame *frame) {
+struct asteroid_interrupt_frame *asteroid_exception_dispatch(struct asteroid_interrupt_frame *frame) {
     if (frame->vector == 32) {
         asteroid_timer_interrupt();
-        return;
+        return asteroid_scheduler_on_timer(frame);
     }
     if (frame->vector == 33) {
         asteroid_keyboard_interrupt();
-        return;
+        return frame;
     }
     static const char *const names[32] = {
         "Divide Error", "Debug", "Non-Maskable Interrupt", "Breakpoint",
