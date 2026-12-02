@@ -1,4 +1,4 @@
-name: ASTEROID OS Kernel Compile Check
+name: ASTEROID OS Boot Pipeline
 
 on:
   push:
@@ -8,14 +8,68 @@ on:
   workflow_dispatch:
 
 jobs:
-  compile-kernel-sources:
+  build-and-boot:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
-      - name: Check out source
+      - name: Check out ASTEROID OS
         uses: actions/checkout@v4
-      - name: Install x86-64 compilation tools
+
+      - name: Install cloud build and test tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y gcc-x86-64-linux-gnu binutils-x86-64-linux-gnu make
-      - name: Compile freestanding kernel sources
-        run: make -f kernel/Makefile CC=x86_64-linux-gnu-gcc
+          sudo apt-get install -y gcc-x86-64-linux-gnu binutils-x86-64-linux-gnu make git curl xorriso qemu-system-x86
+
+      - name: Fetch official Limine protocol headers
+        run: |
+          git clone --depth 1 https://github.com/Limine-Bootloader/limine-protocol.git kernel/limine-protocol
+
+      - name: Build kernel ELF
+        run: make -f kernel/Makefile CC=x86_64-linux-gnu-gcc LD=x86_64-linux-gnu-ld
+
+      - name: Download Limine binary release
+        run: |
+          mkdir -p tools/limine
+          curl -fL https://github.com/Limine-Bootloader/Limine/releases/latest/download/limine-binary.tar.gz -o /tmp/limine-binary.tar.gz
+          tar -xzf /tmp/limine-binary.tar.gz -C tools/limine --strip-components=1
+
+      - name: Create bootable ISO
+        run: |
+          mkdir -p iso_root/boot/limine iso_root/EFI/BOOT
+          cp build/asteroid-kernel.elf iso_root/boot/asteroid-kernel.elf
+          cp boot/limine.conf iso_root/limine.conf
+          cp tools/limine/limine-bios.sys tools/limine/limine-bios-cd.bin tools/limine/limine-uefi-cd.bin iso_root/boot/limine/
+          cp tools/limine/BOOTX64.EFI iso_root/EFI/BOOT/
+          cp tools/limine/BOOTIA32.EFI iso_root/EFI/BOOT/
+          xorriso -as mkisofs -R -r -J \
+            -b boot/limine/limine-bios-cd.bin -no-emul-boot -boot-load-size 4 -boot-info-table \
+            --efi-boot boot/limine/limine-uefi-cd.bin --efi-boot-part --efi-boot-image --protective-msdos-label \
+            iso_root -o build/asteroid-os.iso
+          tools/limine/limine bios-install build/asteroid-os.iso
+
+      - name: Boot ISO in headless QEMU and verify kernel handoff
+        run: |
+          set +e
+          timeout 15s qemu-system-x86_64 \
+            -machine q35 -m 512M -cdrom build/asteroid-os.iso -boot d \
+            -display none -serial file:build/qemu-serial.log -monitor none \
+            -no-reboot -no-shutdown
+          qemu_status=$?
+          set -e
+          cat build/qemu-serial.log
+          if [ "$qemu_status" -ne 124 ] && [ "$qemu_status" -ne 0 ]; then
+            echo "QEMU exited unexpectedly with status $qemu_status"
+            exit 1
+          fi
+          grep -q "ASTEROID OS: BOOT_OK" build/qemu-serial.log
+
+      - name: Upload kernel, ISO, and boot log
+        uses: actions/upload-artifact@v4
+        with:
+          name: asteroid-os-boot-build
+          path: |
+            build/asteroid-kernel.elf
+            build/asteroid-os.iso
+            build/qemu-serial.log
+          if-no-files-found: error
+          retention-days: 7
