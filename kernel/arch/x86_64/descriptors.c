@@ -115,6 +115,16 @@ static void serial_write_hex64(uint64_t value) {
 }
 
 void asteroid_exception_dispatch(struct interrupt_frame *frame) {
+    if (frame->vector == 13) {
+        asteroid_serial_write("\\r\\nASTEROID OS: GP_ERROR=0x");
+        serial_write_hex64(frame->error_code);
+        asteroid_serial_write(" RIP=0x");
+        serial_write_hex64(frame->rip);
+        asteroid_serial_write(" CS=0x");
+        serial_write_hex64(frame->cs);
+        asteroid_serial_write(" RFLAGS=0x");
+        serial_write_hex64(frame->rflags);
+    }
     if (frame->vector == 14) {
         uint64_t cr2;
         __asm__ volatile ("mov %%cr2, %0" : "=r"(cr2));
