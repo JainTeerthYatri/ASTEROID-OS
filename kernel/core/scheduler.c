@@ -73,7 +73,7 @@ int asteroid_scheduler_create(asteroid_task_entry_t entry, void *argument) {
         if (tasks[i].state != TASK_UNUSED) continue;
 
         uintptr_t top = (uintptr_t)&task_stacks[i - 1U][ASTEROID_TASK_STACK_SIZE];
-        top &= ~(uintptr_t)0xFULL;
+        top = (top & ~(uintptr_t)0xFULL) - sizeof(uintptr_t);
         uintptr_t *stack = (uintptr_t *)top;
         stack -= 7;
 
