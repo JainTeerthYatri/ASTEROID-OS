@@ -4,6 +4,7 @@
 #include <asteroid/timer.h>
 #include <asteroid/keyboard.h>
 #include <asteroid/scheduler.h>
+#include <asteroid/syscall.h>
 
 struct interrupt_frame {
     uint64_t r15, r14, r13, r12, r11, r10, r9, r8;
@@ -66,6 +67,10 @@ void asteroid_idt_init(void) {
         idt_set_gate((uint8_t)vector, stubs[vector]);
     }
 
+    extern void asteroid_isr128(void);
+    idt_set_gate(128, (uintptr_t)asteroid_isr128);
+    idt[128].type_attributes = 0xEE; /* Present, DPL 3, 64-bit interrupt gate. */
+
     struct idt_pointer pointer = {
         .limit = (uint16_t)(sizeof(idt) - 1),
         .base = (uint64_t)(uintptr_t)idt
@@ -82,6 +87,10 @@ void asteroid_exception_dispatch(struct interrupt_frame *frame) {
     }
     if (frame->vector == 33) {
         asteroid_keyboard_interrupt();
+        return;
+    }
+    if (frame->vector == 128) {
+        asteroid_syscall_dispatch(frame);
         return;
     }
     static const char *const names[32] = {
