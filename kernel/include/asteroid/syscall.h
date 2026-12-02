@@ -2,6 +2,7 @@
 #define ASTEROID_SYSCALL_H
 
 #include <stdint.h>
+#include <stdbool.h>
 
 typedef enum {
     ASTEROID_SYS_GETPID = 0,
