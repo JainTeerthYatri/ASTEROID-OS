@@ -18,7 +18,7 @@ jobs:
       - name: Install cloud build and test tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y gcc-x86-64-linux-gnu binutils-x86-64-linux-gnu make git curl xorriso qemu-system-x86
+          sudo apt-get install -y build-essential gcc-x86-64-linux-gnu binutils-x86-64-linux-gnu make git curl xorriso qemu-system-x86
 
       - name: Fetch official Limine protocol headers
         run: |
@@ -27,12 +27,14 @@ jobs:
       - name: Build kernel ELF
         run: make -f kernel/Makefile CC=x86_64-linux-gnu-gcc LD=x86_64-linux-gnu-ld
 
-      - name: Download Limine binary release
+      - name: Download and build Limine host utility
         run: |
           mkdir -p tools/limine
           curl -fL https://github.com/Limine-Bootloader/Limine/releases/latest/download/limine-binary.tar.gz -o /tmp/limine-binary.tar.gz
           tar -xzf /tmp/limine-binary.tar.gz -C tools/limine --strip-components=1
-          echo "Extracted Limine files:"
+          echo "Building Limine host utility from the release source..."
+          make -C tools/limine
+          echo "Limine files after build:"
           find tools/limine -maxdepth 3 -type f -print
 
       - name: Create bootable ISO
@@ -49,7 +51,7 @@ jobs:
             iso_root -o build/asteroid-os.iso
           LIMINE_BIN="$(find tools/limine -type f -name limine -perm -u+x -print -quit)"
           if [ -z "$LIMINE_BIN" ]; then
-            echo "Limine installer executable was not found in the downloaded release archive."
+            echo "Limine host utility build did not produce an executable named limine."
             find tools/limine -maxdepth 4 -type f -print
             exit 1
           fi
