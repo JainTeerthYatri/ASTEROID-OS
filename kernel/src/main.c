@@ -5,6 +5,7 @@
 #include <asteroid/arch.h>
 #include <asteroid/pmm.h>
 #include <asteroid/vmm.h>
+#include <asteroid/heap.h>
 
 __attribute__((used, section(".limine_requests")))
 static volatile uint64_t base_revision[] = LIMINE_BASE_REVISION(6);
@@ -133,6 +134,55 @@ void kmain(void) {
         halt_forever();
     }
     asteroid_serial_write("ASTEROID OS: VMM_UNMAP_OK\r\n");
+
+    if (!asteroid_heap_init()) {
+        asteroid_serial_write("ASTEROID OS: HEAP_INIT_FAILED\r\n");
+        halt_forever();
+    }
+    asteroid_serial_write("ASTEROID OS: HEAP_INIT_OK\r\n");
+
+    void *heap_a = asteroid_kmalloc(64);
+    void *heap_b = asteroid_kmalloc(128);
+    void *heap_c = asteroid_kmalloc(256);
+    if (heap_a == NULL || heap_b == NULL || heap_c == NULL ||
+        ((uintptr_t)heap_a & 15U) != 0 ||
+        ((uintptr_t)heap_b & 15U) != 0 ||
+        ((uintptr_t)heap_c & 15U) != 0) {
+        asteroid_serial_write("ASTEROID OS: HEAP_BASIC_ALLOC_FAILED\r\n");
+        halt_forever();
+    }
+
+    ((volatile uint8_t *)heap_a)[0] = 0xA1;
+    ((volatile uint8_t *)heap_b)[127] = 0xB2;
+    ((volatile uint8_t *)heap_c)[255] = 0xC3;
+    if (((volatile uint8_t *)heap_a)[0] != 0xA1 ||
+        ((volatile uint8_t *)heap_b)[127] != 0xB2 ||
+        ((volatile uint8_t *)heap_c)[255] != 0xC3) {
+        asteroid_serial_write("ASTEROID OS: HEAP_DATA_CHECK_FAILED\r\n");
+        halt_forever();
+    }
+    asteroid_serial_write("ASTEROID OS: HEAP_BASIC_ALLOC_OK\r\n");
+
+    if (!asteroid_kfree(heap_b) || !asteroid_kfree(heap_a) ||
+        !asteroid_kfree(heap_c) || asteroid_kfree(heap_c)) {
+        asteroid_serial_write("ASTEROID OS: HEAP_FREE_COALESCE_FAILED\r\n");
+        halt_forever();
+    }
+    asteroid_serial_write("ASTEROID OS: HEAP_FREE_COALESCE_OK\r\n");
+
+    void *large_a = asteroid_kmalloc(3000);
+    void *large_b = asteroid_kmalloc(3000);
+    if (large_a == NULL || large_b == NULL ||
+        asteroid_heap_arena_count() < 2) {
+        asteroid_serial_write("ASTEROID OS: HEAP_MULTI_ARENA_FAILED\r\n");
+        halt_forever();
+    }
+    if (!asteroid_kfree(large_a) || !asteroid_kfree(large_b) ||
+        asteroid_heap_arena_count() != 1) {
+        asteroid_serial_write("ASTEROID OS: HEAP_ARENA_RECLAIM_FAILED\r\n");
+        halt_forever();
+    }
+    asteroid_serial_write("ASTEROID OS: HEAP_ARENA_RECLAIM_OK\r\n");
 #if defined(ASTEROID_TEST_DIVIDE)
     asteroid_serial_write("ASTEROID OS: triggering divide-by-zero test.\r\n");
     __asm__ volatile ("xorq %%rcx, %%rcx; movq $1, %%rax; xorq %%rdx, %%rdx; divq %%rcx"
