@@ -5,6 +5,12 @@
 #include <asteroid/keyboard.h>
 #include <asteroid/scheduler.h>
 
+struct interrupt_frame {
+    uint64_t r15, r14, r13, r12, r11, r10, r9, r8;
+    uint64_t rsi, rdi, rbp, rdx, rcx, rbx, rax;
+    uint64_t vector, error_code, rip, cs, rflags;
+};
+
 struct __attribute__((packed)) gdt_pointer {
     uint16_t limit;
     uint64_t base;
@@ -68,14 +74,15 @@ void asteroid_idt_init(void) {
     __asm__ volatile ("lidt %0" : : "m"(pointer));
 }
 
-struct asteroid_interrupt_frame *asteroid_exception_dispatch(struct asteroid_interrupt_frame *frame) {
+void asteroid_exception_dispatch(struct interrupt_frame *frame) {
     if (frame->vector == 32) {
         asteroid_timer_interrupt();
-        return asteroid_scheduler_on_timer(frame);
+        asteroid_scheduler_on_timer();
+        return;
     }
     if (frame->vector == 33) {
         asteroid_keyboard_interrupt();
-        return frame;
+        return;
     }
     static const char *const names[32] = {
         "Divide Error", "Debug", "Non-Maskable Interrupt", "Breakpoint",

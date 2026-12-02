@@ -76,7 +76,7 @@ static void scheduler_test_task_a(void *argument) {
     (void)argument;
     for (uint32_t i = 0; i < 3; i++) {
         uint64_t start = asteroid_timer_ticks();
-        while (asteroid_timer_ticks() == start) __asm__ volatile ("pause");
+        while (asteroid_timer_ticks() < start + 3U) __asm__ volatile ("pause");
         scheduler_task_a_runs++;
     }
 }
@@ -85,7 +85,7 @@ static void scheduler_test_task_b(void *argument) {
     (void)argument;
     for (uint32_t i = 0; i < 3; i++) {
         uint64_t start = asteroid_timer_ticks();
-        while (asteroid_timer_ticks() == start) __asm__ volatile ("pause");
+        while (asteroid_timer_ticks() < start + 3U) __asm__ volatile ("pause");
         scheduler_task_b_runs++;
     }
 }
