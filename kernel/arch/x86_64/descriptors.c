@@ -1,0 +1,99 @@
+#include <stddef.h>
+#include <stdint.h>
+#include <asteroid/arch.h>
+
+struct __attribute__((packed)) gdt_pointer {
+    uint16_t limit;
+    uint64_t base;
+};
+
+struct __attribute__((packed)) idt_entry {
+    uint16_t offset_low;
+    uint16_t selector;
+    uint8_t ist;
+    uint8_t type_attributes;
+    uint16_t offset_mid;
+    uint32_t offset_high;
+    uint32_t reserved;
+};
+
+struct __attribute__((packed)) idt_pointer {
+    uint16_t limit;
+    uint64_t base;
+};
+
+struct interrupt_frame {
+    uint64_t r15, r14, r13, r12, r11, r10, r9, r8;
+    uint64_t rsi, rdi, rbp, rdx, rcx, rbx, rax;
+    uint64_t vector, error_code, rip, cs, rflags;
+};
+
+static uint64_t gdt[3] __attribute__((aligned(16))) = {
+    0x0000000000000000ULL,
+    0x00AF9A000000FFFFULL,
+    0x00AF92000000FFFFULL
+};
+
+static struct idt_entry idt[256] __attribute__((aligned(16)));
+
+extern void asteroid_gdt_load(const struct gdt_pointer *pointer);
+extern void asteroid_isr_stub_table(void);
+
+static void idt_set_gate(uint8_t vector, uintptr_t handler) {
+    idt[vector].offset_low = (uint16_t)(handler & 0xFFFF);
+    idt[vector].selector = 0x08;
+    idt[vector].ist = 0;
+    idt[vector].type_attributes = 0x8E;
+    idt[vector].offset_mid = (uint16_t)((handler >> 16) & 0xFFFF);
+    idt[vector].offset_high = (uint32_t)((handler >> 32) & 0xFFFFFFFF);
+    idt[vector].reserved = 0;
+}
+
+void asteroid_gdt_init(void) {
+    struct gdt_pointer pointer = {
+        .limit = (uint16_t)(sizeof(gdt) - 1),
+        .base = (uint64_t)(uintptr_t)gdt
+    };
+    asteroid_gdt_load(&pointer);
+}
+
+void asteroid_idt_init(void) {
+    uintptr_t *stubs = (uintptr_t *)&asteroid_isr_stub_table;
+    for (uint16_t vector = 0; vector < 32; vector++) {
+        idt_set_gate((uint8_t)vector, stubs[vector]);
+    }
+
+    struct idt_pointer pointer = {
+        .limit = (uint16_t)(sizeof(idt) - 1),
+        .base = (uint64_t)(uintptr_t)idt
+    };
+
+    __asm__ volatile ("lidt %0" : : "m"(pointer));
+}
+
+void asteroid_exception_dispatch(struct interrupt_frame *frame) {
+    static const char *const names[32] = {
+        "Divide Error", "Debug", "Non-Maskable Interrupt", "Breakpoint",
+        "Overflow", "Bound Range", "Invalid Opcode", "Device Not Available",
+        "Double Fault", "Coprocessor Segment Overrun", "Invalid TSS",
+        "Segment Not Present", "Stack-Segment Fault", "General Protection Fault",
+        "Page Fault", "Reserved", "x87 Floating-Point Exception",
+        "Alignment Check", "Machine Check", "SIMD Floating-Point Exception",
+        "Virtualization Exception", "Control Protection Exception", "Reserved",
+        "Reserved", "Reserved", "Reserved", "Reserved", "Reserved",
+        "Hypervisor Injection Exception", "VMM Communication Exception",
+        "Security Exception", "Reserved"
+    };
+
+    asteroid_serial_write("\r\nASTEROID OS: CPU EXCEPTION: ");
+    if (frame->vector < 32) {
+        asteroid_serial_write(names[frame->vector]);
+    } else {
+        asteroid_serial_write("Unknown");
+    }
+    asteroid_serial_write("\r\nASTEROID OS: exception handler halted the CPU.\r\n");
+
+    for (;;) {
+        __asm__ volatile ("cli; hlt");
+    }
+}
