@@ -38,7 +38,7 @@ static uint64_t *physical_to_table(uint64_t physical_address) {
     return (uint64_t *)(uintptr_t)(physical_address + hhdm_offset);
 }
 
-static uint64_t *allocate_table(uint64_t *entry) {
+static uint64_t *allocate_table(uint64_t *entry, uint64_t flags) {
     void *page = asteroid_pmm_alloc_page();
     if (page == NULL) {
         return NULL;
@@ -50,7 +50,8 @@ static uint64_t *allocate_table(uint64_t *entry) {
     }
 
     uint64_t address = (uint64_t)(uintptr_t)page - hhdm_offset;
-    *entry = (address & ENTRY_ADDRESS) | ENTRY_PRESENT | ENTRY_WRITABLE;
+    *entry = (address & ENTRY_ADDRESS) | ENTRY_PRESENT | ENTRY_WRITABLE |
+             (flags & (ENTRY_USER | ENTRY_WRITABLE));
     return table;
 }
 
@@ -62,7 +63,7 @@ static uint64_t *next_table(uint64_t *parent, uint16_t index, bool create,
         if (!create) {
             return NULL;
         }
-        return allocate_table(&parent[index]);
+        return allocate_table(&parent[index], flags);
     }
 
     if ((flags & ASTEROID_VMM_USER) != 0) {
