@@ -25,7 +25,8 @@
 - [x] Initial system-call ABI, DPL-3 interrupt gate, and kernel-side dispatch tests
 - [x] Dedicated per-process kernel stacks and TSS RSP0 switching
 - [x] User-accessible page mapping and effective U/S permission verification
-- [ ] User-mode process entry, isolation, and return path
+- [x] First CPL-3 user-mode entry, syscall dispatch, and controlled return to kernel (shared address space; isolation still pending)
+- [ ] Per-process address-space isolation and protected user/kernel memory boundaries
 - [ ] Filesystem and storage layer
 - [ ] User-mode foundation and shell
 
