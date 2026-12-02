@@ -91,6 +91,11 @@ void asteroid_exception_dispatch(struct interrupt_frame *frame) {
     } else {
         asteroid_serial_write("Unknown");
     }
+    if (frame->vector == 0) {
+        asteroid_serial_write("\r\nASTEROID OS: TEST_DIVIDE_EXCEPTION_OK\r\n");
+    } else if (frame->vector == 6) {
+        asteroid_serial_write("\r\nASTEROID OS: TEST_INVALID_OPCODE_EXCEPTION_OK\r\n");
+    }
     asteroid_serial_write("\r\nASTEROID OS: exception handler halted the CPU.\r\n");
 
     for (;;) {
