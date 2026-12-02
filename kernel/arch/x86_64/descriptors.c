@@ -114,6 +114,30 @@ static void serial_write_hex64(uint64_t value) {
     }
 }
 
+void asteroid_gdt_debug_user_segments(void) {
+    uint64_t data_access = 0, code_access = 0;
+    uint8_t data_valid = 0, code_valid = 0;
+    __asm__ volatile ("lar %2, %0; setz %1"
+                      : "=&r"(data_access), "=qm"(data_valid)
+                      : "r"((uint16_t)ASTEROID_USER_DATA_SELECTOR) : "cc");
+    __asm__ volatile ("lar %2, %0; setz %1"
+                      : "=&r"(code_access), "=qm"(code_valid)
+                      : "r"((uint16_t)ASTEROID_USER_CODE_SELECTOR) : "cc");
+    asteroid_serial_write("ASTEROID OS: USER_DATA_GDT=0x");
+    serial_write_hex64(gdt[3]);
+    asteroid_serial_write(" LAR_VALID=");
+    asteroid_serial_write(data_valid ? "1" : "0");
+    asteroid_serial_write(" ACCESS=0x");
+    serial_write_hex64(data_access);
+    asteroid_serial_write(" USER_CODE_GDT=0x");
+    serial_write_hex64(gdt[4]);
+    asteroid_serial_write(" LAR_VALID=");
+    asteroid_serial_write(code_valid ? "1" : "0");
+    asteroid_serial_write(" ACCESS=0x");
+    serial_write_hex64(code_access);
+    asteroid_serial_write("\\r\\n");
+}
+
 void asteroid_exception_dispatch(struct interrupt_frame *frame) {
     if (frame->vector == 13) {
         asteroid_serial_write("\\r\\nASTEROID OS: GP_ERROR=0x");
