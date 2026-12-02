@@ -100,6 +100,8 @@ jobs:
             grep -q "ASTEROID OS: PROCESS_KERNEL_STACKS_UNIQUE_OK" "$log"
             grep -q "ASTEROID OS: PROCESS_KERNEL_STACK_SWITCH_OK" "$log"
             grep -q "ASTEROID OS: PROCESS_LIFECYCLE_OK" "$log"
+            grep -q "ASTEROID OS: RING3_ENTERED_CPL3_OK" "$log"
+            grep -q "ASTEROID OS: RING3_SYSCALL_EXIT_RETURN_OK" "$log"
             if [ "$qemu_status" -ne 124 ] && [ "$qemu_status" -ne 0 ]; then
               echo "$label QEMU exited unexpectedly with status $qemu_status"
               exit 1
