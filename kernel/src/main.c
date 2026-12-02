@@ -75,6 +75,7 @@ static volatile uint32_t scheduler_task_a_runs;
 static volatile uint32_t scheduler_task_b_runs;
 static volatile uint32_t process_task_a_runs;
 static volatile uint32_t process_task_b_runs;
+static volatile uint32_t process_kernel_stack_errors;
 
 static void scheduler_test_task_a(void *argument) {
     (void)argument;
@@ -96,6 +97,8 @@ static void scheduler_test_task_b(void *argument) {
 
 static void process_test_task_a(void *argument) {
     (void)argument;
+    if (asteroid_tss_get_kernel_stack() != asteroid_scheduler_current_kernel_stack_top())
+        process_kernel_stack_errors++;
     for (uint32_t i = 0; i < 2; i++) {
         uint64_t start = asteroid_timer_ticks();
         while (asteroid_timer_ticks() < start + 2U) __asm__ volatile ("pause");
@@ -105,6 +108,8 @@ static void process_test_task_a(void *argument) {
 
 static void process_test_task_b(void *argument) {
     (void)argument;
+    if (asteroid_tss_get_kernel_stack() != asteroid_scheduler_current_kernel_stack_top())
+        process_kernel_stack_errors++;
     for (uint32_t i = 0; i < 2; i++) {
         uint64_t start = asteroid_timer_ticks();
         while (asteroid_timer_ticks() < start + 2U) __asm__ volatile ("pause");
@@ -356,6 +361,15 @@ void kmain(void) {
         asteroid_serial_write("ASTEROID OS: PROCESS_CREATE_FAILED\r\n");
         halt_forever();
     }
+    uintptr_t process_stack_a = asteroid_process_kernel_stack_top(process_a);
+    uintptr_t process_stack_b = asteroid_process_kernel_stack_top(process_b);
+    if (process_stack_a == 0 || process_stack_b == 0 ||
+        process_stack_a == process_stack_b ||
+        (process_stack_a & 0xFULL) != 0 || (process_stack_b & 0xFULL) != 0) {
+        asteroid_serial_write("ASTEROID OS: PROCESS_KERNEL_STACK_CREATE_FAILED\r\n");
+        halt_forever();
+    }
+    asteroid_serial_write("ASTEROID OS: PROCESS_KERNEL_STACKS_UNIQUE_OK\r\n");
     asteroid_serial_write("ASTEROID OS: PROCESS_CREATE_OK\r\n");
 
     __asm__ volatile ("sti" : : : "memory");
@@ -377,6 +391,12 @@ void kmain(void) {
         asteroid_serial_write("ASTEROID OS: PROCESS_LIFECYCLE_FAILED\r\n");
         halt_forever();
     }
+    if (process_kernel_stack_errors != 0 ||
+        asteroid_tss_get_kernel_stack() != asteroid_scheduler_current_kernel_stack_top()) {
+        asteroid_serial_write("ASTEROID OS: PROCESS_KERNEL_STACK_SWITCH_FAILED\r\n");
+        halt_forever();
+    }
+    asteroid_serial_write("ASTEROID OS: PROCESS_KERNEL_STACK_SWITCH_OK\r\n");
     asteroid_serial_write("ASTEROID OS: PROCESS_LIFECYCLE_OK\r\n");
 #if defined(ASTEROID_TEST_DIVIDE)
     asteroid_serial_write("ASTEROID OS: triggering divide-by-zero test.\r\n");
