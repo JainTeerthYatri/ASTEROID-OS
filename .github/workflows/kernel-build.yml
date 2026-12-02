@@ -32,6 +32,8 @@ jobs:
           mkdir -p tools/limine
           curl -fL https://github.com/Limine-Bootloader/Limine/releases/latest/download/limine-binary.tar.gz -o /tmp/limine-binary.tar.gz
           tar -xzf /tmp/limine-binary.tar.gz -C tools/limine --strip-components=1
+          echo "Extracted Limine files:"
+          find tools/limine -maxdepth 3 -type f -print
 
       - name: Create bootable ISO
         run: |
@@ -45,7 +47,14 @@ jobs:
             -b boot/limine/limine-bios-cd.bin -no-emul-boot -boot-load-size 4 -boot-info-table \
             --efi-boot boot/limine/limine-uefi-cd.bin --efi-boot-part --efi-boot-image --protective-msdos-label \
             iso_root -o build/asteroid-os.iso
-          tools/limine/limine bios-install build/asteroid-os.iso
+          LIMINE_BIN="$(find tools/limine -type f -name limine -perm -u+x -print -quit)"
+          if [ -z "$LIMINE_BIN" ]; then
+            echo "Limine installer executable was not found in the downloaded release archive."
+            find tools/limine -maxdepth 4 -type f -print
+            exit 1
+          fi
+          echo "Using Limine installer: $LIMINE_BIN"
+          "$LIMINE_BIN" bios-install build/asteroid-os.iso
 
       - name: Boot ISO in headless QEMU and verify kernel handoff
         run: |
