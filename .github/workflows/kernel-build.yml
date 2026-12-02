@@ -73,6 +73,8 @@ jobs:
             qemu_status=$?
             set -e
             cat "$log"
+            grep -q "ASTEROID OS: GDT_INIT_OK" "$log"
+            grep -q "ASTEROID OS: IDT_INIT_OK" "$log"
             if [ "$qemu_status" -ne 124 ] && [ "$qemu_status" -ne 0 ]; then
               echo "$label QEMU exited unexpectedly with status $qemu_status"
               exit 1
