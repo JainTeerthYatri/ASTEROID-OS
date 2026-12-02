@@ -74,6 +74,7 @@ jobs:
             set -e
             cat "$log"
             grep -q "ASTEROID OS: GDT_INIT_OK" "$log"
+            grep -q "ASTEROID OS: TSS_LOAD_OK" "$log"
             grep -q "ASTEROID OS: IDT_INIT_OK" "$log"
             grep -q "ASTEROID OS: PMM_INIT_OK" "$log"
             grep -q "ASTEROID OS: PMM_ALLOC_FREE_OK" "$log"
