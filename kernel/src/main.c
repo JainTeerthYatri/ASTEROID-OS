@@ -2,6 +2,7 @@
 #include <stdint.h>
 #include <stdbool.h>
 #include <limine.h>
+#include <asteroid/arch.h>
 
 __attribute__((used, section(".limine_requests")))
 static volatile uint64_t base_revision[] = LIMINE_BASE_REVISION(6);
@@ -32,7 +33,7 @@ static void serial_init(void) {
     outb(0x3F8 + 4, 0x0B);
 }
 
-static void serial_write(const char *text) {
+void asteroid_serial_write(const char *text) {
     while (*text != '\0') {
         outb(0x3F8, (uint8_t)*text++);
     }
@@ -40,18 +41,22 @@ static void serial_write(const char *text) {
 
 static void halt_forever(void) {
     for (;;) {
-        __asm__ volatile ("hlt");
+        __asm__ volatile ("cli; hlt");
     }
 }
 
 void kmain(void) {
     serial_init();
-    serial_write("\r\nASTEROID OS: Limine handoff reached.\r\n");
+    asteroid_serial_write("\r\nASTEROID OS: Limine handoff reached.\r\n");
 
     if (!LIMINE_BASE_REVISION_SUPPORTED(base_revision)) {
-        serial_write("ASTEROID OS: unsupported Limine base revision.\r\n");
+        asteroid_serial_write("ASTEROID OS: unsupported Limine base revision.\r\n");
         halt_forever();
     }
+
+    asteroid_gdt_init();
+    asteroid_idt_init();
+    asteroid_serial_write("ASTEROID OS: GDT and IDT initialized.\r\n");
 
     if (framebuffer_request.response != NULL &&
         framebuffer_request.response->framebuffer_count > 0) {
@@ -68,10 +73,10 @@ void kmain(void) {
                         ((uint32_t)red << 16) | ((uint32_t)32 << 8) | blue;
                 }
             }
-            serial_write("ASTEROID OS: framebuffer initialized.\r\n");
+            asteroid_serial_write("ASTEROID OS: framebuffer initialized.\r\n");
         }
     }
 
-    serial_write("ASTEROID OS: BOOT_OK\r\n");
+    asteroid_serial_write("ASTEROID OS: BOOT_OK\r\n");
     halt_forever();
 }
