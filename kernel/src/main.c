@@ -76,6 +76,9 @@ static volatile uint32_t scheduler_task_b_runs;
 static volatile uint32_t process_task_a_runs;
 static volatile uint32_t process_task_b_runs;
 static volatile uint32_t process_kernel_stack_errors;
+static uint8_t ring3_kernel_stack[8192] __attribute__((aligned(16)));
+
+extern void asteroid_enter_user_mode(uint64_t user_rip, uint64_t user_rsp);
 
 static void scheduler_test_task_a(void *argument) {
     (void)argument;
@@ -418,6 +421,61 @@ void kmain(void) {
     }
     asteroid_serial_write("ASTEROID OS: PROCESS_KERNEL_STACK_SWITCH_OK\r\n");
     asteroid_serial_write("ASTEROID OS: PROCESS_LIFECYCLE_OK\r\n");
+    asteroid_serial_write("ASTEROID OS: RING3_TEST_PREPARING\r\n");
+    const uint64_t ring3_code_address = 0x0000000000400000ULL;
+    const uint64_t ring3_stack_address = 0x0000000000500000ULL;
+    void *ring3_code_page = asteroid_pmm_alloc_page();
+    void *ring3_stack_page = asteroid_pmm_alloc_page();
+    if (ring3_code_page == NULL || ring3_stack_page == NULL) {
+        asteroid_serial_write("ASTEROID OS: RING3_PAGE_ALLOC_FAILED\r\n");
+        halt_forever();
+    }
+
+    /* GETPID; pass its result to EXIT; then spin if EXIT ever returns to user. */
+    static const uint8_t ring3_program[] = {
+        0x48, 0xC7, 0xC0, 0x00, 0x00, 0x00, 0x00,
+        0xCD, 0x80,
+        0x48, 0x89, 0xC7,
+        0x48, 0xC7, 0xC0, 0x02, 0x00, 0x00, 0x00,
+        0xCD, 0x80,
+        0xEB, 0xFE
+    };
+    for (uint32_t i = 0; i < sizeof(ring3_program); i++)
+        ((uint8_t *)ring3_code_page)[i] = ring3_program[i];
+
+    uint64_t ring3_code_physical =
+        (uint64_t)(uintptr_t)ring3_code_page - hhdm_request.response->offset;
+    uint64_t ring3_stack_physical =
+        (uint64_t)(uintptr_t)ring3_stack_page - hhdm_request.response->offset;
+    if (!asteroid_vmm_map_page(ring3_code_address, ring3_code_physical,
+                               ASTEROID_VMM_USER) ||
+        !asteroid_vmm_map_page(ring3_stack_address, ring3_stack_physical,
+                               ASTEROID_VMM_USER | ASTEROID_VMM_WRITABLE) ||
+        !asteroid_vmm_is_user_accessible(ring3_code_address) ||
+        !asteroid_vmm_is_user_accessible(ring3_stack_address)) {
+        asteroid_serial_write("ASTEROID OS: RING3_USER_MAPPING_FAILED\r\n");
+        halt_forever();
+    }
+
+    uintptr_t previous_kernel_stack = asteroid_tss_get_kernel_stack();
+    uintptr_t ring3_kernel_stack_top =
+        ((uintptr_t)(ring3_kernel_stack + sizeof(ring3_kernel_stack))) & ~(uintptr_t)0xFULL;
+    asteroid_tss_set_kernel_stack(ring3_kernel_stack_top);
+    asteroid_enter_user_mode(ring3_code_address,
+                             ring3_stack_address + ASTEROID_VMM_PAGE_SIZE - 16U);
+    asteroid_tss_set_kernel_stack(previous_kernel_stack);
+
+    if (!asteroid_syscall_user_test_seen() ||
+        asteroid_syscall_user_test_exit_code() != 1 ||
+        !asteroid_vmm_unmap_page(ring3_code_address) ||
+        !asteroid_vmm_unmap_page(ring3_stack_address) ||
+        !asteroid_pmm_free_page(ring3_code_page) ||
+        !asteroid_pmm_free_page(ring3_stack_page)) {
+        asteroid_serial_write("ASTEROID OS: RING3_SYSCALL_RETURN_FAILED\r\n");
+        halt_forever();
+    }
+    asteroid_serial_write("ASTEROID OS: RING3_ENTERED_CPL3_OK\r\n");
+    asteroid_serial_write("ASTEROID OS: RING3_SYSCALL_EXIT_RETURN_OK\r\n");
 #if defined(ASTEROID_TEST_DIVIDE)
     asteroid_serial_write("ASTEROID OS: triggering divide-by-zero test.\r\n");
     __asm__ volatile ("xorq %%rcx, %%rcx; movq $1, %%rax; xorq %%rdx, %%rdx; divq %%rcx"
