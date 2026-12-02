@@ -12,6 +12,18 @@ void asteroid_timer_init(uint32_t frequency) {
         return;
     }
 
+    /* Remap the legacy 8259 PIC: master IRQs -> 0x20, slave -> 0x28. */
+    outb(0x20, 0x11);
+    outb(0xA0, 0x11);
+    outb(0x21, 0x20);
+    outb(0xA1, 0x28);
+    outb(0x21, 0x04);
+    outb(0xA1, 0x02);
+    outb(0x21, 0x01);
+    outb(0xA1, 0x01);
+    outb(0x21, 0xFE); /* Unmask only IRQ0 (PIT). */
+    outb(0xA1, 0xFF);
+
     uint32_t divisor = 1193182U / frequency;
     outb(0x43, 0x36);
     outb(0x40, (uint8_t)(divisor & 0xFF));
