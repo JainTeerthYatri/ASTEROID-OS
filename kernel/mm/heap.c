@@ -152,6 +152,7 @@ static void merge_with_next(heap_block_t *block) {
     }
 
     block->size += block_header_size() + next->size;
+    free_bytes += block_header_size();
     block->next = next->next;
     if (block->next != NULL) {
         block->next->previous = block;
@@ -169,15 +170,33 @@ bool asteroid_kfree(void *pointer) {
         return false;
     }
 
-    heap_block_t *block = (heap_block_t *)
-        ((uint8_t *)pointer - block_header_size());
+    heap_block_t *block = NULL;
+    heap_arena_t *arena = NULL;
 
-    if (block->magic != BLOCK_MAGIC || block->arena == NULL ||
-        block->arena->magic != ARENA_MAGIC || block->free) {
-        return false;
+    for (heap_arena_t *candidate = arena_list; candidate != NULL;
+         candidate = candidate->next) {
+        if (candidate->magic != ARENA_MAGIC) {
+            return false;
+        }
+        for (heap_block_t *current = candidate->first; current != NULL;
+             current = current->next) {
+            if (current->magic != BLOCK_MAGIC || current->arena != candidate) {
+                return false;
+            }
+            if ((uint8_t *)current + block_header_size() == (uint8_t *)pointer) {
+                block = current;
+                arena = candidate;
+                break;
+            }
+        }
+        if (block != NULL) {
+            break;
+        }
     }
 
-    heap_arena_t *arena = block->arena;
+    if (block == NULL || block->free) {
+        return false;
+    }
     block->free = true;
     free_bytes += block->size;
 
