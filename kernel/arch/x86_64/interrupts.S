@@ -16,7 +16,7 @@ asteroid_gdt_load:
     movw %ax, %ss
     movw %ax, %fs
     movw %ax, %gs
-    movw $0x28, %ax
+    movw $0x30, %ax
     ltr %ax
     ret
 .size asteroid_gdt_load, . - asteroid_gdt_load
