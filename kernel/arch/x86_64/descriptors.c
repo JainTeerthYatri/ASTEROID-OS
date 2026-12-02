@@ -2,6 +2,7 @@
 #include <stdint.h>
 #include <asteroid/arch.h>
 #include <asteroid/timer.h>
+#include <asteroid/keyboard.h>
 
 struct __attribute__((packed)) gdt_pointer {
     uint16_t limit;
@@ -60,7 +61,7 @@ void asteroid_gdt_init(void) {
 
 void asteroid_idt_init(void) {
     uintptr_t *stubs = (uintptr_t *)&asteroid_isr_stub_table;
-    for (uint16_t vector = 0; vector < 33; vector++) {
+    for (uint16_t vector = 0; vector < 34; vector++) {
         idt_set_gate((uint8_t)vector, stubs[vector]);
     }
 
@@ -75,6 +76,10 @@ void asteroid_idt_init(void) {
 void asteroid_exception_dispatch(struct interrupt_frame *frame) {
     if (frame->vector == 32) {
         asteroid_timer_interrupt();
+        return;
+    }
+    if (frame->vector == 33) {
+        asteroid_keyboard_interrupt();
         return;
     }
     static const char *const names[32] = {

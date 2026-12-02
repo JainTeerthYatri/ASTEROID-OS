@@ -6,17 +6,18 @@
 - [x] Add automated compile check
 
 ## Stage 1 — Bootable foundation
-- [ ] Integrate Limine boot protocol
-- [ ] Link a valid x86-64 kernel ELF
-- [ ] Produce a bootable ISO
-- [ ] Boot and debug in QEMU
-- [ ] Add basic serial/debug output and keyboard input
+- [x] Integrate Limine boot protocol
+- [x] Link a valid x86-64 kernel ELF
+- [x] Produce a bootable ISO
+- [x] Boot and debug in QEMU
+- [x] Add basic serial/debug output and PS/2 keyboard input
 
 ## Stage 2 — Kernel core
-- [ ] Physical and virtual memory management
-- [ ] Interrupt descriptor table and exception handling
-- [ ] Timer and basic scheduler
-- [ ] Kernel heap and core diagnostics
+- [x] Physical and virtual memory management
+- [x] Interrupt descriptor table and exception handling
+- [x] PIT timer and hardware interrupt delivery
+- [x] Kernel heap and core diagnostics
+- [ ] Basic preemptive scheduler and context switching
 
 ## Stage 3 — OS services
 - [ ] Processes, system calls, and multitasking

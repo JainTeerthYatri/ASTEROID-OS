@@ -69,6 +69,7 @@ ISR_ERR   29
 ISR_ERR   30
 ISR_NOERR 31
 ISR_NOERR 32
+ISR_NOERR 33
 
 .type asteroid_isr_common, @function
 asteroid_isr_common:
@@ -151,5 +152,6 @@ asteroid_isr_stub_table:
     .quad asteroid_isr30
     .quad asteroid_isr31
     .quad asteroid_isr32
+    .quad asteroid_isr33
 
 .section .note.GNU-stack,"",@progbits

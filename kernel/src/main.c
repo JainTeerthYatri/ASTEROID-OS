@@ -7,6 +7,7 @@
 #include <asteroid/vmm.h>
 #include <asteroid/heap.h>
 #include <asteroid/timer.h>
+#include <asteroid/keyboard.h>
 
 __attribute__((used, section(".limine_requests")))
 static volatile uint64_t base_revision[] = LIMINE_BASE_REVISION(6);
@@ -193,6 +194,12 @@ void kmain(void) {
 
     asteroid_timer_init(ASTEROID_TIMER_HZ);
     asteroid_serial_write("ASTEROID OS: PIT_TIMER_INIT_OK\r\n");
+
+    if (!asteroid_keyboard_init()) {
+        asteroid_serial_write("ASTEROID OS: KEYBOARD_INIT_FAILED\r\n");
+        halt_forever();
+    }
+    asteroid_serial_write("ASTEROID OS: KEYBOARD_INIT_OK\r\n");
 
     /* Isolate IDT/stub/dispatcher from physical PIT/PIC delivery. */
     uint64_t software_start = asteroid_timer_ticks();
