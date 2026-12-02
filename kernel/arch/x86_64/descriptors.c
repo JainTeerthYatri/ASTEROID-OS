@@ -101,7 +101,32 @@ void asteroid_idt_init(void) {
     __asm__ volatile ("lidt %0" : : "m"(pointer));
 }
 
+static void serial_write_hex64(uint64_t value) {
+    static const char digits[] = "0123456789ABCDEF";
+    char buffer[16];
+    for (uint32_t i = 0; i < 16; i++) {
+        buffer[15U - i] = digits[value & 0xFULL];
+        value >>= 4;
+    }
+    for (uint32_t i = 0; i < 16; i++) {
+        char one[2] = { buffer[i], '\\0' };
+        asteroid_serial_write(one);
+    }
+}
+
 void asteroid_exception_dispatch(struct interrupt_frame *frame) {
+    if (frame->vector == 14) {
+        uint64_t cr2;
+        __asm__ volatile ("mov %%cr2, %0" : "=r"(cr2));
+        asteroid_serial_write("\\r\\nASTEROID OS: PAGE_FAULT_CR2=0x");
+        serial_write_hex64(cr2);
+        asteroid_serial_write(" ERROR=0x");
+        serial_write_hex64(frame->error_code);
+        asteroid_serial_write(" RIP=0x");
+        serial_write_hex64(frame->rip);
+        asteroid_serial_write(" CS=0x");
+        serial_write_hex64(frame->cs);
+    }
     if (frame->vector == 32) {
         asteroid_timer_interrupt();
         asteroid_scheduler_on_timer();
