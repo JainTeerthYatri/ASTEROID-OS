@@ -21,7 +21,8 @@
 - [x] Timer-driven preemptive scheduling and stack-based context switching
 
 ## Stage 3 — OS services
-- [ ] Processes, system calls, and multitasking
+- [x] Kernel process registry, PIDs, parent IDs, task-slot reuse, and process exit lifecycle
+- [ ] System call interface and user-mode process execution
 - [ ] Filesystem and storage layer
 - [ ] User-mode foundation and shell
 
