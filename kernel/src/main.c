@@ -39,6 +39,12 @@ static inline void outb(uint16_t port, uint8_t value) {
     __asm__ volatile ("outb %0, %1" : : "a"(value), "Nd"(port));
 }
 
+static inline uint8_t inb(uint16_t port) {
+    uint8_t value;
+    __asm__ volatile ("inb %1, %0" : "=a"(value) : "Nd"(port));
+    return value;
+}
+
 static void serial_init(void) {
     outb(0x3F8 + 1, 0x00);
     outb(0x3F8 + 3, 0x80);
@@ -196,6 +202,29 @@ void kmain(void) {
         halt_forever();
     }
     asteroid_serial_write("ASTEROID OS: SOFTWARE_INTERRUPT_DISPATCH_OK\r\n");
+
+    /* Diagnose legacy PIC delivery while CPU interrupts remain disabled. */
+    for (volatile uint32_t delay = 0; delay < 2000000U; delay++) {
+        __asm__ volatile ("pause");
+    }
+    uint8_t pic_mask = inb(0x21U);
+    outb(0x20U, 0x0AU);
+    uint8_t pic_irr = inb(0x20U);
+    outb(0x20U, 0x0BU);
+    uint8_t pic_isr = inb(0x20U);
+    if ((pic_mask & 0x01U) == 0U) {
+        asteroid_serial_write("ASTEROID OS: PIC_IRQ0_UNMASKED\r\n");
+    } else {
+        asteroid_serial_write("ASTEROID OS: PIC_IRQ0_MASKED\r\n");
+    }
+    if ((pic_irr & 0x01U) != 0U) {
+        asteroid_serial_write("ASTEROID OS: PIC_IRQ0_PENDING\r\n");
+    } else {
+        asteroid_serial_write("ASTEROID OS: PIC_IRQ0_NOT_PENDING\r\n");
+    }
+    if ((pic_isr & 0x01U) != 0U) {
+        asteroid_serial_write("ASTEROID OS: PIC_IRQ0_IN_SERVICE\r\n");
+    }
 
     __asm__ volatile ("sti");
     uint64_t timer_start = asteroid_timer_ticks();
