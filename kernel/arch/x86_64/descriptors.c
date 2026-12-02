@@ -64,9 +64,9 @@ void asteroid_gdt_init(void) {
     gdt[0] = 0;
     gdt[1] = 0x00AF9A000000FFFFULL; /* Ring 0 code. */
     gdt[2] = 0x00CF92000000FFFFULL; /* Ring 0 data. */
-    gdt[3] = 0x008FF3000000FFFFULL; /* Ring 3 writable accessed data/stack segment (D=0 for long mode). */
+    gdt[3] = 0x00CFF3000000FFFFULL; /* Ring 3 data/SS: canonical D/B=1 user stack descriptor. */
     gdt[4] = 0x00AFFA000000FFFFULL; /* Ring 3 code. */
-    gdt[5] = 0x008FF3000000FFFFULL; /* Ring 3 writable stack data: L=0, D/B=0, same valid format as GDT[3]. */
+    gdt[5] = 0;                    /* Unused: Ring 3 SS uses GDT[3] selector 0x1B. */
 
     __asm__ volatile ("mov %%rsp, %0" : "=r"(tss.rsp0));
     tss.io_map_base = sizeof(tss);
@@ -128,7 +128,7 @@ void asteroid_gdt_debug_user_segments(void) {
                       : "r"((uint16_t)ASTEROID_USER_CODE_SELECTOR) : "cc");
     __asm__ volatile ("lar %2, %0; setz %1"
                       : "=&r"(stack_access), "=qm"(stack_valid)
-                      : "r"((uint16_t)0x2BU) : "cc");
+                      : "r"((uint16_t)ASTEROID_USER_STACK_SELECTOR) : "cc");
     asteroid_serial_write("ASTEROID OS: USER_DATA_GDT=0x");
     serial_write_hex64(gdt[3]);
     asteroid_serial_write(" LAR_VALID=");
@@ -142,17 +142,17 @@ void asteroid_gdt_debug_user_segments(void) {
     asteroid_serial_write(" ACCESS=0x");
     serial_write_hex64(code_access);
     asteroid_serial_write(" USER_STACK_GDT=0x");
-    serial_write_hex64(gdt[5]);
+    serial_write_hex64(gdt[3]);
     asteroid_serial_write(" LAR_VALID=");
     asteroid_serial_write(stack_valid ? "1" : "0");
     asteroid_serial_write(" ACCESS=0x");
     serial_write_hex64(stack_access);
-    asteroid_serial_write("\\r\\n");
+    asteroid_serial_write("\r\n");
 }
 
 void asteroid_exception_dispatch(struct interrupt_frame *frame) {
     if (frame->vector == 13) {
-        asteroid_serial_write("\\r\\nASTEROID OS: GP_ERROR=0x");
+        asteroid_serial_write("\r\nASTEROID OS: GP_ERROR=0x");
         serial_write_hex64(frame->error_code);
         asteroid_serial_write(" RIP=0x");
         serial_write_hex64(frame->rip);
@@ -164,7 +164,7 @@ void asteroid_exception_dispatch(struct interrupt_frame *frame) {
     if (frame->vector == 14) {
         uint64_t cr2;
         __asm__ volatile ("mov %%cr2, %0" : "=r"(cr2));
-        asteroid_serial_write("\\r\\nASTEROID OS: PAGE_FAULT_CR2=0x");
+        asteroid_serial_write("\r\nASTEROID OS: PAGE_FAULT_CR2=0x");
         serial_write_hex64(cr2);
         asteroid_serial_write(" ERROR=0x");
         serial_write_hex64(frame->error_code);

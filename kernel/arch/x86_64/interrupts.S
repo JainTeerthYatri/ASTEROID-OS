@@ -157,7 +157,6 @@ asteroid_isr_stub_table:
     .quad asteroid_isr32
     .quad asteroid_isr33
 
-
 .section .text
 .code64
 
@@ -165,7 +164,7 @@ asteroid_isr_stub_table:
 .type asteroid_enter_user_mode, @function
 asteroid_enter_user_mode:
     movq %rsp, asteroid_user_saved_rsp(%rip)
-    pushq $0x2B
+    pushq $0x1B
     pushq %rsi
     pushfq
     popq %rax
