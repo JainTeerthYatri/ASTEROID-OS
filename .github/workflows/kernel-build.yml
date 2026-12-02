@@ -13,9 +13,9 @@ jobs:
     steps:
       - name: Check out source
         uses: actions/checkout@v4
-      - name: Install cross-compilation tools
+      - name: Install x86-64 compilation tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y gcc-x86-64-elf binutils-x86-64-elf make
+          sudo apt-get install -y gcc-x86-64-linux-gnu binutils-x86-64-linux-gnu make
       - name: Compile freestanding kernel sources
-        run: make -f kernel/Makefile CC=x86_64-elf-gcc
+        run: make -f kernel/Makefile CC=x86_64-linux-gnu-gcc
