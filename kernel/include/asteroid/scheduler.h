@@ -10,6 +10,8 @@ typedef void (*asteroid_task_entry_t)(void *argument);
 #define ASTEROID_TASK_STACK_SIZE (16U * 1024U)
 
 bool asteroid_scheduler_init(void);
+bool asteroid_scheduler_is_initialized(void);
+uint32_t asteroid_scheduler_current_task_id(void);
 int asteroid_scheduler_create(asteroid_task_entry_t entry, void *argument);
 void asteroid_scheduler_yield(void);
 void asteroid_scheduler_on_timer(void);
