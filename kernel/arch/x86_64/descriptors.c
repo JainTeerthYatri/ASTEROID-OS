@@ -109,7 +109,7 @@ static void serial_write_hex64(uint64_t value) {
         value >>= 4;
     }
     for (uint32_t i = 0; i < 16; i++) {
-        char one[2] = { buffer[i], '\\0' };
+        char one[2] = { buffer[i], '\0' };
         asteroid_serial_write(one);
     }
 }
