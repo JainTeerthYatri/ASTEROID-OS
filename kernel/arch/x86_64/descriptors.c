@@ -62,7 +62,7 @@ void asteroid_gdt_init(void) {
     gdt[0] = 0;
     gdt[1] = 0x00AF9A000000FFFFULL; /* Ring 0 code. */
     gdt[2] = 0x00CF92000000FFFFULL; /* Ring 0 data. */
-    gdt[3] = 0x008FF2000000FFFFULL; /* Ring 3 writable data/stack segment (D=0 for long mode). */
+    gdt[3] = 0x008FF3000000FFFFULL; /* Ring 3 writable accessed data/stack segment (D=0 for long mode). */
     gdt[4] = 0x00AFFA000000FFFFULL; /* Ring 3 code. */
     gdt[5] = 0x008FF3000000FFFFULL; /* Ring 3 writable stack data, accessed, 64-bit. */
 
