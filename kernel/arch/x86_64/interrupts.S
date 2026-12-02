@@ -182,7 +182,7 @@ asteroid_enter_user_mode:
     movq %rsp, asteroid_user_saved_rsp(%rip)
 
     /* Build the privilege-transition IRETQ frame: SS, RSP, RFLAGS, CS, RIP. */
-    pushq $0x1B
+    pushq $0x00
     pushq %rsi
     pushfq
     popq %rax
