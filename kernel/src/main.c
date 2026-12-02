@@ -199,6 +199,26 @@ void kmain(void) {
     }
     asteroid_serial_write("ASTEROID OS: VMM_UNMAP_OK\r\n");
 
+    const uint64_t user_test_address = 0x0000000000400000ULL;
+    void *user_test_page = asteroid_pmm_alloc_page();
+    if (user_test_page == NULL) {
+        asteroid_serial_write("ASTEROID OS: USER_PAGE_ALLOC_FAILED\r\n");
+        halt_forever();
+    }
+    uint64_t user_test_physical =
+        (uint64_t)(uintptr_t)user_test_page - hhdm_request.response->offset;
+    if (!asteroid_vmm_map_page(user_test_address, user_test_physical,
+                               ASTEROID_VMM_USER | ASTEROID_VMM_WRITABLE) ||
+        !asteroid_vmm_is_user_accessible(user_test_address) ||
+        asteroid_vmm_translate(user_test_address) != user_test_physical ||
+        !asteroid_vmm_unmap_page(user_test_address) ||
+        asteroid_vmm_is_user_accessible(user_test_address) ||
+        !asteroid_pmm_free_page(user_test_page)) {
+        asteroid_serial_write("ASTEROID OS: USER_PAGE_PERMISSION_TEST_FAILED\r\n");
+        halt_forever();
+    }
+    asteroid_serial_write("ASTEROID OS: USER_PAGE_PERMISSION_TEST_OK\r\n");
+
     if (!asteroid_heap_init()) {
         asteroid_serial_write("ASTEROID OS: HEAP_INIT_FAILED\r\n");
         halt_forever();
