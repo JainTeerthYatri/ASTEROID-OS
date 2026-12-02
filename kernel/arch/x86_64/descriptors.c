@@ -76,6 +76,15 @@ void asteroid_gdt_init(void) {
     asteroid_gdt_load(&pointer);
 }
 
+void asteroid_tss_set_kernel_stack(uintptr_t stack_top) {
+    if (stack_top == 0 || (stack_top & 0xFULL) != 0) return;
+    tss.rsp0 = (uint64_t)stack_top;
+}
+
+uintptr_t asteroid_tss_get_kernel_stack(void) {
+    return (uintptr_t)tss.rsp0;
+}
+
 void asteroid_idt_init(void) {
     uintptr_t *stubs = (uintptr_t *)&asteroid_isr_stub_table;
     for (uint16_t vector = 0; vector < 34; vector++) {
