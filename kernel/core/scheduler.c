@@ -2,6 +2,7 @@
 #include <stddef.h>
 #include <stdint.h>
 #include <asteroid/scheduler.h>
+#include <asteroid/arch.h>
 
 typedef enum {
     TASK_UNUSED = 0,
@@ -12,6 +13,7 @@ typedef enum {
 
 typedef struct {
     uintptr_t stack_pointer;
+    uintptr_t kernel_stack_top;
     asteroid_task_entry_t entry;
     void *argument;
     task_state_t state;
@@ -57,12 +59,14 @@ bool asteroid_scheduler_init(void) {
     if (initialized) return false;
     for (uint32_t i = 0; i < ASTEROID_SCHEDULER_MAX_TASKS; i++) {
         tasks[i].stack_pointer = 0;
+        tasks[i].kernel_stack_top = 0;
         tasks[i].entry = NULL;
         tasks[i].argument = NULL;
         tasks[i].state = TASK_UNUSED;
     }
     /* Slot zero represents the boot thread and its live kernel stack. */
     tasks[0].state = TASK_RUNNING;
+    tasks[0].kernel_stack_top = asteroid_tss_get_kernel_stack();
     current_task = &tasks[0];
     task_count = 1;
     initialized = true;
@@ -84,6 +88,7 @@ int asteroid_scheduler_create(asteroid_task_entry_t entry, void *argument) {
         stack[6] = (uintptr_t)task_trampoline;
 
         tasks[i].stack_pointer = (uintptr_t)stack;
+        tasks[i].kernel_stack_top = top;
         tasks[i].entry = entry;
         tasks[i].argument = argument;
         tasks[i].state = TASK_READY;
@@ -111,7 +116,23 @@ void asteroid_scheduler_yield(void) {
 
     next->state = TASK_RUNNING;
     current_task = next;
+    asteroid_tss_set_kernel_stack(next->kernel_stack_top);
     asteroid_context_switch(&previous->stack_pointer, next->stack_pointer);
+}
+
+bool asteroid_scheduler_set_kernel_stack(uint32_t task_id, uintptr_t stack_top) {
+    if (!initialized || task_id >= ASTEROID_SCHEDULER_MAX_TASKS ||
+        stack_top == 0 || (stack_top & 0xFULL) != 0 ||
+        tasks[task_id].state == TASK_UNUSED ||
+        tasks[task_id].state == TASK_TERMINATED) return false;
+    tasks[task_id].kernel_stack_top = stack_top;
+    if (&tasks[task_id] == current_task) asteroid_tss_set_kernel_stack(stack_top);
+    return true;
+}
+
+uintptr_t asteroid_scheduler_current_kernel_stack_top(void) {
+    if (!initialized || current_task == NULL) return 0;
+    return current_task->kernel_stack_top;
 }
 
 void asteroid_scheduler_on_timer(void) {
