@@ -22,7 +22,8 @@
 
 ## Stage 3 — OS services
 - [x] Kernel process registry, PIDs, parent IDs, task-slot reuse, and process exit lifecycle
-- [ ] System call interface and user-mode process execution
+- [x] Initial system-call ABI, DPL-3 interrupt gate, and kernel-side dispatch tests
+- [ ] User-mode process entry, isolation, and return path
 - [ ] Filesystem and storage layer
 - [ ] User-mode foundation and shell
 
