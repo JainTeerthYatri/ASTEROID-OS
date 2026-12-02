@@ -10,6 +10,7 @@
 #include <asteroid/keyboard.h>
 #include <asteroid/scheduler.h>
 #include <asteroid/process.h>
+#include <asteroid/syscall.h>
 
 __attribute__((used, section(".limine_requests")))
 static volatile uint64_t base_revision[] = LIMINE_BASE_REVISION(6);
@@ -300,6 +301,25 @@ void kmain(void) {
         halt_forever();
     }
     asteroid_serial_write("ASTEROID OS: PROCESS_INIT_OK\r\n");
+
+    asteroid_syscall_init();
+    uint64_t syscall_result;
+    __asm__ volatile ("int $0x80" : "=a"(syscall_result) : "a"((uint64_t)ASTEROID_SYS_GETPID) : "memory", "cc");
+    if (syscall_result != 1U) {
+        asteroid_serial_write("ASTEROID OS: SYSCALL_GETPID_FAILED\r\n");
+        halt_forever();
+    }
+    __asm__ volatile ("int $0x80" : "=a"(syscall_result) : "a"((uint64_t)ASTEROID_SYS_TICKS) : "memory", "cc");
+    if (syscall_result != asteroid_timer_ticks()) {
+        asteroid_serial_write("ASTEROID OS: SYSCALL_TICKS_FAILED\r\n");
+        halt_forever();
+    }
+    __asm__ volatile ("int $0x80" : "=a"(syscall_result) : "a"((uint64_t)99U) : "memory", "cc");
+    if ((int64_t)syscall_result != -38) {
+        asteroid_serial_write("ASTEROID OS: SYSCALL_UNKNOWN_FAILED\r\n");
+        halt_forever();
+    }
+    asteroid_serial_write("ASTEROID OS: SYSCALL_ABI_OK\\r\\n");
 
     if (asteroid_scheduler_create(scheduler_test_task_a, NULL) < 0 ||
         asteroid_scheduler_create(scheduler_test_task_b, NULL) < 0 ||
