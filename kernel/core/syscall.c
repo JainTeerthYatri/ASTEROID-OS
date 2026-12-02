@@ -7,7 +7,7 @@
 struct asteroid_interrupt_frame {
     uint64_t r15, r14, r13, r12, r11, r10, r9, r8;
     uint64_t rsi, rdi, rbp, rdx, rcx, rbx, rax;
-    uint64_t vector, error_code, rip, cs, rflags;
+    uint64_t vector, error_code, rip, cs, rflags, rsp, ss;
 };
 
 extern void asteroid_user_return_trampoline(void);
@@ -33,9 +33,14 @@ void asteroid_syscall_dispatch(void *raw_frame) {
             if (!from_user) { frame->rax = (uint64_t)(int64_t)-1; break; }
             user_exit_code = (int32_t)frame->rdi;
             user_exit_seen = true;
+
+            /* Returning from user mode with IRET requires a kernel-level
+             * return frame: kernel RIP/CS plus kernel RSP/SS. */
             frame->rip = (uint64_t)(uintptr_t)asteroid_user_return_trampoline;
             frame->cs = ASTEROID_KERNEL_CODE_SELECTOR;
             frame->rflags = 0x2U;
+            frame->rsp = asteroid_user_saved_rsp;
+            frame->ss = ASTEROID_KERNEL_DATA_SELECTOR;
             break;
         default:
             /* Linux-compatible ENOSYS value; returned as a negative result. */
