@@ -12,6 +12,8 @@
 #include <asteroid/process.h>
 #include <asteroid/syscall.h>
 
+extern void asteroid_enter_user_mode(uintptr_t user_rip, uintptr_t user_rsp);
+
 __attribute__((used, section(".limine_requests")))
 static volatile uint64_t base_revision[] = LIMINE_BASE_REVISION(6);
 
@@ -351,7 +353,38 @@ void kmain(void) {
         asteroid_serial_write("ASTEROID OS: SYSCALL_UNKNOWN_FAILED\r\n");
         halt_forever();
     }
-    asteroid_serial_write("ASTEROID OS: SYSCALL_ABI_OK\r\n");
+
+    asteroid_serial_write("ASTEROID OS: SYSCALL_ABI_OK\\r\\n");
+
+    const uint64_t user_code_va = 0x00400000ULL, user_stack_va = 0x00500000ULL;
+    void *user_code_page = asteroid_pmm_alloc_page(), *user_stack_page = asteroid_pmm_alloc_page();
+    static uint8_t ring3_kernel_stack[16U * 1024U] __attribute__((aligned(16)));
+    static const uint8_t user_program[] = {
+        0xB8,0,0,0,0,0xCD,0x80, 0xB8,2,0,0,0,0x31,0xFF,0xCD,0x80, 0x0F,0x0B
+    };
+    if (!user_code_page || !user_stack_page) { asteroid_serial_write("ASTEROID OS: RING3_ALLOC_FAILED\\r\\n"); halt_forever(); }
+    uint64_t code_phys=(uint64_t)(uintptr_t)user_code_page-hhdm_request.response->offset;
+    uint64_t stack_phys=(uint64_t)(uintptr_t)user_stack_page-hhdm_request.response->offset;
+    if (!asteroid_vmm_map_page(user_code_va,code_phys,ASTEROID_VMM_USER|ASTEROID_VMM_WRITABLE) ||
+        !asteroid_vmm_map_page(user_stack_va,stack_phys,ASTEROID_VMM_USER|ASTEROID_VMM_WRITABLE)) {
+        asteroid_serial_write("ASTEROID OS: RING3_MAP_FAILED\\r\\n"); halt_forever();
+    }
+    for (size_t i=0;i<sizeof(user_program);i++) ((volatile uint8_t *)user_code_page)[i]=user_program[i];
+    uintptr_t old_stack=asteroid_tss_get_kernel_stack();
+    uintptr_t ring3_stack_top=((uintptr_t)&ring3_kernel_stack[sizeof(ring3_kernel_stack)])&~(uintptr_t)0xFULL;
+    asteroid_tss_set_kernel_stack(ring3_stack_top);
+    asteroid_syscall_user_test_reset();
+    asteroid_serial_write("ASTEROID OS: RING3_ENTERING_CPL3\\r\\n");
+    asteroid_enter_user_mode((uintptr_t)user_code_va,(uintptr_t)(user_stack_va+ASTEROID_VMM_PAGE_SIZE));
+    asteroid_tss_set_kernel_stack(old_stack);
+    if (!asteroid_syscall_user_test_passed() || asteroid_syscall_user_test_exit_code()!=0) {
+        asteroid_serial_write("ASTEROID OS: RING3_ROUNDTRIP_FAILED\\r\\n"); halt_forever();
+    }
+    asteroid_serial_write("ASTEROID OS: RING3_ENTERED_CPL3_OK\\r\\n");
+    asteroid_serial_write("ASTEROID OS: RING3_SYSCALL_EXIT_RETURN_OK\\r\\n");
+    (void)asteroid_vmm_unmap_page(user_code_va); (void)asteroid_vmm_unmap_page(user_stack_va);
+    (void)asteroid_pmm_free_page(user_code_page); (void)asteroid_pmm_free_page(user_stack_page);
+
 
     if (asteroid_scheduler_create(scheduler_test_task_a, NULL) < 0 ||
         asteroid_scheduler_create(scheduler_test_task_b, NULL) < 0 ||

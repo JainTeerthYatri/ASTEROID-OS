@@ -2,6 +2,7 @@
 #include <asteroid/process.h>
 #include <asteroid/timer.h>
 #include <asteroid/syscall.h>
+#include <asteroid/arch.h>
 
 struct asteroid_interrupt_frame {
     uint64_t r15, r14, r13, r12, r11, r10, r9, r8;
@@ -9,17 +10,32 @@ struct asteroid_interrupt_frame {
     uint64_t vector, error_code, rip, cs, rflags;
 };
 
+extern void asteroid_user_return_trampoline(void);
+uintptr_t asteroid_user_saved_rsp;
+static bool user_getpid_ok, user_exit_seen;
+static int32_t user_exit_code;
+
 void asteroid_syscall_dispatch(void *raw_frame) {
     struct asteroid_interrupt_frame *frame =
         (struct asteroid_interrupt_frame *)raw_frame;
     if (frame == 0) return;
 
+    bool from_user = (frame->cs & 3U) == 3U;
     switch ((asteroid_syscall_number_t)frame->rax) {
         case ASTEROID_SYS_GETPID:
             frame->rax = asteroid_process_current_pid();
+            if (from_user && frame->rax == 1U) user_getpid_ok = true;
             break;
         case ASTEROID_SYS_TICKS:
             frame->rax = asteroid_timer_ticks();
+            break;
+        case ASTEROID_SYS_EXIT:
+            if (!from_user) { frame->rax = (uint64_t)(int64_t)-1; break; }
+            user_exit_code = (int32_t)frame->rdi;
+            user_exit_seen = true;
+            frame->rip = (uint64_t)(uintptr_t)asteroid_user_return_trampoline;
+            frame->cs = ASTEROID_KERNEL_CODE_SELECTOR;
+            frame->rflags = 0x2U;
             break;
         default:
             /* Linux-compatible ENOSYS value; returned as a negative result. */
@@ -31,3 +47,7 @@ void asteroid_syscall_dispatch(void *raw_frame) {
 void asteroid_syscall_init(void) {
     /* The DPL-3 interrupt gate is installed by asteroid_idt_init(). */
 }
+
+void asteroid_syscall_user_test_reset(void) { user_getpid_ok = false; user_exit_seen = false; user_exit_code = -1; }
+bool asteroid_syscall_user_test_passed(void) { return user_getpid_ok && user_exit_seen; }
+int32_t asteroid_syscall_user_test_exit_code(void) { return user_exit_code; }
