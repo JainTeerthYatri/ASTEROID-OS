@@ -296,10 +296,10 @@ void kmain(void) {
 
     if (!asteroid_process_init() || asteroid_process_current_pid() != 1U ||
         asteroid_process_count() != 1U) {
-        asteroid_serial_write("ASTEROID OS: PROCESS_INIT_FAILED\\r\\n");
+        asteroid_serial_write("ASTEROID OS: PROCESS_INIT_FAILED\r\n");
         halt_forever();
     }
-    asteroid_serial_write("ASTEROID OS: PROCESS_INIT_OK\\r\\n");
+    asteroid_serial_write("ASTEROID OS: PROCESS_INIT_OK\r\n");
 
     if (asteroid_scheduler_create(scheduler_test_task_a, NULL) < 0 ||
         asteroid_scheduler_create(scheduler_test_task_b, NULL) < 0 ||
@@ -326,10 +326,10 @@ void kmain(void) {
         "process-test-b", process_test_task_b, NULL);
     if (process_a < 2U || process_b <= process_a ||
         asteroid_process_count() != 3U) {
-        asteroid_serial_write("ASTEROID OS: PROCESS_CREATE_FAILED\\r\\n");
+        asteroid_serial_write("ASTEROID OS: PROCESS_CREATE_FAILED\r\n");
         halt_forever();
     }
-    asteroid_serial_write("ASTEROID OS: PROCESS_CREATE_OK\\r\\n");
+    asteroid_serial_write("ASTEROID OS: PROCESS_CREATE_OK\r\n");
 
     __asm__ volatile ("sti" : : : "memory");
     while (process_task_a_runs != 2U || process_task_b_runs != 2U) {
@@ -347,10 +347,10 @@ void kmain(void) {
         process_info_a.exit_code != 0 || process_info_b.exit_code != 0 ||
         asteroid_process_current_pid() != 1U ||
         asteroid_process_get_info(999999U, &process_info_a)) {
-        asteroid_serial_write("ASTEROID OS: PROCESS_LIFECYCLE_FAILED\\r\\n");
+        asteroid_serial_write("ASTEROID OS: PROCESS_LIFECYCLE_FAILED\r\n");
         halt_forever();
     }
-    asteroid_serial_write("ASTEROID OS: PROCESS_LIFECYCLE_OK\\r\\n");
+    asteroid_serial_write("ASTEROID OS: PROCESS_LIFECYCLE_OK\r\n");
 #if defined(ASTEROID_TEST_DIVIDE)
     asteroid_serial_write("ASTEROID OS: triggering divide-by-zero test.\r\n");
     __asm__ volatile ("xorq %%rcx, %%rcx; movq $1, %%rax; xorq %%rdx, %%rdx; divq %%rcx"
