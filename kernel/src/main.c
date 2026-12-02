@@ -69,6 +69,25 @@ static void halt_forever(void) {
     }
 }
 
+static volatile uint32_t scheduler_task_a_runs;
+static volatile uint32_t scheduler_task_b_runs;
+
+static void scheduler_test_task_a(void *argument) {
+    (void)argument;
+    for (uint32_t i = 0; i < 3; i++) {
+        scheduler_task_a_runs++;
+        asteroid_scheduler_yield();
+    }
+}
+
+static void scheduler_test_task_b(void *argument) {
+    (void)argument;
+    for (uint32_t i = 0; i < 3; i++) {
+        scheduler_task_b_runs++;
+        asteroid_scheduler_yield();
+    }
+}
+
 void kmain(void) {
     serial_init();
     asteroid_serial_write("\r\nASTEROID OS: Limine handoff reached.\r\n");
@@ -252,22 +271,6 @@ void kmain(void) {
     }
     asteroid_serial_write("ASTEROID OS: SCHEDULER_INIT_OK\r\n");
 
-    static volatile uint32_t scheduler_task_a_runs;
-    static volatile uint32_t scheduler_task_b_runs;
-    void scheduler_test_task_a(void *argument) {
-        (void)argument;
-        for (uint32_t i = 0; i < 3; i++) {
-            scheduler_task_a_runs++;
-            asteroid_scheduler_yield();
-        }
-    }
-    void scheduler_test_task_b(void *argument) {
-        (void)argument;
-        for (uint32_t i = 0; i < 3; i++) {
-            scheduler_task_b_runs++;
-            asteroid_scheduler_yield();
-        }
-    }
     if (asteroid_scheduler_create(scheduler_test_task_a, NULL) < 0 ||
         asteroid_scheduler_create(scheduler_test_task_b, NULL) < 0 ||
         asteroid_scheduler_task_count() != 3U) {
