@@ -6,6 +6,7 @@
 #include <asteroid/pmm.h>
 #include <asteroid/vmm.h>
 #include <asteroid/heap.h>
+#include <asteroid/timer.h>
 
 __attribute__((used, section(".limine_requests")))
 static volatile uint64_t base_revision[] = LIMINE_BASE_REVISION(6);
@@ -183,6 +184,20 @@ void kmain(void) {
         halt_forever();
     }
     asteroid_serial_write("ASTEROID OS: HEAP_ARENA_RECLAIM_OK\r\n");
+
+    asteroid_timer_init(ASTEROID_TIMER_HZ);
+    asteroid_serial_write("ASTEROID OS: PIT_TIMER_INIT_OK\r\n");
+    __asm__ volatile ("sti");
+    uint64_t timer_start = asteroid_timer_ticks();
+    while (asteroid_timer_ticks() < timer_start + 5) {
+        __asm__ volatile ("hlt");
+    }
+    __asm__ volatile ("cli");
+    if (asteroid_timer_ticks() < timer_start + 5) {
+        asteroid_serial_write("ASTEROID OS: PIT_TIMER_TEST_FAILED\r\n");
+        halt_forever();
+    }
+    asteroid_serial_write("ASTEROID OS: PIT_TIMER_TICK_OK\r\n");
 #if defined(ASTEROID_TEST_DIVIDE)
     asteroid_serial_write("ASTEROID OS: triggering divide-by-zero test.\r\n");
     __asm__ volatile ("xorq %%rcx, %%rcx; movq $1, %%rax; xorq %%rdx, %%rdx; divq %%rcx"
