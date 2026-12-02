@@ -66,7 +66,7 @@ void asteroid_gdt_init(void) {
     gdt[2] = 0x00CF92000000FFFFULL; /* Ring 0 data. */
     gdt[3] = 0x008FF3000000FFFFULL; /* Ring 3 writable accessed data/stack segment (D=0 for long mode). */
     gdt[4] = 0x00AFFA000000FFFFULL; /* Ring 3 code. */
-    gdt[5] = 0x00CFF3000000FFFFULL; /* Ring 3 writable stack data using conventional D/B=1 encoding. */
+    gdt[5] = 0x008FF3000000FFFFULL; /* Ring 3 writable stack data: L=0, D/B=0, same valid format as GDT[3]. */
 
     __asm__ volatile ("mov %%rsp, %0" : "=r"(tss.rsp0));
     tss.io_map_base = sizeof(tss);
