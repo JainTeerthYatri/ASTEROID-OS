@@ -147,6 +147,33 @@ bool asteroid_vmm_unmap_page(uint64_t virtual_address) {
     return true;
 }
 
+bool asteroid_vmm_is_user_accessible(uint64_t virtual_address) {
+    if (!initialized || !is_canonical(virtual_address)) return false;
+
+    uint16_t i4 = (uint16_t)((virtual_address >> 39) & 0x1FF);
+    uint16_t i3 = (uint16_t)((virtual_address >> 30) & 0x1FF);
+    uint16_t i2 = (uint16_t)((virtual_address >> 21) & 0x1FF);
+    uint16_t i1 = (uint16_t)((virtual_address >> 12) & 0x1FF);
+
+    uint64_t e4 = pml4[i4];
+    if ((e4 & (ENTRY_PRESENT | ENTRY_USER)) != (ENTRY_PRESENT | ENTRY_USER)) return false;
+    uint64_t *pdpt = physical_to_table(e4 & ENTRY_ADDRESS);
+    if (pdpt == NULL) return false;
+
+    uint64_t e3 = pdpt[i3];
+    if ((e3 & (ENTRY_PRESENT | ENTRY_USER)) != (ENTRY_PRESENT | ENTRY_USER)) return false;
+    uint64_t *pd = physical_to_table(e3 & ENTRY_ADDRESS);
+    if (pd == NULL) return false;
+
+    uint64_t e2 = pd[i2];
+    if ((e2 & (ENTRY_PRESENT | ENTRY_USER)) != (ENTRY_PRESENT | ENTRY_USER)) return false;
+    uint64_t *pt = physical_to_table(e2 & ENTRY_ADDRESS);
+    if (pt == NULL) return false;
+
+    uint64_t e1 = pt[i1];
+    return (e1 & (ENTRY_PRESENT | ENTRY_USER)) == (ENTRY_PRESENT | ENTRY_USER);
+}
+
 uint64_t asteroid_vmm_translate(uint64_t virtual_address) {
     if (!initialized || !is_canonical(virtual_address)) {
         return 0;
