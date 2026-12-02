@@ -158,6 +158,9 @@ asteroid_isr_stub_table:
     .quad asteroid_isr33
 
 
+.section .text
+.code64
+
 .global asteroid_enter_user_mode
 .type asteroid_enter_user_mode, @function
 asteroid_enter_user_mode:
