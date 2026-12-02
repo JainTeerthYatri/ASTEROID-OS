@@ -2,7 +2,7 @@ name: ASTEROID OS Boot Pipeline
 
 on:
   push:
-    branches: [main]
+    branches: [main, ring3-cleanroom]
   pull_request:
     branches: [main]
   workflow_dispatch:
