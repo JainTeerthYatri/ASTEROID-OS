@@ -58,6 +58,8 @@ static void idt_set_gate(uint8_t vector, uintptr_t handler) {
     idt[vector].reserved = 0;
 }
 
+void asteroid_gdt_debug_user_segments(void);
+
 void asteroid_gdt_init(void) {
     gdt[0] = 0;
     gdt[1] = 0x00AF9A000000FFFFULL; /* Ring 0 code. */
@@ -75,6 +77,7 @@ void asteroid_gdt_init(void) {
         .base = (uint64_t)(uintptr_t)gdt
     };
     asteroid_gdt_load(&pointer);
+    asteroid_gdt_debug_user_segments();
 }
 
 void asteroid_tss_set_kernel_stack(uintptr_t stack_top) {
