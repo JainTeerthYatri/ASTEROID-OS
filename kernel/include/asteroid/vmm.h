@@ -19,5 +19,6 @@ bool asteroid_vmm_map_page(uint64_t virtual_address,
                            uint64_t flags);
 bool asteroid_vmm_unmap_page(uint64_t virtual_address);
 uint64_t asteroid_vmm_translate(uint64_t virtual_address);
+bool asteroid_vmm_is_user_accessible(uint64_t virtual_address);
 
 #endif
