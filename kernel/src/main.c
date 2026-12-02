@@ -4,6 +4,7 @@
 #include <limine.h>
 #include <asteroid/arch.h>
 #include <asteroid/pmm.h>
+#include <asteroid/vmm.h>
 
 __attribute__((used, section(".limine_requests")))
 static volatile uint64_t base_revision[] = LIMINE_BASE_REVISION(6);
@@ -93,6 +94,45 @@ void kmain(void) {
         halt_forever();
     }
     asteroid_serial_write("ASTEROID OS: PMM_ALLOC_FREE_OK\r\n");
+
+    if (!asteroid_vmm_init(hhdm_request.response->offset)) {
+        asteroid_serial_write("ASTEROID OS: VMM_INIT_FAILED\r\n");
+        halt_forever();
+    }
+    asteroid_serial_write("ASTEROID OS: VMM_INIT_OK\r\n");
+
+    const uint64_t test_virtual_address = 0x0000400000000000ULL;
+    void *vmm_test_page = asteroid_pmm_alloc_page();
+    if (vmm_test_page == NULL) {
+        asteroid_serial_write("ASTEROID OS: VMM_TEST_ALLOC_FAILED\r\n");
+        halt_forever();
+    }
+    uint64_t vmm_test_physical =
+        (uint64_t)(uintptr_t)vmm_test_page - hhdm_request.response->offset;
+
+    if (!asteroid_vmm_map_page(test_virtual_address, vmm_test_physical,
+                               ASTEROID_VMM_WRITABLE)) {
+        asteroid_serial_write("ASTEROID OS: VMM_MAP_FAILED\r\n");
+        halt_forever();
+    }
+
+    volatile uint64_t *mapped_test = (volatile uint64_t *)(uintptr_t)test_virtual_address;
+    *mapped_test = 0x41535445524F4944ULL;
+
+    if (*mapped_test != 0x41535445524F4944ULL ||
+        asteroid_vmm_translate(test_virtual_address) != vmm_test_physical) {
+        asteroid_serial_write("ASTEROID OS: VMM_TRANSLATE_FAILED\r\n");
+        halt_forever();
+    }
+    asteroid_serial_write("ASTEROID OS: VMM_MAP_TRANSLATE_OK\r\n");
+
+    if (!asteroid_vmm_unmap_page(test_virtual_address) ||
+        asteroid_vmm_translate(test_virtual_address) != 0 ||
+        !asteroid_pmm_free_page(vmm_test_page)) {
+        asteroid_serial_write("ASTEROID OS: VMM_UNMAP_FAILED\r\n");
+        halt_forever();
+    }
+    asteroid_serial_write("ASTEROID OS: VMM_UNMAP_OK\r\n");
 #if defined(ASTEROID_TEST_DIVIDE)
     asteroid_serial_write("ASTEROID OS: triggering divide-by-zero test.\r\n");
     __asm__ volatile ("xorq %%rcx, %%rcx; movq $1, %%rax; xorq %%rdx, %%rdx; divq %%rcx"
