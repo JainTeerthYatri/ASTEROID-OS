@@ -1,12 +1,77 @@
 #include <stddef.h>
 #include <stdint.h>
+#include <stdbool.h>
+#include <limine.h>
 
-/* Freestanding kernel entry point placeholder.
- * A boot-protocol entry adapter will call this after it is added.
- */
-void kernel_main(void)
-{
+__attribute__((used, section(".limine_requests")))
+static volatile uint64_t base_revision[] = LIMINE_BASE_REVISION(6);
+
+__attribute__((used, section(".limine_requests")))
+static volatile struct limine_framebuffer_request framebuffer_request = {
+    .id = LIMINE_FRAMEBUFFER_REQUEST_ID,
+    .revision = 0
+};
+
+__attribute__((used, section(".limine_requests_start")))
+static volatile uint64_t requests_start[] = LIMINE_REQUESTS_START_MARKER;
+
+__attribute__((used, section(".limine_requests_end")))
+static volatile uint64_t requests_end[] = LIMINE_REQUESTS_END_MARKER;
+
+static inline void outb(uint16_t port, uint8_t value) {
+    __asm__ volatile ("outb %0, %1" : : "a"(value), "Nd"(port));
+}
+
+static void serial_init(void) {
+    outb(0x3F8 + 1, 0x00);
+    outb(0x3F8 + 3, 0x80);
+    outb(0x3F8 + 0, 0x03);
+    outb(0x3F8 + 1, 0x00);
+    outb(0x3F8 + 3, 0x03);
+    outb(0x3F8 + 2, 0xC7);
+    outb(0x3F8 + 4, 0x0B);
+}
+
+static void serial_write(const char *text) {
+    while (*text != '\0') {
+        outb(0x3F8, (uint8_t)*text++);
+    }
+}
+
+static void halt_forever(void) {
     for (;;) {
         __asm__ volatile ("hlt");
     }
+}
+
+void kmain(void) {
+    serial_init();
+    serial_write("\r\nASTEROID OS: Limine handoff reached.\r\n");
+
+    if (!LIMINE_BASE_REVISION_SUPPORTED(base_revision)) {
+        serial_write("ASTEROID OS: unsupported Limine base revision.\r\n");
+        halt_forever();
+    }
+
+    if (framebuffer_request.response != NULL &&
+        framebuffer_request.response->framebuffer_count > 0) {
+        struct limine_framebuffer *fb =
+            framebuffer_request.response->framebuffers[0];
+
+        if (fb->memory_model == LIMINE_FRAMEBUFFER_RGB && fb->bpp == 32) {
+            volatile uint32_t *pixels = (volatile uint32_t *)fb->address;
+            for (uint64_t y = 0; y < fb->height; y++) {
+                for (uint64_t x = 0; x < fb->width; x++) {
+                    uint8_t red = (uint8_t)(32 + (x * 48 / (fb->width ? fb->width : 1)));
+                    uint8_t blue = (uint8_t)(96 + (y * 96 / (fb->height ? fb->height : 1)));
+                    pixels[y * (fb->pitch / 4) + x] =
+                        ((uint32_t)red << 16) | ((uint32_t)32 << 8) | blue;
+                }
+            }
+            serial_write("ASTEROID OS: framebuffer initialized.\r\n");
+        }
+    }
+
+    serial_write("ASTEROID OS: BOOT_OK\r\n");
+    halt_forever();
 }
