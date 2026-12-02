@@ -1,27 +1,29 @@
 CC ?= x86_64-linux-gnu-gcc
 LD ?= x86_64-linux-gnu-ld
+BUILD_DIR ?= build
+EXTRA_CFLAGS ?=
 
-CFLAGS := -std=gnu11 -O2 -Wall -Wextra -Werror -ffreestanding -fno-stack-protector -fno-pic -fno-pie -fno-builtin -m64 -march=x86-64 -mno-red-zone -mcmodel=kernel -mno-mmx -mno-sse -mno-sse2 -Ikernel/include -Ikernel/limine-protocol/include
+CFLAGS := -std=gnu11 -O2 -Wall -Wextra -Werror -ffreestanding -fno-stack-protector -fno-pic -fno-pie -fno-builtin -m64 -march=x86-64 -mno-red-zone -mcmodel=kernel -mno-mmx -mno-sse -mno-sse2 -Ikernel/include -Ikernel/limine-protocol/include $(EXTRA_CFLAGS)
 ASFLAGS := -ffreestanding -fno-pic -fno-pie -m64 -Ikernel/include
 LDFLAGS := -nostdlib -static -z max-page-size=0x1000 -T kernel/linker.ld
 
 .PHONY: all clean
-all: build/asteroid-kernel.elf
+all: $(BUILD_DIR)/asteroid-kernel.elf
 
-build:
-	mkdir -p build
+$(BUILD_DIR):
+	mkdir -p $(BUILD_DIR)
 
-build/main.o: kernel/src/main.c | build
+$(BUILD_DIR)/main.o: kernel/src/main.c | $(BUILD_DIR)
 	$(CC) $(CFLAGS) -c $< -o $@
 
-build/descriptors.o: kernel/arch/x86_64/descriptors.c | build
+$(BUILD_DIR)/descriptors.o: kernel/arch/x86_64/descriptors.c | $(BUILD_DIR)
 	$(CC) $(CFLAGS) -c $< -o $@
 
-build/interrupts.o: kernel/arch/x86_64/interrupts.S | build
+$(BUILD_DIR)/interrupts.o: kernel/arch/x86_64/interrupts.S | $(BUILD_DIR)
 	$(CC) $(ASFLAGS) -c $< -o $@
 
-build/asteroid-kernel.elf: build/main.o build/descriptors.o build/interrupts.o kernel/linker.ld
-	$(LD) $(LDFLAGS) -o $@ build/main.o build/descriptors.o build/interrupts.o
+$(BUILD_DIR)/asteroid-kernel.elf: $(BUILD_DIR)/main.o $(BUILD_DIR)/descriptors.o $(BUILD_DIR)/interrupts.o kernel/linker.ld
+	$(LD) $(LDFLAGS) -o $@ $(BUILD_DIR)/main.o $(BUILD_DIR)/descriptors.o $(BUILD_DIR)/interrupts.o
 
 clean:
-	rm -rf build
+	rm -rf build build-divide build-invalid
