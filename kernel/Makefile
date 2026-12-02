@@ -1,7 +1,5 @@
-CC ?= x86_64-elf-gcc
-AS ?= nasm
+CC ?= x86_64-linux-gnu-gcc
 CFLAGS := -std=c11 -ffreestanding -fno-stack-protector -fno-pic -m64 -mno-red-zone -Wall -Wextra -Werror -O2 -Ikernel/include
-ASFLAGS := -f elf64
 
 C_SOURCES := kernel/src/main.c
 ASM_SOURCES := kernel/arch/x86_64/boot.S
