@@ -1,6 +1,8 @@
 #ifndef ASTEROID_PMM_H
 #define ASTEROID_PMM_H
 
+struct limine_memmap_response;
+
 #include <stddef.h>
 #include <stdint.h>
 #include <stdbool.h>
