@@ -2,12 +2,16 @@
 #include <stddef.h>
 #include <stdint.h>
 #include <asteroid/process.h>
+#include <asteroid/heap.h>
+#include <asteroid/scheduler.h>
 
 typedef struct {
     asteroid_process_info_t info;
     uint32_t scheduler_slot;
     asteroid_process_entry_t entry;
     void *argument;
+    void *kernel_stack;
+    uintptr_t kernel_stack_top;
 } process_t;
 
 static process_t processes[ASTEROID_PROCESS_MAX];
@@ -54,6 +58,8 @@ bool asteroid_process_init(void) {
         processes[i].scheduler_slot = UINT32_MAX;
         processes[i].entry = NULL;
         processes[i].argument = NULL;
+        processes[i].kernel_stack = NULL;
+        processes[i].kernel_stack_top = 0;
     }
 
     process_t *kernel = &processes[0];
@@ -82,8 +88,20 @@ asteroid_pid_t asteroid_process_create(const char *name,
     }
     if (process == NULL) return 0;
 
+    void *kernel_stack = asteroid_kmalloc(ASTEROID_PROCESS_KERNEL_STACK_SIZE);
+    if (kernel_stack == NULL) return 0;
+
+    uintptr_t kernel_stack_top =
+        ((uintptr_t)kernel_stack + ASTEROID_PROCESS_KERNEL_STACK_SIZE) & ~(uintptr_t)0xFULL;
     int slot = asteroid_scheduler_create(process_trampoline, process);
-    if (slot < 1) return 0;
+    if (slot < 1) {
+        (void)asteroid_kfree(kernel_stack);
+        return 0;
+    }
+    if (!asteroid_scheduler_set_kernel_stack((uint32_t)slot, kernel_stack_top)) {
+        (void)asteroid_kfree(kernel_stack);
+        return 0;
+    }
 
     process->info.pid = next_pid++;
     process->info.parent_pid = asteroid_process_current_pid();
@@ -93,6 +111,8 @@ asteroid_pid_t asteroid_process_create(const char *name,
     process->scheduler_slot = (uint32_t)slot;
     process->entry = entry;
     process->argument = argument;
+    process->kernel_stack = kernel_stack;
+    process->kernel_stack_top = kernel_stack_top;
     process_total++;
     return process->info.pid;
 }
@@ -105,6 +125,11 @@ asteroid_pid_t asteroid_process_current_pid(void) {
             processes[i].scheduler_slot == slot) return processes[i].info.pid;
     }
     return 0;
+}
+
+uintptr_t asteroid_process_kernel_stack_top(asteroid_pid_t pid) {
+    process_t *process = find_by_pid(pid);
+    return process == NULL ? 0 : process->kernel_stack_top;
 }
 
 uint32_t asteroid_process_count(void) {
