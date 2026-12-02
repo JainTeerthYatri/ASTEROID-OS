@@ -319,7 +319,7 @@ void kmain(void) {
         asteroid_serial_write("ASTEROID OS: SYSCALL_UNKNOWN_FAILED\r\n");
         halt_forever();
     }
-    asteroid_serial_write("ASTEROID OS: SYSCALL_ABI_OK\\r\\n");
+    asteroid_serial_write("ASTEROID OS: SYSCALL_ABI_OK\r\n");
 
     if (asteroid_scheduler_create(scheduler_test_task_a, NULL) < 0 ||
         asteroid_scheduler_create(scheduler_test_task_b, NULL) < 0 ||
