@@ -13,6 +13,8 @@ bool asteroid_scheduler_init(void);
 bool asteroid_scheduler_is_initialized(void);
 uint32_t asteroid_scheduler_current_task_id(void);
 int asteroid_scheduler_create(asteroid_task_entry_t entry, void *argument);
+bool asteroid_scheduler_set_kernel_stack(uint32_t task_id, uintptr_t stack_top);
+uintptr_t asteroid_scheduler_current_kernel_stack_top(void);
 void asteroid_scheduler_yield(void);
 void asteroid_scheduler_on_timer(void);
 uint32_t asteroid_scheduler_task_count(void);
