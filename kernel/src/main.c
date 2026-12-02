@@ -56,7 +56,16 @@ void kmain(void) {
 
     asteroid_gdt_init();
     asteroid_idt_init();
-    asteroid_serial_write("ASTEROID OS: GDT and IDT initialized.\r\n");
+    asteroid_serial_write("ASTEROID OS: GDT_INIT_OK\r\n");
+    asteroid_serial_write("ASTEROID OS: IDT_INIT_OK\r\n");
+#if defined(ASTEROID_TEST_DIVIDE)
+    asteroid_serial_write("ASTEROID OS: triggering divide-by-zero test.\r\n");
+    __asm__ volatile ("xorq %%rcx, %%rcx; movq $1, %%rax; xorq %%rdx, %%rdx; divq %%rcx"
+                      : : : "rax", "rdx", "rcx");
+#elif defined(ASTEROID_TEST_INVALID_OPCODE)
+    asteroid_serial_write("ASTEROID OS: triggering invalid-opcode test.\r\n");
+    __asm__ volatile ("ud2");
+#endif
 
     if (framebuffer_request.response != NULL &&
         framebuffer_request.response->framebuffer_count > 0) {
