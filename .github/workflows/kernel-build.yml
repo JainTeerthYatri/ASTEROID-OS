@@ -92,8 +92,8 @@ jobs:
           path: |
             build/asteroid-kernel.elf
             build/asteroid-production.iso
-            build/divide.iso
-            build/invalid.iso
+            build/asteroid-divide.iso
+            build/asteroid-invalid.iso
             build/production-serial.log
             build/divide-serial.log
             build/invalid-serial.log
