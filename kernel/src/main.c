@@ -122,8 +122,15 @@ void kmain(void) {
     }
 
     asteroid_gdt_init();
+    uint16_t loaded_tss_selector = 0;
+    __asm__ volatile ("str %0" : "=r"(loaded_tss_selector));
+    if (loaded_tss_selector != ASTEROID_TSS_SELECTOR) {
+        asteroid_serial_write("ASTEROID OS: TSS_SELECTOR_VERIFY_FAILED\r\n");
+        halt_forever();
+    }
     asteroid_idt_init();
     asteroid_serial_write("ASTEROID OS: GDT_INIT_OK\r\n");
+    asteroid_serial_write("ASTEROID OS: TSS_LOAD_OK\r\n");
     asteroid_serial_write("ASTEROID OS: IDT_INIT_OK\r\n");
 
     if (memmap_request.response == NULL || hhdm_request.response == NULL) {
