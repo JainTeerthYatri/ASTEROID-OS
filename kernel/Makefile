@@ -22,8 +22,11 @@ $(BUILD_DIR)/descriptors.o: kernel/arch/x86_64/descriptors.c | $(BUILD_DIR)
 $(BUILD_DIR)/interrupts.o: kernel/arch/x86_64/interrupts.S | $(BUILD_DIR)
 	$(CC) $(ASFLAGS) -c $< -o $@
 
-$(BUILD_DIR)/asteroid-kernel.elf: $(BUILD_DIR)/main.o $(BUILD_DIR)/descriptors.o $(BUILD_DIR)/interrupts.o kernel/linker.ld
-	$(LD) $(LDFLAGS) -o $@ $(BUILD_DIR)/main.o $(BUILD_DIR)/descriptors.o $(BUILD_DIR)/interrupts.o
+$(BUILD_DIR)/pmm.o: kernel/mm/pmm.c | $(BUILD_DIR)
+	$(CC) $(CFLAGS) -c $< -o $@
+
+$(BUILD_DIR)/asteroid-kernel.elf: $(BUILD_DIR)/main.o $(BUILD_DIR)/descriptors.o $(BUILD_DIR)/interrupts.o $(BUILD_DIR)/pmm.o kernel/linker.ld
+	$(LD) $(LDFLAGS) -o $@ $(BUILD_DIR)/main.o $(BUILD_DIR)/descriptors.o $(BUILD_DIR)/interrupts.o $(BUILD_DIR)/pmm.o
 
 clean:
 	rm -rf build build-divide build-invalid
