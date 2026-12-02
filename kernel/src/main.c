@@ -75,16 +75,18 @@ static volatile uint32_t scheduler_task_b_runs;
 static void scheduler_test_task_a(void *argument) {
     (void)argument;
     for (uint32_t i = 0; i < 3; i++) {
+        uint64_t start = asteroid_timer_ticks();
+        while (asteroid_timer_ticks() == start) __asm__ volatile ("pause");
         scheduler_task_a_runs++;
-        asteroid_scheduler_yield();
     }
 }
 
 static void scheduler_test_task_b(void *argument) {
     (void)argument;
     for (uint32_t i = 0; i < 3; i++) {
+        uint64_t start = asteroid_timer_ticks();
+        while (asteroid_timer_ticks() == start) __asm__ volatile ("pause");
         scheduler_task_b_runs++;
-        asteroid_scheduler_yield();
     }
 }
 
@@ -278,12 +280,12 @@ void kmain(void) {
         halt_forever();
     }
     asteroid_scheduler_yield();
-    asteroid_serial_write("ASTEROID OS: CONTEXT_SWITCH_RETURNED\r\n");
-    if (scheduler_task_a_runs != 3U || scheduler_task_b_runs != 3U) {
+    asteroid_serial_write("ASTEROID OS: PREEMPTIVE_CONTEXT_SWITCH_RETURNED\r\n");
+    if (scheduler_task_a_runs != 3U || scheduler_task_b_runs != 3U ||\n        asteroid_scheduler_terminated_count() != 2U) {
         asteroid_serial_write("ASTEROID OS: SCHEDULER_ROUND_ROBIN_FAILED\r\n");
         halt_forever();
     }
-    asteroid_serial_write("ASTEROID OS: SCHEDULER_ROUND_ROBIN_OK\r\n");
+    asteroid_serial_write("ASTEROID OS: PREEMPTIVE_SCHEDULER_ROUND_ROBIN_OK\r\n");
 #if defined(ASTEROID_TEST_DIVIDE)
     asteroid_serial_write("ASTEROID OS: triggering divide-by-zero test.\r\n");
     __asm__ volatile ("xorq %%rcx, %%rcx; movq $1, %%rax; xorq %%rdx, %%rdx; divq %%rcx"
