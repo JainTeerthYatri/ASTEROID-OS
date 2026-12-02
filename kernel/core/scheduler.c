@@ -35,8 +35,10 @@ static task_t *next_ready_task(void) {
     if (current_task == NULL) return NULL;
 
     uint32_t current_index = (uint32_t)(current_task - tasks);
-    for (uint32_t offset = 1; offset <= ASTEROID_SCHEDULER_MAX_TASKS; offset++) {
+    /* Worker tasks take priority; slot zero is the boot thread fallback. */
+    for (uint32_t offset = 1; offset < ASTEROID_SCHEDULER_MAX_TASKS; offset++) {
         uint32_t index = (current_index + offset) % ASTEROID_SCHEDULER_MAX_TASKS;
+        if (index == 0U) continue;
         if (tasks[index].state == TASK_READY) return &tasks[index];
     }
     return NULL;
