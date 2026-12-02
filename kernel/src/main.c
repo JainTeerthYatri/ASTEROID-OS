@@ -187,6 +187,16 @@ void kmain(void) {
 
     asteroid_timer_init(ASTEROID_TIMER_HZ);
     asteroid_serial_write("ASTEROID OS: PIT_TIMER_INIT_OK\r\n");
+
+    /* Isolate IDT/stub/dispatcher from physical PIT/PIC delivery. */
+    uint64_t software_start = asteroid_timer_ticks();
+    __asm__ volatile ("int $32" : : : "memory");
+    if (asteroid_timer_ticks() != software_start + 1) {
+        asteroid_serial_write("ASTEROID OS: SOFTWARE_INTERRUPT_TEST_FAILED\r\n");
+        halt_forever();
+    }
+    asteroid_serial_write("ASTEROID OS: SOFTWARE_INTERRUPT_DISPATCH_OK\r\n");
+
     __asm__ volatile ("sti");
     uint64_t timer_start = asteroid_timer_ticks();
     while (asteroid_timer_ticks() < timer_start + 5) {
