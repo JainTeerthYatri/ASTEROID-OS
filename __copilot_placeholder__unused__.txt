@@ -1,0 +1,2 @@
+    gdt[3] = 0x00CFF3000000FFFFULL; /* Ring 3 user data/SS: conventional writable data segment. */
+    gdt[4] = 0x00AFFA000000FFFFULL; /* Ring 3 code. */
