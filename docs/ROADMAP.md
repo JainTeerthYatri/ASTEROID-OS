@@ -24,6 +24,7 @@
 - [x] Kernel process registry, PIDs, parent IDs, task-slot reuse, and process exit lifecycle
 - [x] Initial system-call ABI, DPL-3 interrupt gate, and kernel-side dispatch tests
 - [x] Dedicated per-process kernel stacks and TSS RSP0 switching
+- [x] User-accessible page mapping and effective U/S permission verification
 - [ ] User-mode process entry, isolation, and return path
 - [ ] Filesystem and storage layer
 - [ ] User-mode foundation and shell
