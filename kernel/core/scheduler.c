@@ -24,8 +24,12 @@ static task_t *current_task;
 static uint32_t task_count;
 static uint32_t terminated_count;
 static bool initialized;
+static bool first_timer_logged;
+
+extern void asteroid_serial_write(const char *text);
 
 static void task_trampoline(void) {
+    asteroid_serial_write("ASTEROID OS: PREEMPTIVE_TASK_STARTED\\r\\n");
     asteroid_task_entry_t entry = current_task->entry;
     void *argument = current_task->argument;
     if (entry != NULL) entry(argument);
@@ -82,6 +86,10 @@ int asteroid_scheduler_create(asteroid_task_entry_t entry, void *argument) {
 struct asteroid_interrupt_frame *asteroid_scheduler_on_timer(
     struct asteroid_interrupt_frame *frame) {
     if (!initialized || frame == NULL || current_task == NULL) return frame;
+    if (!first_timer_logged) {
+        first_timer_logged = true;
+        asteroid_serial_write("ASTEROID OS: SCHEDULER_TIMER_IRQ_OK\\r\\n");
+    }
 
     current_task->frame = frame;
     if (current_task->state == TASK_RUNNING) {
