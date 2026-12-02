@@ -1,0 +1,192 @@
+#include <stddef.h>
+#include <stdint.h>
+#include <stdbool.h>
+#include <asteroid/pmm.h>
+#include <limine.h>
+
+#define PAGE_SHIFT 12U
+#define BITMAP_ALLOCATED 1U
+
+static uint8_t *page_bitmap;
+static uint64_t bitmap_page_count;
+static uint64_t highest_page;
+static uint64_t total_page_count;
+static uint64_t free_page_count;
+static uint64_t physical_bitmap_base;
+static uint64_t direct_map_offset;
+static bool initialized;
+
+static inline void bitmap_set(uint64_t page) {
+    page_bitmap[page >> 3] |= (uint8_t)(1U << (page & 7U));
+}
+
+static inline void bitmap_clear(uint64_t page) {
+    page_bitmap[page >> 3] &= (uint8_t)~(1U << (page & 7U));
+}
+
+static inline bool bitmap_test(uint64_t page) {
+    return (page_bitmap[page >> 3] & (uint8_t)(1U << (page & 7U))) != 0;
+}
+
+static uint64_t align_up_page(uint64_t value) {
+    return (value + ASTEROID_PAGE_SIZE - 1) & ~(ASTEROID_PAGE_SIZE - 1);
+}
+
+bool asteroid_pmm_init(const struct limine_memmap_response *memory_map,
+                       uint64_t hhdm_offset) {
+    if (initialized || memory_map == NULL || memory_map->entry_count == 0) {
+        return false;
+    }
+
+    uint64_t highest_address = 0;
+    for (uint64_t i = 0; i < memory_map->entry_count; i++) {
+        const struct limine_memmap_entry *entry = memory_map->entries[i];
+        if (entry->length > UINT64_MAX - entry->base) {
+            return false;
+        }
+        uint64_t end = entry->base + entry->length;
+        if (end > highest_address) {
+            highest_address = end;
+        }
+    }
+
+    highest_page = (highest_address + ASTEROID_PAGE_SIZE - 1) >> PAGE_SHIFT;
+    if (highest_page == 0 || highest_page > (UINT64_MAX - 7) / 1) {
+        return false;
+    }
+
+    uint64_t bitmap_bytes = (highest_page + 7) / 8;
+    bitmap_page_count = (bitmap_bytes + ASTEROID_PAGE_SIZE - 1) / ASTEROID_PAGE_SIZE;
+    if (bitmap_page_count == 0 || bitmap_page_count > UINT64_MAX / ASTEROID_PAGE_SIZE) {
+        return false;
+    }
+
+    uint64_t bitmap_bytes_rounded = bitmap_page_count * ASTEROID_PAGE_SIZE;
+    uint64_t bitmap_physical = UINT64_MAX;
+
+    for (uint64_t i = 0; i < memory_map->entry_count; i++) {
+        const struct limine_memmap_entry *entry = memory_map->entries[i];
+        if (entry->type != LIMINE_MEMMAP_USABLE || entry->length < bitmap_bytes_rounded) {
+            continue;
+        }
+        uint64_t candidate = align_up_page(entry->base);
+        uint64_t end = entry->base + entry->length;
+        if (candidate >= entry->base && candidate <= end &&
+            bitmap_bytes_rounded <= end - candidate) {
+            bitmap_physical = candidate;
+            break;
+        }
+    }
+
+    if (bitmap_physical == UINT64_MAX ||
+        bitmap_physical > UINT64_MAX - hhdm_offset) {
+        return false;
+    }
+
+    direct_map_offset = hhdm_offset;
+    physical_bitmap_base = bitmap_physical;
+    page_bitmap = (uint8_t *)(uintptr_t)(bitmap_physical + direct_map_offset);
+
+    for (uint64_t i = 0; i < bitmap_bytes_rounded; i++) {
+        page_bitmap[i] = 0xFF;
+    }
+
+    total_page_count = 0;
+    free_page_count = 0;
+
+    for (uint64_t i = 0; i < memory_map->entry_count; i++) {
+        const struct limine_memmap_entry *entry = memory_map->entries[i];
+        if (entry->type != LIMINE_MEMMAP_USABLE) {
+            continue;
+        }
+
+        uint64_t first_page = (entry->base + ASTEROID_PAGE_SIZE - 1) >> PAGE_SHIFT;
+        uint64_t end_address = entry->base + entry->length;
+        uint64_t end_page = end_address >> PAGE_SHIFT;
+
+        if (end_page > highest_page) {
+            end_page = highest_page;
+        }
+
+        for (uint64_t page = first_page; page < end_page; page++) {
+            if (bitmap_test(page)) {
+                bitmap_clear(page);
+                free_page_count++;
+            }
+        }
+    }
+
+    uint64_t bitmap_first_page = physical_bitmap_base >> PAGE_SHIFT;
+    for (uint64_t i = 0; i < bitmap_page_count; i++) {
+        uint64_t page = bitmap_first_page + i;
+        if (!bitmap_test(page)) {
+            bitmap_set(page);
+            free_page_count--;
+        }
+    }
+
+    total_page_count = free_page_count;
+    initialized = true;
+    return true;
+}
+
+void *asteroid_pmm_alloc_page(void) {
+    if (!initialized || free_page_count == 0) {
+        return NULL;
+    }
+
+    for (uint64_t page = 1; page < highest_page; page++) {
+        if (!bitmap_test(page)) {
+            bitmap_set(page);
+            free_page_count--;
+            uint64_t physical = page << PAGE_SHIFT;
+            if (physical > UINT64_MAX - direct_map_offset) {
+                bitmap_clear(page);
+                free_page_count++;
+                return NULL;
+            }
+            return (void *)(uintptr_t)(physical + direct_map_offset);
+        }
+    }
+
+    return NULL;
+}
+
+bool asteroid_pmm_free_page(void *virtual_address) {
+    if (!initialized || virtual_address == NULL) {
+        return false;
+    }
+
+    uint64_t address = (uint64_t)(uintptr_t)virtual_address;
+    if (address < direct_map_offset) {
+        return false;
+    }
+
+    uint64_t physical = address - direct_map_offset;
+    if ((physical & (ASTEROID_PAGE_SIZE - 1)) != 0) {
+        return false;
+    }
+
+    uint64_t page = physical >> PAGE_SHIFT;
+    if (page == 0 || page >= highest_page || !bitmap_test(page)) {
+        return false;
+    }
+
+    uint64_t bitmap_first_page = physical_bitmap_base >> PAGE_SHIFT;
+    if (page >= bitmap_first_page &&
+        page - bitmap_first_page < bitmap_page_count) {
+        return false;
+    }
+
+    bitmap_clear(page);
+    free_page_count++;
+    return true;
+}
+
+uint64_t asteroid_pmm_total_pages(void) {
+    return initialized ? total_page_count : 0;
+}
+
+uint64_t asteroid_pmm_free_pages(void) {
+    return initialized ? free_page_count : 0;
+}
