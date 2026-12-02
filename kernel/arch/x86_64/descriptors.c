@@ -85,6 +85,17 @@ uintptr_t asteroid_tss_get_kernel_stack(void) {
     return (uintptr_t)tss.rsp0;
 }
 
+bool asteroid_user_data_selector_valid(void) {
+    uint64_t access_rights = 0;
+    unsigned char valid = 0;
+    __asm__ volatile ("lar %w2, %0; setz %1"
+                      : "=r"(access_rights), "=qm"(valid)
+                      : "r"((uint16_t)ASTEROID_USER_DATA_SELECTOR)
+                      : "cc");
+    (void)access_rights;
+    return valid != 0;
+}
+
 void asteroid_idt_init(void) {
     uintptr_t *stubs = (uintptr_t *)&asteroid_isr_stub_table;
     for (uint16_t vector = 0; vector < 34; vector++) {
