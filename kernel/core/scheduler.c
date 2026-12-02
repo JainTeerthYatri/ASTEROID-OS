@@ -72,7 +72,7 @@ bool asteroid_scheduler_init(void) {
 int asteroid_scheduler_create(asteroid_task_entry_t entry, void *argument) {
     if (!initialized || entry == NULL) return -1;
     for (uint32_t i = 1; i < ASTEROID_SCHEDULER_MAX_TASKS; i++) {
-        if (tasks[i].state != TASK_UNUSED) continue;
+        if (tasks[i].state != TASK_UNUSED && tasks[i].state != TASK_TERMINATED) continue;
 
         uintptr_t top = (uintptr_t)&task_stacks[i - 1U][ASTEROID_TASK_STACK_SIZE];
         top = (top & ~(uintptr_t)0xFULL) - sizeof(uintptr_t);
@@ -128,4 +128,13 @@ uint32_t asteroid_scheduler_terminated_count(void) {
         if (tasks[i].state == TASK_TERMINATED) count++;
     }
     return count;
+}
+
+bool asteroid_scheduler_is_initialized(void) {
+    return initialized;
+}
+
+uint32_t asteroid_scheduler_current_task_id(void) {
+    if (!initialized || current_task == NULL) return UINT32_MAX;
+    return (uint32_t)(current_task - tasks);
 }
