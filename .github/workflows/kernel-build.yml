@@ -73,6 +73,10 @@ jobs:
             qemu_status=$?
             set -e
             cat "$log"
+            if ! grep -q "ASTEROID OS: PREEMPTIVE_TASK_STARTED" "$log"; then
+              echo "QEMU interrupt trace (last 120 lines):"
+              tail -n 120 "$log.int" || true
+            fi
             grep -q "ASTEROID OS: GDT_INIT_OK" "$log"
             grep -q "ASTEROID OS: IDT_INIT_OK" "$log"
             grep -q "ASTEROID OS: PMM_INIT_OK" "$log"
