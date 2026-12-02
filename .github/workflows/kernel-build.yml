@@ -96,6 +96,8 @@ jobs:
             grep -q "ASTEROID OS: PROCESS_INIT_OK" "$log"
             grep -q "ASTEROID OS: SYSCALL_ABI_OK" "$log"
             grep -q "ASTEROID OS: PROCESS_CREATE_OK" "$log"
+            grep -q "ASTEROID OS: PROCESS_KERNEL_STACKS_UNIQUE_OK" "$log"
+            grep -q "ASTEROID OS: PROCESS_KERNEL_STACK_SWITCH_OK" "$log"
             grep -q "ASTEROID OS: PROCESS_LIFECYCLE_OK" "$log"
             if [ "$qemu_status" -ne 124 ] && [ "$qemu_status" -ne 0 ]; then
               echo "$label QEMU exited unexpectedly with status $qemu_status"
