@@ -66,7 +66,7 @@ void asteroid_gdt_init(void) {
     gdt[2] = 0x00CF92000000FFFFULL; /* Ring 0 data. */
     gdt[3] = 0x008FF3000000FFFFULL; /* Ring 3 writable accessed data/stack segment (D=0 for long mode). */
     gdt[4] = 0x00AFFA000000FFFFULL; /* Ring 3 code. */
-    gdt[5] = 0x008FF3000000FFFFULL; /* Ring 3 writable stack data, accessed, 64-bit. */
+    gdt[5] = 0x00CFF3000000FFFFULL; /* Ring 3 writable stack data using conventional D/B=1 encoding. */
 
     __asm__ volatile ("mov %%rsp, %0" : "=r"(tss.rsp0));
     tss.io_map_base = sizeof(tss);
@@ -118,14 +118,17 @@ static void serial_write_hex64(uint64_t value) {
 }
 
 void asteroid_gdt_debug_user_segments(void) {
-    uint64_t data_access = 0, code_access = 0;
-    uint8_t data_valid = 0, code_valid = 0;
+    uint64_t data_access = 0, code_access = 0, stack_access = 0;
+    uint8_t data_valid = 0, code_valid = 0, stack_valid = 0;
     __asm__ volatile ("lar %2, %0; setz %1"
                       : "=&r"(data_access), "=qm"(data_valid)
                       : "r"((uint16_t)ASTEROID_USER_DATA_SELECTOR) : "cc");
     __asm__ volatile ("lar %2, %0; setz %1"
                       : "=&r"(code_access), "=qm"(code_valid)
                       : "r"((uint16_t)ASTEROID_USER_CODE_SELECTOR) : "cc");
+    __asm__ volatile ("lar %2, %0; setz %1"
+                      : "=&r"(stack_access), "=qm"(stack_valid)
+                      : "r"((uint16_t)0x2BU) : "cc");
     asteroid_serial_write("ASTEROID OS: USER_DATA_GDT=0x");
     serial_write_hex64(gdt[3]);
     asteroid_serial_write(" LAR_VALID=");
@@ -138,6 +141,12 @@ void asteroid_gdt_debug_user_segments(void) {
     asteroid_serial_write(code_valid ? "1" : "0");
     asteroid_serial_write(" ACCESS=0x");
     serial_write_hex64(code_access);
+    asteroid_serial_write(" USER_STACK_GDT=0x");
+    serial_write_hex64(gdt[5]);
+    asteroid_serial_write(" LAR_VALID=");
+    asteroid_serial_write(stack_valid ? "1" : "0");
+    asteroid_serial_write(" ACCESS=0x");
+    serial_write_hex64(stack_access);
     asteroid_serial_write("\\r\\n");
 }
 
