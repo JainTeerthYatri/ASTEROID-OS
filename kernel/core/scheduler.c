@@ -29,7 +29,7 @@ static bool first_timer_logged;
 extern void asteroid_serial_write(const char *text);
 
 static void task_trampoline(void) {
-    asteroid_serial_write("ASTEROID OS: PREEMPTIVE_TASK_STARTED\\r\\n");
+    asteroid_serial_write("ASTEROID OS: PREEMPTIVE_TASK_STARTED\r\n");
     asteroid_task_entry_t entry = current_task->entry;
     void *argument = current_task->argument;
     if (entry != NULL) entry(argument);
@@ -88,7 +88,7 @@ struct asteroid_interrupt_frame *asteroid_scheduler_on_timer(
     if (!initialized || frame == NULL || current_task == NULL) return frame;
     if (!first_timer_logged) {
         first_timer_logged = true;
-        asteroid_serial_write("ASTEROID OS: SCHEDULER_TIMER_IRQ_OK\\r\\n");
+        asteroid_serial_write("ASTEROID OS: SCHEDULER_TIMER_IRQ_OK\r\n");
     }
 
     current_task->frame = frame;
@@ -116,6 +116,7 @@ struct asteroid_interrupt_frame *asteroid_scheduler_on_timer(
 
     current_task = next;
     current_task->state = TASK_RUNNING;
+    asteroid_serial_write("ASTEROID OS: PREEMPTIVE_FRAME_SELECTED\r\n");
     return current_task->frame;
 }
 
