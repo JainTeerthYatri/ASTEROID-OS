@@ -157,7 +157,6 @@ asteroid_isr_stub_table:
     .quad asteroid_isr32
     .quad asteroid_isr33
 
-.section .note.GNU-stack,"",@progbits
 
 .global asteroid_enter_user_mode
 .type asteroid_enter_user_mode, @function
@@ -181,3 +180,5 @@ asteroid_user_return_trampoline:
     movq asteroid_user_saved_rsp(%rip), %rsp
     ret
 .size asteroid_user_return_trampoline, . - asteroid_user_return_trampoline
+
+.section .note.GNU-stack,"",@progbits
