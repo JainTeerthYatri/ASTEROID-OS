@@ -100,6 +100,17 @@ void asteroid_idt_init(void) {
     __asm__ volatile ("lidt %0" : : "m"(pointer));
 }
 
+static void serial_write_hex(uint64_t value) {
+    static const char digits[] = "0123456789ABCDEF";
+    char buffer[19] = "0x0000000000000000";
+    for (uint32_t i = 0; i < 16U; i++) {
+        buffer[17U - i] = digits[value & 0xFULL];
+        value >>= 4;
+    }
+    buffer[18] = '\0';
+    asteroid_serial_write(buffer);
+}
+
 void asteroid_exception_dispatch(struct interrupt_frame *frame) {
     if (frame->vector == 32) {
         asteroid_timer_interrupt();
@@ -129,6 +140,13 @@ void asteroid_exception_dispatch(struct interrupt_frame *frame) {
     asteroid_serial_write("\r\nASTEROID OS: CPU EXCEPTION: ");
     if (frame->vector < 32) asteroid_serial_write(names[frame->vector]);
     else asteroid_serial_write("Unknown");
+    asteroid_serial_write("\\r\\nASTEROID OS: exception error code=");
+    serial_write_hex(frame->error_code);
+    asteroid_serial_write(" rip=");
+    serial_write_hex(frame->rip);
+    asteroid_serial_write(" cs=");
+    serial_write_hex(frame->cs);
+    asteroid_serial_write("\\r\\n");
     if (frame->vector == 0)
         asteroid_serial_write("\r\nASTEROID OS: TEST_DIVIDE_EXCEPTION_OK\r\n");
     else if (frame->vector == 6)
