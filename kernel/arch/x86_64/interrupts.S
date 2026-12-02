@@ -157,4 +157,56 @@ asteroid_isr_stub_table:
     .quad asteroid_isr32
     .quad asteroid_isr33
 
+
+/*
+ * Enter a single controlled Ring 3 test task.
+ * The caller's callee-saved registers and stack are restored by the
+ * kernel-only return trampoline after ASTEROID_SYS_EXIT.
+ */
+.section .bss
+.align 8
+.global asteroid_user_saved_rsp
+asteroid_user_saved_rsp:
+    .quad 0
+
+.section .text
+.global asteroid_enter_user_mode
+.type asteroid_enter_user_mode, @function
+asteroid_enter_user_mode:
+    pushq %rbp
+    pushq %rbx
+    pushq %r12
+    pushq %r13
+    pushq %r14
+    pushq %r15
+    movq %rsp, asteroid_user_saved_rsp(%rip)
+
+    /* Build the privilege-transition IRETQ frame: SS, RSP, RFLAGS, CS, RIP. */
+    pushq $0x1B
+    pushq %rsi
+    pushfq
+    popq %rax
+    andq $~0x3000, %rax
+    andq $~0x200, %rax
+    orq $0x2, %rax
+    pushq %rax
+    pushq $0x23
+    pushq %rdi
+    iretq
+.size asteroid_enter_user_mode, . - asteroid_enter_user_mode
+
+.global asteroid_user_return_trampoline
+.type asteroid_user_return_trampoline, @function
+asteroid_user_return_trampoline:
+    cli
+    movq asteroid_user_saved_rsp(%rip), %rsp
+    popq %r15
+    popq %r14
+    popq %r13
+    popq %r12
+    popq %rbx
+    popq %rbp
+    ret
+.size asteroid_user_return_trampoline, . - asteroid_user_return_trampoline
+
 .section .note.GNU-stack,"",@progbits
