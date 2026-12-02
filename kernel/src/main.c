@@ -71,6 +71,28 @@ void kmain(void) {
     asteroid_idt_init();
     asteroid_serial_write("ASTEROID OS: GDT_INIT_OK\r\n");
     asteroid_serial_write("ASTEROID OS: IDT_INIT_OK\r\n");
+
+    if (memmap_request.response == NULL || hhdm_request.response == NULL) {
+        asteroid_serial_write("ASTEROID OS: PMM_BOOT_INFO_MISSING\r\n");
+        halt_forever();
+    }
+    if (!asteroid_pmm_init(memmap_request.response, hhdm_request.response->offset)) {
+        asteroid_serial_write("ASTEROID OS: PMM_INIT_FAILED\r\n");
+        halt_forever();
+    }
+    asteroid_serial_write("ASTEROID OS: PMM_INIT_OK\r\n");
+
+    void *test_page_a = asteroid_pmm_alloc_page();
+    void *test_page_b = asteroid_pmm_alloc_page();
+    if (test_page_a == NULL || test_page_b == NULL || test_page_a == test_page_b ||
+        (((uintptr_t)test_page_a & (ASTEROID_PAGE_SIZE - 1)) != 0) ||
+        (((uintptr_t)test_page_b & (ASTEROID_PAGE_SIZE - 1)) != 0) ||
+        !asteroid_pmm_free_page(test_page_a) ||
+        !asteroid_pmm_free_page(test_page_b)) {
+        asteroid_serial_write("ASTEROID OS: PMM_ALLOC_FREE_FAILED\r\n");
+        halt_forever();
+    }
+    asteroid_serial_write("ASTEROID OS: PMM_ALLOC_FREE_OK\r\n");
 #if defined(ASTEROID_TEST_DIVIDE)
     asteroid_serial_write("ASTEROID OS: triggering divide-by-zero test.\r\n");
     __asm__ volatile ("xorq %%rcx, %%rcx; movq $1, %%rax; xorq %%rdx, %%rdx; divq %%rcx"
