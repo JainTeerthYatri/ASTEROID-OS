@@ -9,6 +9,8 @@
 
 void asteroid_gdt_init(void);
 void asteroid_idt_init(void);
+void asteroid_tss_set_kernel_stack(uintptr_t stack_top);
+uintptr_t asteroid_tss_get_kernel_stack(void);
 void asteroid_serial_write(const char *text);
 
 #endif
