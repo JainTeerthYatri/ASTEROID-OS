@@ -62,7 +62,7 @@ void asteroid_gdt_init(void) {
     gdt[0] = 0;
     gdt[1] = 0x00AF9A000000FFFFULL; /* Ring 0 code. */
     gdt[2] = 0x00CF92000000FFFFULL; /* Ring 0 data. */
-    gdt[3] = 0x00CFF2000000FFFFULL; /* Ring 3 data. */
+    gdt[3] = 0x00CFF3000000FFFFULL; /* Ring 3 writable data, accessed bit preset. */
     gdt[4] = 0x00AFFA000000FFFFULL; /* Ring 3 code. */
 
     __asm__ volatile ("mov %%rsp, %0" : "=r"(tss.rsp0));
