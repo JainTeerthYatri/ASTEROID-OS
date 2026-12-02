@@ -457,6 +457,12 @@ void kmain(void) {
         halt_forever();
     }
 
+    if (!asteroid_user_data_selector_valid()) {
+        asteroid_serial_write("ASTEROID OS: RING3_DATA_SELECTOR_INVALID\\r\\n");
+        halt_forever();
+    }
+    asteroid_serial_write("ASTEROID OS: RING3_DATA_SELECTOR_VALID\\r\\n");
+
     uintptr_t previous_kernel_stack = asteroid_tss_get_kernel_stack();
     uintptr_t ring3_kernel_stack_top =
         ((uintptr_t)(ring3_kernel_stack + sizeof(ring3_kernel_stack))) & ~(uintptr_t)0xFULL;
