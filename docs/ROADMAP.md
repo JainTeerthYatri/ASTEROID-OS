@@ -29,8 +29,9 @@
 - [x] User-mode process entry, isolation, and return path
 - [x] Initial static ELF64 x86-64 loader and isolated user executable launch
 - [x] Initial argc/argv/envp and auxiliary-vector stack ABI; nonblocking parent WAITPID/reap semantics
-- [ ] Filesystem-backed executable loading
-- [ ] Filesystem and storage layer
+- [x] Read-only ustar initramfs mounted through a sector-based RAM block device
+- [x] VFS path lookup, metadata, directory listing, and file reads
+- [x] Filesystem-backed static ELF64 executable launch
 - [ ] User-mode shell
 
 ## Stage 4 — Hardware and graphics
