@@ -347,14 +347,14 @@ void kmain(void) {
     asteroid_block_device_t initramfs_device;
     if (!asteroid_ramdisk_init(&initramfs_device, initramfs->address,
                                (size_t)initramfs->size)) {
-        asteroid_serial_write("ASTEROID OS: RAMDISK_INIT_FAILED\\r\\n");
+        asteroid_serial_write("ASTEROID OS: RAMDISK_INIT_FAILED\r\n");
         halt_forever();
     }
     if (!asteroid_vfs_mount_tar(&initramfs_device) ||
         !asteroid_vfs_is_mounted()) {
         asteroid_serial_write("ASTEROID OS: INITRAMFS_MOUNT_ERROR=");
         serial_write_u32(asteroid_vfs_mount_error());
-        asteroid_serial_write("\\r\\n");
+        asteroid_serial_write("\r\n");
         halt_forever();
     }
     asteroid_serial_write("ASTEROID OS: RAMDISK_BLOCK_DEVICE_OK\r\n");
@@ -1095,7 +1095,7 @@ void kmain(void) {
     asteroid_pid_t shell_test_pid = asteroid_process_create_elf_from_vfs(
         "shell-self-test", "/bin/asteroid-sh.elf", shell_test_argv, shell_envp);
     if (shell_test_pid < 2U) {
-        asteroid_serial_write("ASTEROID OS: USER_SHELL_TEST_CREATE_FAILED\\r\\n");
+        asteroid_serial_write("ASTEROID OS: USER_SHELL_TEST_CREATE_FAILED\r\n");
         halt_forever();
     }
     asteroid_process_info_t shell_info;
@@ -1112,20 +1112,20 @@ void kmain(void) {
         shell_info.state != ASTEROID_PROCESS_EXITED || shell_info.exit_code != 0 ||
         asteroid_process_wait(shell_test_pid, &shell_test_status) != 0 ||
         shell_test_status != 0) {
-        asteroid_serial_write("ASTEROID OS: USER_SHELL_TEST_FAILED\\r\\n");
+        asteroid_serial_write("ASTEROID OS: USER_SHELL_TEST_FAILED\r\n");
         halt_forever();
     }
-    asteroid_serial_write("ASTEROID OS: USER_SHELL_SELF_TEST_OK\\r\\n");
+    asteroid_serial_write("ASTEROID OS: USER_SHELL_SELF_TEST_OK\r\n");
 
     const char *shell_argv[] = {"/bin/asteroid-sh", NULL};
     asteroid_pid_t shell_pid = asteroid_process_create_elf_from_vfs(
         "asteroid-shell", "/bin/asteroid-sh.elf", shell_argv, shell_envp);
     if (shell_pid < 2U) {
-        asteroid_serial_write("ASTEROID OS: USER_SHELL_CREATE_FAILED\\r\\n");
+        asteroid_serial_write("ASTEROID OS: USER_SHELL_CREATE_FAILED\r\n");
         halt_forever();
     }
-    asteroid_serial_write("ASTEROID OS: USER_SHELL_READY_OK\\r\\n");
-    asteroid_serial_write("ASTEROID OS: BOOT_OK\\r\\n");
+    asteroid_serial_write("ASTEROID OS: USER_SHELL_READY_OK\r\n");
+    asteroid_serial_write("ASTEROID OS: BOOT_OK\r\n");
     __asm__ volatile("sti" : : : "memory");
     for (;;) __asm__ volatile("hlt" : : : "memory");
 }
