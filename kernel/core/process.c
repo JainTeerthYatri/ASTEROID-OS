@@ -143,10 +143,10 @@ static asteroid_pid_t create_process_internal(const char *name,
     process_t *process = find_unused_process();
     if (process == NULL) return 0;
 
-    void *kernel_stack = asteroid_kmalloc(ASTEROID_PROCESS_KERNEL_STACK_SIZE);
+    void *kernel_stack = asteroid_pmm_alloc_page();
     if (kernel_stack == NULL) return 0;
     if (!asteroid_address_space_create(&process->address_space)) {
-        (void)asteroid_kfree(kernel_stack);
+        (void)asteroid_pmm_free_page(kernel_stack);
         return 0;
     }
 
@@ -195,7 +195,7 @@ static asteroid_pid_t create_process_internal(const char *name,
         &process->scheduler_slot);
     if (slot < 1) {
         (void)asteroid_address_space_destroy(&process->address_space, true);
-        (void)asteroid_kfree(kernel_stack);
+        (void)asteroid_pmm_free_page(kernel_stack);
         reset_process_record(process);
         return 0;
     }
@@ -214,7 +214,7 @@ user_setup_failed:
         if (stack_page != NULL) (void)asteroid_pmm_free_page(stack_page);
         (void)asteroid_address_space_destroy(&process->address_space, true);
     }
-    (void)asteroid_kfree(kernel_stack);
+    (void)asteroid_pmm_free_page(kernel_stack);
     reset_process_record(process);
     return 0;
 }
@@ -243,17 +243,17 @@ asteroid_pid_t asteroid_process_create_elf_with_args(const char *name,
     if (!initialized || image == NULL || image_size == 0 || next_pid == 0) return 0;
     process_t *process = find_unused_process();
     if (process == NULL) return 0;
-    void *kernel_stack = asteroid_kmalloc(ASTEROID_PROCESS_KERNEL_STACK_SIZE);
+    void *kernel_stack = asteroid_pmm_alloc_page();
     if (kernel_stack == NULL) return 0;
     if (!asteroid_address_space_create(&process->address_space)) {
-        (void)asteroid_kfree(kernel_stack);
+        (void)asteroid_pmm_free_page(kernel_stack);
         return 0;
     }
     uintptr_t entry = 0, user_stack = 0;
     if (!asteroid_elf64_load_with_args(&process->address_space, image, image_size,
                                       argv, envp, &entry, &user_stack)) {
         (void)asteroid_address_space_destroy(&process->address_space, true);
-        (void)asteroid_kfree(kernel_stack);
+        (void)asteroid_pmm_free_page(kernel_stack);
         reset_process_record(process);
         return 0;
     }
@@ -274,7 +274,7 @@ asteroid_pid_t asteroid_process_create_elf_with_args(const char *name,
         !asteroid_address_space_write(&process->address_space, stack_probe,
                                       &stack_original, 1U)) {
         (void)asteroid_address_space_destroy(&process->address_space, true);
-        (void)asteroid_kfree(kernel_stack);
+        (void)asteroid_pmm_free_page(kernel_stack);
         reset_process_record(process);
         return 0;
     }
@@ -299,7 +299,7 @@ asteroid_pid_t asteroid_process_create_elf_with_args(const char *name,
         &process->scheduler_slot);
     if (slot < 1) {
         (void)asteroid_address_space_destroy(&process->address_space, true);
-        (void)asteroid_kfree(kernel_stack);
+        (void)asteroid_pmm_free_page(kernel_stack);
         reset_process_record(process);
         return 0;
     }
@@ -427,7 +427,7 @@ bool asteroid_process_reap(asteroid_pid_t pid) {
     /* The scheduler has switched away from this task; its private CR3 and
        privilege-transition stack are no longer active on this CPU. */
     if (process->kernel_stack != NULL) {
-        if (!asteroid_kfree(process->kernel_stack)) {
+        if (!asteroid_pmm_free_page(process->kernel_stack)) {
             asteroid_serial_write("ASTEROID OS: PROCESS_REAP_KERNEL_STACK_FREE_FAILED\\r\\n");
             return false;
         }
