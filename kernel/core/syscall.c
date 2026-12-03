@@ -1,4 +1,5 @@
 #include <stdint.h>
+#include <stddef.h>
 #include <asteroid/process.h>
 #include <asteroid/timer.h>
 #include <asteroid/syscall.h>
