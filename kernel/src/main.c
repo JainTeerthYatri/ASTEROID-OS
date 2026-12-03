@@ -1295,6 +1295,7 @@ void kmain(void) {
     }
     asteroid_process_info_t shell_info;
     int32_t shell_test_status = -999;
+    int wait_result = -999;
     bool shell_test_reaped = false;
     uint64_t shell_test_deadline = asteroid_timer_ticks() + 300U;
     __asm__ volatile("sti" : : : "memory");
@@ -1303,7 +1304,8 @@ void kmain(void) {
             shell_info.state == ASTEROID_PROCESS_EXITED) {
             /* EXITED is published before the scheduler task has completed its
                trampoline. Wait/reap only after the scheduler reports it dead. */
-            if (asteroid_process_wait(shell_test_pid, &shell_test_status) == 0) {
+            wait_result = asteroid_process_wait(shell_test_pid, &shell_test_status);
+            if (wait_result == 0) {
                 shell_test_reaped = true;
                 break;
             }
@@ -1311,8 +1313,17 @@ void kmain(void) {
         __asm__ volatile("hlt" : : : "memory");
     }
     __asm__ volatile("cli" : : : "memory");
-    if (!shell_test_reaped || shell_test_status != 0) {
-        asteroid_serial_write("ASTEROID OS: USER_SHELL_TEST_FAILED\r\n");
+    if (!shell_test_reaped) {
+        if (wait_result == -10)
+            asteroid_serial_write("ASTEROID OS: USER_SHELL_WAIT_PARENT_FAILED\r\n");
+        else if (wait_result == -11)
+            asteroid_serial_write("ASTEROID OS: USER_SHELL_WAIT_TASK_NOT_TERMINATED\r\n");
+        else
+            asteroid_serial_write("ASTEROID OS: USER_SHELL_WAIT_TIMEOUT\r\n");
+        halt_forever();
+    }
+    if (shell_test_status != 0) {
+        asteroid_serial_write("ASTEROID OS: USER_SHELL_EXIT_CODE_FAILED\r\n");
         halt_forever();
     }
     asteroid_serial_write("ASTEROID OS: USER_SHELL_SELF_TEST_OK\r\n");
