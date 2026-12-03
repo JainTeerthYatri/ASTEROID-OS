@@ -574,6 +574,15 @@ void kmain(void) {
     asteroid_serial_write("ASTEROID OS: PROCESS_ADDRESS_SPACE_SWITCH_OK\r\n");
     asteroid_serial_write("ASTEROID OS: PROCESS_LIFECYCLE_OK\r\n");
 
+    if (!asteroid_process_reap(process_a) || !asteroid_process_reap(process_b) ||
+        asteroid_process_count() != 1U ||
+        asteroid_process_get_info(process_a, &process_info_a) ||
+        asteroid_process_get_info(process_b, &process_info_b)) {
+        asteroid_serial_write("ASTEROID OS: PROCESS_REAP_KERNEL_FAILED\r\n");
+        halt_forever();
+    }
+    asteroid_serial_write("ASTEROID OS: PROCESS_REAP_KERNEL_OK\r\n");
+
     /* Two independent processes execute identical code at identical user VAs. */
     static const uint8_t process_user_program[] = {
         0xB8,0,0,0,0,0xCD,0x80,       /* getpid */
@@ -615,6 +624,50 @@ void kmain(void) {
         halt_forever();
     }
     asteroid_serial_write("ASTEROID OS: RING3_PROCESS_EXECUTION_OK\r\n");
+
+    /* Reap only after the scheduler has marked both tasks TERMINATED. */
+    uint64_t pages_before_reap = asteroid_pmm_free_pages();
+    if (!asteroid_process_reap(user_process_a) ||
+        !asteroid_process_reap(user_process_b) ||
+        asteroid_process_count() != 1U ||
+        asteroid_process_get_info(user_process_a, &user_info_a) ||
+        asteroid_process_get_info(user_process_b, &user_info_b) ||
+        asteroid_pmm_free_pages() != pages_before_reap) {
+        asteroid_serial_write("ASTEROID OS: RING3_PROCESS_REAP_FAILED\r\n");
+        halt_forever();
+    }
+    asteroid_serial_write("ASTEROID OS: RING3_PROCESS_REAP_OK\r\n");
+
+    /* Repeated create/execute/exit/reap cycles exercise process-record and
+       scheduler-slot reuse while checking physical-page reclamation. */
+    for (uint32_t cycle = 0; cycle < 12U; cycle++) {
+        uint64_t pages_before_cycle = asteroid_pmm_free_pages();
+        asteroid_pid_t pid = asteroid_process_create_user(
+            "ring3-reuse", process_user_program, sizeof(process_user_program));
+        if (pid < 2U) {
+            asteroid_serial_write("ASTEROID OS: PROCESS_REUSE_CREATE_FAILED\r\n");
+            halt_forever();
+        }
+        asteroid_process_info_t reuse_info;
+        uint64_t deadline = asteroid_timer_ticks() + 200U;
+        __asm__ volatile ("sti" : : : "memory");
+        while (asteroid_process_get_info(pid, &reuse_info) &&
+               reuse_info.state != ASTEROID_PROCESS_EXITED &&
+               asteroid_timer_ticks() < deadline)
+            __asm__ volatile ("hlt" : : : "memory");
+        __asm__ volatile ("cli" : : : "memory");
+        if (!asteroid_process_get_info(pid, &reuse_info) ||
+            reuse_info.state != ASTEROID_PROCESS_EXITED ||
+            reuse_info.exit_code != 0 ||
+            !asteroid_process_reap(pid) ||
+            asteroid_process_get_info(pid, &reuse_info) ||
+            asteroid_process_count() != 1U ||
+            asteroid_pmm_free_pages() != pages_before_cycle) {
+            asteroid_serial_write("ASTEROID OS: PROCESS_REUSE_CYCLE_FAILED\r\n");
+            halt_forever();
+        }
+    }
+    asteroid_serial_write("ASTEROID OS: PROCESS_REUSE_STRESS_OK\r\n");
 #if defined(ASTEROID_TEST_DIVIDE)
     asteroid_serial_write("ASTEROID OS: triggering divide-by-zero test.\r\n");
     __asm__ volatile ("xorq %%rcx, %%rcx; movq $1, %%rax; xorq %%rdx, %%rdx; divq %%rcx"
