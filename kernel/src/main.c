@@ -442,11 +442,16 @@ void kmain(void) {
     /* Keep the boot initramfs read-only; use a separate writable disk for
        persistent settings, saves, and installed applications. */
     asteroid_block_device_t persistent_disk;
-    if (!asteroid_ata_primary_master_init(&persistent_disk)) {
-        asteroid_serial_write("ASTEROID OS: ATA_DISK_INIT_FAILED\r\n");
-        halt_forever();
+    bool persistent_storage_available =
+        asteroid_ata_primary_master_init(&persistent_disk);
+    if (!persistent_storage_available) {
+        /* Persistent data storage is optional: the read-only initramfs must
+           still boot on systems without a legacy ATA primary-master device. */
+        asteroid_serial_write("ASTEROID OS: PERSISTFS_UNAVAILABLE_READ_ONLY_BOOT_OK\r\n");
+    } else {
+        asteroid_serial_write("ASTEROID OS: ATA_PIO_BLOCK_DEVICE_OK\r\n");
     }
-    asteroid_serial_write("ASTEROID OS: ATA_PIO_BLOCK_DEVICE_OK\r\n");
+    if (persistent_storage_available) {
     bool persistent_was_formatted = !asteroid_persistfs_mount(&persistent_disk);
     if (persistent_was_formatted) {
         if (!asteroid_persistfs_format(&persistent_disk) ||
@@ -556,6 +561,7 @@ void kmain(void) {
         halt_forever();
     }
     asteroid_serial_write("ASTEROID OS: PERSISTFS_BOUNDS_REPLACE_DELETE_OK\r\n");
+    } /* persistent_storage_available */
 
 
 
