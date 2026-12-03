@@ -11,7 +11,6 @@ struct asteroid_interrupt_frame {
 };
 
 extern void asteroid_user_return_trampoline(void);
-uintptr_t asteroid_user_saved_rsp;
 static bool user_getpid_ok, user_exit_seen;
 static int32_t user_exit_code;
 
@@ -31,15 +30,20 @@ void asteroid_syscall_dispatch(void *raw_frame) {
             break;
         case ASTEROID_SYS_EXIT:
             if (!from_user) { frame->rax = (uint64_t)(int64_t)-1; break; }
+            uintptr_t *saved_rsp_slot = asteroid_process_user_return_rsp_slot();
+            if (saved_rsp_slot == NULL || *saved_rsp_slot == 0) {
+                frame->rax = (uint64_t)(int64_t)-1;
+                break;
+            }
             user_exit_code = (int32_t)frame->rdi;
             user_exit_seen = true;
 
-            /* Returning from user mode with IRET requires a kernel-level
-             * return frame: kernel RIP/CS plus kernel RSP/SS. */
+            /* Each process owns its saved kernel return stack. Build a complete
+             * ring-0 IRET frame before returning through the trampoline. */
             frame->rip = (uint64_t)(uintptr_t)asteroid_user_return_trampoline;
             frame->cs = ASTEROID_KERNEL_CODE_SELECTOR;
             frame->rflags = 0x2U;
-            frame->rsp = asteroid_user_saved_rsp;
+            frame->rsp = *saved_rsp_slot;
             frame->ss = ASTEROID_KERNEL_DATA_SELECTOR;
             break;
         default:
