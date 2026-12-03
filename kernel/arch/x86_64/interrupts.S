@@ -187,8 +187,11 @@ asteroid_enter_user_mode:
 .global asteroid_user_return_trampoline
 .type asteroid_user_return_trampoline, @function
 asteroid_user_return_trampoline:
-    /* Resume the kernel continuation with the callee-saved registers that
-       were live before entering Ring 3, then return to process_trampoline. */
+    /* RDI points to the saved kernel-RSP slot supplied by SYS_EXIT. An IRETQ
+       from CPL0 to CPL0 does not pop the privilege-transition RSP/SS words,
+       so explicitly switch away from the TSS interrupt stack first. */
+    movq (%rdi), %rsp
+    /* Restore the caller's SysV callee-saved registers and return normally. */
     popq %r15
     popq %r14
     popq %r13
