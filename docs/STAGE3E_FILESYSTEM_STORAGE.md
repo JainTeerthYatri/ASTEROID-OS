@@ -18,6 +18,11 @@
 
 CI checks production, divide-by-zero, and invalid-opcode QEMU boots and requires each marker in each serial log.
 
+## Verified result
+
+The final push run and pull-request run both passed on commit
+`cfcfc1665b385556d567b13a188f6e09caa4e5a5`. Each run passed all three QEMU variants, and each marker above appeared in all four matching serial-log checks (including the workflow's marker scan). The production kernel and the two exception-test kernels all built and linked successfully.
+
 ## Current limitations
 
 This is the first read-only storage milestone, not a general-purpose disk stack. The current backend is a boot-time RAM disk supplied by Limine. There is no ATA/AHCI/NVMe driver, persistent writable filesystem, journaling, permissions/ownership model, symlinks, mount namespace, concurrent file handles, or filesystem cache. The archive parser accepts ustar regular files and directories; unsupported tar entry types are rejected. The VFS has fixed node/path limits and is intended as a small kernel foundation.
