@@ -48,3 +48,23 @@ This is a small bring-up interface, not an ELF loader. User images are currently
 - `PROCESS_CREATE_ROLLBACK_OK`
 
 The test starts two processes with identical virtual code/stack addresses, distinct private page-table roots, and verifies both terminate through the user EXIT syscall with exit code zero.
+
+
+## Stage 3D.1 — Initial user-mode runtime and ELF64 loader
+
+- Added a stable initial syscall number header for GETPID, TICKS, and EXIT. Unknown calls return negative ENOSYS (-38); this is an initial kernel ABI, not yet a full libc or POSIX ABI.
+- Added a bounded ELF64 loader for little-endian x86-64 ET_EXEC images with validated program-header table bounds, PT_LOAD ranges, file/memory sizes, virtual-address bounds, page-alignment constraints, and a maximum of 32 program headers.
+- Each load segment is mapped into the process-private address space. Segment pages are zero-initialized before file bytes are copied, so the memory tail (including BSS) starts zeroed.
+- ELF segments requesting simultaneous write and execute permissions are rejected. Executable and writable segment permissions are applied independently; the user stack is writable and non-executable.
+- The loader rejects overlapping PT_LOAD pages and images that overlap the reserved stack page. The entry point must lie inside an executable load segment.
+- Added `asteroid_process_create_elf` to create a scheduled process from an in-memory ELF image. The image source is still supplied by the kernel/test harness; filesystem loading is not implemented.
+- QEMU builds a minimal ELF64 executable in memory, launches it at CPL3, verifies successful EXIT and reaping with full PMM recovery, and checks malformed-image rejection without leaking resources.
+
+### Stage 3D.1 validation markers
+
+- `ELF64_LOAD_EXECUTION_OK`
+- `ELF_REJECTION_ROLLBACK_OK`
+
+### Current limits
+
+This first loader supports static ET_EXEC x86-64 images only. It does not support ET_DYN/PIE, dynamic linking, relocations, shared libraries, interpreters, TLS, command-line arguments, environment variables, auxv, filesystem reads, or a general-purpose user runtime. The ELF image must be provided as a complete in-memory buffer.
