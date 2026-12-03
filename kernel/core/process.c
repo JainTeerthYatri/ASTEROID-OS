@@ -207,10 +207,12 @@ asteroid_pid_t asteroid_process_create_user(const char *name,
 bool asteroid_process_exit_current(int32_t exit_code) {
     if (!initialized) return false;
     uint32_t slot = asteroid_scheduler_current_task_id();
-    for (uint32_t i = 1; i < ASTEROID_PROCESS_MAX; i++) {
+    for (uint32_t i = 0; i < ASTEROID_PROCESS_MAX; i++) {
         process_t *process = &processes[i];
         if (process->info.state != ASTEROID_PROCESS_UNUSED &&
-            process->scheduler_slot == slot && process->user_mode) {
+            process->scheduler_slot == slot) {
+            uintptr_t *saved_rsp = &process->user_return_rsp;
+            if (*saved_rsp == 0) return false;
             process->info.exit_code = exit_code;
             process->info.state = ASTEROID_PROCESS_EXITED;
             return true;
