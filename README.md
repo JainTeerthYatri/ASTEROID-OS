@@ -2,38 +2,48 @@
 
 **MORE POWER. LESS OVERHEAD.**
 
-ASTEROID OS is an experimental x86-64 operating system project focused on a lightweight gaming and AI-oriented experience, with Intel UHD-class integrated graphics as an initial optimization target.
-
-> This repository is at the early kernel-foundation stage. Gaming, desktop, GPU acceleration, and AI capabilities are long-term goals, not implemented features yet.
-
-## Project principles
-
-- Build an independent kernel; ASTEROID OS is not intended to be a Linux distribution.
-- Keep the core small and modular.
-- Prioritize measurable performance and low background overhead.
-- Develop and test incrementally in virtual machines before attempting physical hardware.
-- Design the ASTEROID desktop around the approved purple/electric-blue visual identity.
-
-## Initial target
-
-- Architecture: x86-64
-- Kernel languages: C and x86-64 Assembly
-- Boot protocol: Limine (bootloader; not the kernel)
-- Development tools: GCC cross-compiler, NASM, Make, QEMU, and GDB
-- Initial validation: compile freestanding kernel objects in GitHub Actions
-
-## Repository layout
-
-- boot/: bootloader configuration and boot notes
-- kernel/: kernel entry point and core source
-- scripts/: build and development helpers
-- docs/: architecture and roadmap notes
-- .github/workflows/: automated checks
+ASTEROID OS is an independent experimental x86-64 operating system, written in C and x86-64 Assembly. Its long-term goals include a lightweight desktop, gaming support, and AI tools.
 
 ## Current status
 
-The repository contains the initial source layout and a compile-only CI check. It does not yet produce a bootable ISO. Boot protocol integration, memory management, interrupts, drivers, scheduling, userspace, graphics, gaming, and AI support will be added in staged milestones.
+The project has a bootable kernel prototype. The current main branch includes:
 
-## Build
+- Limine boot and kernel initialization
+- Physical and virtual memory management
+- Isolated user processes and a static ELF loader
+- A read-only initramfs VFS
+- ATA PIO storage with the ASTFS persistent store
+- VFS access to persistent files and an initial Ring 3 command shell
+- Automated QEMU boot tests and CodeQL analysis
 
-See docs/BUILD.md for the current cross-compilation setup and limitations.
+**Not implemented yet:** graphical desktop, production graphics drivers, GPU acceleration, game compatibility layer, and AI platform. These remain future goals; they must not be described as working features.
+
+## Project targets
+
+- Architecture: x86-64
+- Kernel languages: C and x86-64 Assembly
+- Bootloader: Limine
+- Minimum hardware target: 8 GB RAM and 64 GB storage
+- Maximum base-installation target: 12 GB
+- Development and validation: GCC cross-compiler, NASM, Make, QEMU, and GDB
+
+These are engineering targets, not measured guarantees.
+
+## Repository guide
+
+- `kernel/` — kernel, memory, process, storage, and system code
+- `boot/` — boot configuration
+- `tests/` — kernel and user-mode tests
+- `scripts/` — build and development scripts
+- `docs/` — project status, build steps, design notes, and limits
+- `.github/workflows/` — automated checks
+
+## Start here
+
+1. Read [Project Status](docs/PROJECT_STATUS.md) for a short progress summary.
+2. Read [Build Guide](docs/BUILD.md) to build and test the OS.
+3. Read the relevant Stage document before changing a subsystem.
+
+## Safety note
+
+The current ATA driver is a prototype, not a general-purpose physical-disk driver. Do not use it on a disk containing personal data. ASTFS now refuses to format when its reserved sectors are not blank, but safe device selection, explicit format authorization, partition discovery, and hardware qualification are still required before physical-disk use.
