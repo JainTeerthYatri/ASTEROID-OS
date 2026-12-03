@@ -253,9 +253,12 @@ bool asteroid_persistfs_write(const char *path, const void *data, size_t size) {
     next.first_sector = first;
     next.sector_count = sectors;
     next.size = (uint32_t)size;
+    astfs_entry_t previous = entries[(size_t)slot];
     entries[(size_t)slot] = next;
     if (!persist_table()) {
-        if (existing < 0) zero_bytes(&entries[(size_t)slot], sizeof(entries[0]));
+        /* The metadata commit did not complete. Restore the in-memory view so
+           callers continue to observe the last committed file version. */
+        entries[(size_t)slot] = previous;
         return false;
     }
     return true;

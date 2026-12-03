@@ -104,6 +104,35 @@ static volatile uint32_t process_task_b_runs;
 static volatile uint32_t process_kernel_stack_errors;
 static volatile uint32_t process_address_space_errors;
 
+/* Fault-injection wrapper used to verify failed metadata writes preserve the
+   previously committed file before and after remount. */
+static bool persistfs_test_fail_metadata_write;
+
+static bool persistfs_test_read(asteroid_block_device_t *device, uint64_t lba,
+                                uint32_t count, void *buffer) {
+    asteroid_block_device_t *backing = (asteroid_block_device_t *)device->context;
+    return backing != NULL && backing->read_sectors != NULL &&
+           backing->read_sectors(backing, lba, count, buffer);
+}
+
+static bool persistfs_test_write(asteroid_block_device_t *device, uint64_t lba,
+                                 uint32_t count, const void *buffer) {
+    asteroid_block_device_t *backing = (asteroid_block_device_t *)device->context;
+    /* ASTFS reserves sectors 0..17 for superblocks and metadata tables.
+       File payloads begin at sector 18. Fail the metadata commit only. */
+    if (persistfs_test_fail_metadata_write && lba < 18U) {
+        persistfs_test_fail_metadata_write = false;
+        return false;
+    }
+    return backing != NULL && backing->write_sectors != NULL &&
+           backing->write_sectors(backing, lba, count, buffer);
+}
+
+static bool persistfs_test_flush(asteroid_block_device_t *device) {
+    asteroid_block_device_t *backing = (asteroid_block_device_t *)device->context;
+    return backing != NULL && backing->flush != NULL && backing->flush(backing);
+}
+
 static void scheduler_test_task_a(void *argument) {
     (void)argument;
     for (uint32_t i = 0; i < 3; i++) {
@@ -413,11 +442,16 @@ void kmain(void) {
     /* Keep the boot initramfs read-only; use a separate writable disk for
        persistent settings, saves, and installed applications. */
     asteroid_block_device_t persistent_disk;
-    if (!asteroid_ata_primary_master_init(&persistent_disk)) {
-        asteroid_serial_write("ASTEROID OS: ATA_DISK_INIT_FAILED\r\n");
-        halt_forever();
+    bool persistent_storage_available =
+        asteroid_ata_primary_master_init(&persistent_disk);
+    if (!persistent_storage_available) {
+        /* Persistent data storage is optional: the read-only initramfs must
+           still boot on systems without a legacy ATA primary-master device. */
+        asteroid_serial_write("ASTEROID OS: PERSISTFS_UNAVAILABLE_READ_ONLY_BOOT_OK\r\n");
+    } else {
+        asteroid_serial_write("ASTEROID OS: ATA_PIO_BLOCK_DEVICE_OK\r\n");
     }
-    asteroid_serial_write("ASTEROID OS: ATA_PIO_BLOCK_DEVICE_OK\r\n");
+    if (persistent_storage_available) {
     bool persistent_was_formatted = !asteroid_persistfs_mount(&persistent_disk);
     if (persistent_was_formatted) {
         if (!asteroid_persistfs_format(&persistent_disk) ||
@@ -470,6 +504,41 @@ void kmain(void) {
         asteroid_serial_write("ASTEROID OS: PERSISTFS_CREATE_FAILED\r\n");
         halt_forever();
     }
+    /* Re-open through a fault-injection block wrapper. Fail the metadata-table
+       write after the new payload has reached disk. The old committed entry
+       must remain visible in RAM and after remount from the physical device. */
+    asteroid_block_device_t fault_disk = persistent_disk;
+    fault_disk.context = &persistent_disk;
+    fault_disk.read_sectors = persistfs_test_read;
+    fault_disk.write_sectors = persistfs_test_write;
+    fault_disk.flush = persistfs_test_flush;
+    if (!asteroid_persistfs_mount(&fault_disk)) {
+        asteroid_serial_write("ASTEROID OS: PERSISTFS_FAULT_TEST_MOUNT_FAILED\r\n");
+        halt_forever();
+    }
+    persistfs_test_fail_metadata_write = true;
+    if (asteroid_persistfs_write("/replace.txt", "bad", 3U) ||
+        persistfs_test_fail_metadata_write) {
+        asteroid_serial_write("ASTEROID OS: PERSISTFS_FAULT_INJECTION_FAILED\r\n");
+        halt_forever();
+    }
+    if (!asteroid_persistfs_read("/replace.txt", 0, persistence_readback,
+                                 sizeof(persistence_readback), &persistence_bytes) ||
+        persistence_bytes != 3U || persistence_readback[0] != 'o' ||
+        persistence_readback[1] != 'l' || persistence_readback[2] != 'd') {
+        asteroid_serial_write("ASTEROID OS: PERSISTFS_ROLLBACK_MEMORY_FAILED\r\n");
+        halt_forever();
+    }
+    if (!asteroid_persistfs_mount(&persistent_disk) ||
+        !asteroid_persistfs_read("/replace.txt", 0, persistence_readback,
+                                 sizeof(persistence_readback), &persistence_bytes) ||
+        persistence_bytes != 3U || persistence_readback[0] != 'o' ||
+        persistence_readback[1] != 'l' || persistence_readback[2] != 'd') {
+        asteroid_serial_write("ASTEROID OS: PERSISTFS_ROLLBACK_DISK_FAILED\r\n");
+        halt_forever();
+    }
+    asteroid_serial_write("ASTEROID OS: PERSISTFS_FAILED_REPLACE_ROLLBACK_OK\r\n");
+
     if (!asteroid_persistfs_write("/replace.txt", "replacement", 11U)) {
         asteroid_serial_write("ASTEROID OS: PERSISTFS_REPLACE_FAILED\r\n");
         halt_forever();
@@ -492,6 +561,7 @@ void kmain(void) {
         halt_forever();
     }
     asteroid_serial_write("ASTEROID OS: PERSISTFS_BOUNDS_REPLACE_DELETE_OK\r\n");
+    } /* persistent_storage_available */
 
 
 
