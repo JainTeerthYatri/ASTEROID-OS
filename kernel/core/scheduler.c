@@ -55,6 +55,7 @@ static task_t *next_ready_task(void) {
 
 static void task_exit(void) {
     current_task->state = TASK_TERMINATED;
+    asteroid_serial_write("ASTEROID OS: SCHEDULER_TASK_TERMINATED\\r\\n");
     asteroid_scheduler_yield();
     for (;;) __asm__ volatile ("cli; hlt");
 }
@@ -66,6 +67,7 @@ static void task_trampoline(void) {
     asteroid_task_entry_t entry = current_task->entry;
     void *argument = current_task->argument;
     if (entry != NULL) entry(argument);
+    asteroid_serial_write("ASTEROID OS: SCHEDULER_TASK_ENTRY_RETURNED\\r\\n");
     task_exit();
 }
 
