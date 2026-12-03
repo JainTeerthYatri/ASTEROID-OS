@@ -641,9 +641,20 @@ void kmain(void) {
         asteroid_serial_write("ASTEROID OS: HEAP_MULTI_ARENA_FAILED\r\n");
         halt_forever();
     }
-    if (!asteroid_kfree(large_a) || !asteroid_kfree(large_b) ||
-        asteroid_heap_arena_count() != 1) {
-        asteroid_serial_write("ASTEROID OS: HEAP_ARENA_RECLAIM_FAILED\r\n");
+    if (!asteroid_kfree(large_a)) {
+        asteroid_serial_write("ASTEROID OS: HEAP_ARENA_FREE_A_FAILED\r\n");
+        halt_forever();
+    }
+    if (!asteroid_kfree(large_b)) {
+        asteroid_serial_write("ASTEROID OS: HEAP_ARENA_FREE_B_FAILED\r\n");
+        halt_forever();
+    }
+    uint32_t remaining_arenas = asteroid_heap_arena_count();
+    if (remaining_arenas != 1U) {
+        if (remaining_arenas == 2U)
+            asteroid_serial_write("ASTEROID OS: HEAP_ARENA_REMAINING_TWO\r\n");
+        else
+            asteroid_serial_write("ASTEROID OS: HEAP_ARENA_REMAINING_OTHER\r\n");
         halt_forever();
     }
     asteroid_serial_write("ASTEROID OS: HEAP_ARENA_RECLAIM_OK\r\n");
