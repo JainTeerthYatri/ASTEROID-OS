@@ -5,6 +5,7 @@
 #include <asteroid/arch.h>
 #include <asteroid/pmm.h>
 #include <asteroid/vmm.h>
+#include <asteroid/address_space.h>
 #include <asteroid/heap.h>
 #include <asteroid/timer.h>
 #include <asteroid/keyboard.h>
@@ -169,6 +170,12 @@ void kmain(void) {
     }
     asteroid_serial_write("ASTEROID OS: VMM_INIT_OK\r\n");
 
+    if (!asteroid_address_space_init(hhdm_request.response->offset)) {
+        asteroid_serial_write("ASTEROID OS: ADDRESS_SPACE_INIT_FAILED\\r\\n");
+        halt_forever();
+    }
+    asteroid_serial_write("ASTEROID OS: ADDRESS_SPACE_INIT_OK\\r\\n");
+
     const uint64_t test_virtual_address = 0x0000400000000000ULL;
     void *vmm_test_page = asteroid_pmm_alloc_page();
     if (vmm_test_page == NULL) {
@@ -221,6 +228,73 @@ void kmain(void) {
         halt_forever();
     }
     asteroid_serial_write("ASTEROID OS: USER_PAGE_PERMISSION_TEST_OK\r\n");
+    /* Two address spaces map one virtual address to distinct physical pages. */
+    static asteroid_address_space_t address_space_a = {0};
+    static asteroid_address_space_t address_space_b = {0};
+    const uint64_t isolation_test_va = 0x00600000ULL;
+    void *isolation_page_a = asteroid_pmm_alloc_page();
+    void *isolation_page_b = asteroid_pmm_alloc_page();
+    if (isolation_page_a == NULL || isolation_page_b == NULL ||
+        isolation_page_a == isolation_page_b) {
+        asteroid_serial_write("ASTEROID OS: ADDRESS_SPACE_PAGE_ALLOC_FAILED\\r\\n");
+        halt_forever();
+    }
+    ((volatile uint64_t *)isolation_page_a)[0] = 0;
+    ((volatile uint64_t *)isolation_page_b)[0] = 0;
+    uint64_t isolation_phys_a =
+        (uint64_t)(uintptr_t)isolation_page_a - hhdm_request.response->offset;
+    uint64_t isolation_phys_b =
+        (uint64_t)(uintptr_t)isolation_page_b - hhdm_request.response->offset;
+    if (!asteroid_address_space_create(&address_space_a) ||
+        !asteroid_address_space_create(&address_space_b) ||
+        !asteroid_address_space_map_page(&address_space_a, isolation_test_va,
+            isolation_phys_a, ASTEROID_VMM_USER | ASTEROID_VMM_WRITABLE) ||
+        !asteroid_address_space_map_page(&address_space_b, isolation_test_va,
+            isolation_phys_b, ASTEROID_VMM_USER | ASTEROID_VMM_WRITABLE) ||
+        asteroid_address_space_translate(&address_space_a, isolation_test_va) != isolation_phys_a ||
+        asteroid_address_space_translate(&address_space_b, isolation_test_va) != isolation_phys_b ||
+        isolation_phys_a == isolation_phys_b ||
+        !asteroid_address_space_is_user_accessible(&address_space_a, isolation_test_va) ||
+        !asteroid_address_space_is_user_accessible(&address_space_b, isolation_test_va)) {
+        asteroid_serial_write("ASTEROID OS: ADDRESS_SPACE_MAP_TEST_FAILED\\r\\n");
+        halt_forever();
+    }
+    if (!asteroid_address_space_switch(&address_space_a)) {
+        asteroid_serial_write("ASTEROID OS: ADDRESS_SPACE_SWITCH_A_FAILED\\r\\n");
+        halt_forever();
+    }
+    volatile uint64_t *isolated_value =
+        (volatile uint64_t *)(uintptr_t)isolation_test_va;
+    *isolated_value = 0xA57E201DA57E201DULL;
+    if (*isolated_value != 0xA57E201DA57E201DULL) {
+        asteroid_serial_write("ASTEROID OS: ADDRESS_SPACE_WRITE_A_FAILED\\r\\n");
+        halt_forever();
+    }
+    if (!asteroid_address_space_switch(&address_space_b)) {
+        asteroid_serial_write("ASTEROID OS: ADDRESS_SPACE_SWITCH_B_FAILED\\r\\n");
+        halt_forever();
+    }
+    if (*isolated_value != 0) {
+        asteroid_serial_write("ASTEROID OS: ADDRESS_SPACE_LEAK_TO_B\\r\\n");
+        halt_forever();
+    }
+    *isolated_value = 0xB57E201DB57E201DULL;
+    if (!asteroid_address_space_switch(&address_space_a) ||
+        *isolated_value != 0xA57E201DA57E201DULL) {
+        asteroid_serial_write("ASTEROID OS: ADDRESS_SPACE_LEAK_TO_A\\r\\n");
+        halt_forever();
+    }
+    if (!asteroid_address_space_switch_kernel()) {
+        asteroid_serial_write("ASTEROID OS: ADDRESS_SPACE_KERNEL_RESTORE_FAILED\\r\\n");
+        halt_forever();
+    }
+    if (!asteroid_address_space_destroy(&address_space_a, true) ||
+        !asteroid_address_space_destroy(&address_space_b, true)) {
+        asteroid_serial_write("ASTEROID OS: ADDRESS_SPACE_DESTROY_FAILED\\r\\n");
+        halt_forever();
+    }
+    asteroid_serial_write("ASTEROID OS: ADDRESS_SPACE_ISOLATION_OK\\r\\n");
+
 
     if (!asteroid_heap_init()) {
         asteroid_serial_write("ASTEROID OS: HEAP_INIT_FAILED\r\n");
