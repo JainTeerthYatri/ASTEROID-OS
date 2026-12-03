@@ -62,9 +62,14 @@ void asteroid_syscall_dispatch(void *raw_frame) {
         }
         case ASTEROID_SYS_READ: {
             if (!from_user || frame->rsi != 1U) { frame->rax = (uint64_t)(int64_t)-1; break; }
+            if (!asteroid_process_user_buffer_writable((uintptr_t)frame->rdi, 1U)) {
+                frame->rax = (uint64_t)(int64_t)-14; break;
+            }
             char character;
-            if (!asteroid_keyboard_read_char(&character)) {
-                frame->rax = (uint64_t)(int64_t)-11; break;
+            while (!asteroid_keyboard_read_char(&character)) {
+                /* Sleep until an IRQ arrives instead of spinning in Ring 3.
+                   The timer can still preempt this task while it waits. */
+                __asm__ volatile ("sti; hlt; cli" : : : "memory");
             }
             if (!asteroid_process_copy_to_user((uintptr_t)frame->rdi, &character, 1U)) {
                 frame->rax = (uint64_t)(int64_t)-14; break;
