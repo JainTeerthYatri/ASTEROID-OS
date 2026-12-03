@@ -69,7 +69,7 @@ void shell_main(long argc,const char **argv) {
     if(argv!=0 && argv[1]!=0 && equal(argv[1],"--self-test")) {
         write_text("ASTEROID shell self-test\r\n");
         char help_cmd[]="help", uname_cmd[]="uname", ls_cmd[]="ls /", cat_cmd[]="cat /etc/asteroid-release";
-        command(help_cmd); command(uname_cmd); command(ls_cmd); command(cat_cmd);
+        write_text("shell-test: help\\r\\n"); command(help_cmd);\n        write_text("shell-test: uname\\r\\n"); command(uname_cmd);\n        write_text("shell-test: ls\\r\\n"); command(ls_cmd);\n        write_text("shell-test: cat\\r\\n"); command(cat_cmd);
         write_text("ASTEROID OS: USER_SHELL_SELF_TEST_OK\r\n");
         (void)call1(SYS_EXIT,0);
         for(;;) __asm__ volatile("pause");
