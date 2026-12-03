@@ -113,6 +113,17 @@ bool asteroid_address_space_map_page(asteroid_address_space_t *space,
     return true;
 }
 
+
+bool asteroid_address_space_map_allocated_page(asteroid_address_space_t *space,
+                                               uint64_t virtual_address,
+                                               void *hhdm_page,
+                                               uint64_t flags) {
+    uintptr_t page = (uintptr_t)hhdm_page;
+    if (hhdm_page == NULL || page < hhdm_offset) return false;
+    uint64_t physical = (uint64_t)(page - hhdm_offset);
+    return asteroid_address_space_map_page(space, virtual_address, physical, flags);
+}
+
 static uint64_t *find_leaf(const asteroid_address_space_t *space,
                            uint64_t virtual_address) {
     if (space == NULL || !space->initialized ||
