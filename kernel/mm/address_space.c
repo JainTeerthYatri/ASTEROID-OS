@@ -167,7 +167,8 @@ bool asteroid_address_space_write(const asteroid_address_space_t *space,
     size_t copied = 0;
     while (copied < length) {
         uint64_t current = virtual_address + copied;
-        uint64_t physical = asteroid_address_space_translate(space, current);
+        uint64_t page_va = current & ~PAGE_MASK;
+        uint64_t physical = asteroid_address_space_translate(space, page_va);
         if (physical == 0) return false;
         size_t offset = (size_t)(current & PAGE_MASK);
         size_t chunk = ASTEROID_PAGE_SIZE - offset;
