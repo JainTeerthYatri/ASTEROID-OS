@@ -64,11 +64,12 @@ static void command(char *line) {
         write_text("command not found: "); write_text(line); write_text("\r\n");
     }
 }
-void _start(long argc,const char **argv) {
+static void shell_main(long argc,const char **argv) {
     (void)argc;
     if(argv!=0 && argv[1]!=0 && equal(argv[1],"--self-test")) {
         write_text("ASTEROID shell self-test\r\n");
-        command("help"); command("uname"); command("ls /"); command("cat /etc/asteroid-release");
+        char help_cmd[]="help", uname_cmd[]="uname", ls_cmd[]="ls /", cat_cmd[]="cat /etc/asteroid-release";
+        command(help_cmd); command(uname_cmd); command(ls_cmd); command(cat_cmd);
         write_text("ASTEROID OS: USER_SHELL_SELF_TEST_OK\r\n");
         (void)call1(SYS_EXIT,0);
         for(;;) __asm__ volatile("pause");
@@ -78,4 +79,13 @@ void _start(long argc,const char **argv) {
         write_text("asteroid> ");
         char line[128]; read_line(line,sizeof(line)); command(line);
     }
+}
+
+__attribute__((naked,noreturn)) void _start(void) {
+    __asm__ volatile (
+        "movq (%rsp), %rdi\n"
+        "leaq 8(%rsp), %rsi\n"
+        "call shell_main\n"
+        "ud2\n"
+    );
 }
