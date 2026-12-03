@@ -702,6 +702,64 @@ void kmain(void) {
     }
     asteroid_serial_write("ASTEROID OS: RING3_FAULT_ISOLATION_OK\r\n");
 
+    /* Fill every non-boot scheduler/process slot, then verify clean rejection. */
+    uint64_t pages_before_capacity = asteroid_pmm_free_pages();
+    asteroid_pid_t capacity_pids[ASTEROID_PROCESS_MAX - 1U];
+    asteroid_process_info_t capacity_info;
+    for (uint32_t i = 0; i < ASTEROID_PROCESS_MAX - 1U; i++) {
+        capacity_pids[i] = asteroid_process_create_user(
+            "capacity-test", process_user_program, sizeof(process_user_program));
+        if (capacity_pids[i] < 2U) {
+            asteroid_serial_write("ASTEROID OS: PROCESS_CAPACITY_CREATE_FAILED\r\n");
+            halt_forever();
+        }
+    }
+    if (asteroid_process_create_user("capacity-overflow", process_user_program,
+                                     sizeof(process_user_program)) != 0U ||
+        asteroid_process_count() != ASTEROID_PROCESS_MAX ||
+        asteroid_scheduler_active_count() != ASTEROID_SCHEDULER_MAX_TASKS) {
+        asteroid_serial_write("ASTEROID OS: PROCESS_CAPACITY_LIMIT_FAILED\r\n");
+        halt_forever();
+    }
+    uint64_t capacity_deadline = asteroid_timer_ticks() + 400U;
+    __asm__ volatile ("sti" : : : "memory");
+    bool capacity_done = false;
+    while (asteroid_timer_ticks() < capacity_deadline) {
+        capacity_done = true;
+        for (uint32_t i = 0; i < ASTEROID_PROCESS_MAX - 1U; i++) {
+            if (!asteroid_process_get_info(capacity_pids[i], &capacity_info) ||
+                capacity_info.state != ASTEROID_PROCESS_EXITED) {
+                capacity_done = false;
+                break;
+            }
+        }
+        if (capacity_done) break;
+        __asm__ volatile ("hlt" : : : "memory");
+    }
+    __asm__ volatile ("cli" : : : "memory");
+    if (!capacity_done) {
+        asteroid_serial_write("ASTEROID OS: PROCESS_CAPACITY_TIMEOUT\r\n");
+        halt_forever();
+    }
+    uint64_t capacity_reap_deadline = asteroid_timer_ticks() + 20U;
+    __asm__ volatile ("sti" : : : "memory");
+    while (asteroid_timer_ticks() < capacity_reap_deadline)
+        __asm__ volatile ("hlt" : : : "memory");
+    __asm__ volatile ("cli" : : : "memory");
+    for (uint32_t i = 0; i < ASTEROID_PROCESS_MAX - 1U; i++) {
+        if (!asteroid_process_reap(capacity_pids[i])) {
+            asteroid_serial_write("ASTEROID OS: PROCESS_CAPACITY_REAP_FAILED\r\n");
+            halt_forever();
+        }
+    }
+    if (asteroid_process_count() != 1U ||
+        asteroid_scheduler_active_count() != 1U ||
+        asteroid_pmm_free_pages() != pages_before_capacity) {
+        asteroid_serial_write("ASTEROID OS: PROCESS_CAPACITY_RECOVERY_FAILED\r\n");
+        halt_forever();
+    }
+    asteroid_serial_write("ASTEROID OS: PROCESS_CAPACITY_STRESS_OK\r\n");
+
     if (asteroid_scheduler_task_count() < 3U ||
         asteroid_scheduler_active_count() != 1U) {
         asteroid_serial_write("ASTEROID OS: SCHEDULER_ACCOUNTING_FAILED\r\n");
