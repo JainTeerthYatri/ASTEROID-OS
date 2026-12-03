@@ -29,6 +29,15 @@ void asteroid_syscall_dispatch(void *raw_frame) {
         case ASTEROID_SYS_TICKS:
             frame->rax = asteroid_timer_ticks();
             break;
+        case ASTEROID_SYS_WAITPID: {
+            if (!from_user) { frame->rax = (uint64_t)(int64_t)-1; break; }
+            int32_t child_status = 0;
+            int32_t wait_result = asteroid_process_wait((asteroid_pid_t)frame->rdi,
+                                                        &child_status);
+            frame->rdx = (uint64_t)(int64_t)child_status;
+            frame->rax = (uint64_t)(int64_t)wait_result;
+            break;
+        }
         case ASTEROID_SYS_EXIT:
             if (!from_user) { frame->rax = (uint64_t)(int64_t)-1; break; }
             uintptr_t *saved_rsp_slot = asteroid_process_user_return_rsp_slot();
