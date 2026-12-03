@@ -17,6 +17,10 @@ bool asteroid_address_space_map_page(asteroid_address_space_t *space,
                                      uint64_t virtual_address,
                                      uint64_t physical_address,
                                      uint64_t flags);
+bool asteroid_address_space_map_allocated_page(asteroid_address_space_t *space,
+                                               uint64_t virtual_address,
+                                               void *hhdm_page,
+                                               uint64_t flags);
 bool asteroid_address_space_unmap_page(asteroid_address_space_t *space,
                                        uint64_t virtual_address,
                                        bool free_physical_page);
