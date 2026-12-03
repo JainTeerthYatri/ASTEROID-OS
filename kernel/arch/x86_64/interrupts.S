@@ -187,11 +187,7 @@ asteroid_enter_user_mode:
 .global asteroid_user_return_trampoline
 .type asteroid_user_return_trampoline, @function
 asteroid_user_return_trampoline:
-    /* RDI points to the saved kernel-RSP slot supplied by SYS_EXIT. An IRETQ
-       from CPL0 to CPL0 does not pop the privilege-transition RSP/SS words,
-       so explicitly switch away from the TSS interrupt stack first. */
-    movq (%rdi), %rsp
-    /* Restore the caller's SysV callee-saved registers and return normally. */
+    /* IRETQ resumes the saved kernel stack and restores the caller's ABI state. */
     popq %r15
     popq %r14
     popq %r13
