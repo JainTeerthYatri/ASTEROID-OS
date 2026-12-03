@@ -88,28 +88,20 @@ bool asteroid_elf64_load(asteroid_address_space_t *space, const void *source,
                 flags |= ASTEROID_VMM_WRITABLE;
             if ((ph[i].flags & ELF_PF_X) == 0)
                 flags |= ASTEROID_VMM_NO_EXECUTE;
-            if (!asteroid_address_space_map_allocated_page(space, va,
-                                                            page, flags)) {
+            if (!asteroid_address_space_map_allocated_page(space, va, page, flags)) {
                 (void)asteroid_pmm_free_page(page);
                 return false;
             }
+            uint64_t segment_file_end = ph[i].vaddr + ph[i].filesz;
+            uint64_t copy_start = va > ph[i].vaddr ? va : ph[i].vaddr;
+            uint64_t page_end = va + ASTEROID_PAGE_SIZE;
+            uint64_t copy_end = page_end < segment_file_end ? page_end : segment_file_end;
+            for (uint64_t address = copy_start; address < copy_end; address++)
+                ((uint8_t *)page)[address - va] =
+                    image[ph[i].offset + (address - ph[i].vaddr)];
             if (va == last) break;
         }
 
-        uint64_t copied = 0;
-        while (copied < ph[i].filesz) {
-            uint64_t va = ph[i].vaddr + copied;
-            uint64_t physical = asteroid_address_space_translate(space, va);
-            if (physical == 0) return false;
-            uint64_t offset = va & (ASTEROID_PAGE_SIZE - 1ULL);
-            uint64_t chunk = ASTEROID_PAGE_SIZE - offset;
-            if (chunk > ph[i].filesz - copied)
-                chunk = ph[i].filesz - copied;
-            uint8_t *destination = (uint8_t *)(uintptr_t)physical;
-            for (uint64_t b = 0; b < chunk; b++)
-                destination[b] = image[ph[i].offset + copied + b];
-            copied += chunk;
-        }
         if ((ph[i].flags & ELF_PF_X) != 0 &&
             eh->entry >= ph[i].vaddr &&
             eh->entry < ph[i].vaddr + ph[i].memsz)
