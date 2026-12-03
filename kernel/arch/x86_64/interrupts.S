@@ -179,11 +179,9 @@ asteroid_enter_user_mode:
 .global asteroid_user_return_trampoline
 .type asteroid_user_return_trampoline, @function
 asteroid_user_return_trampoline:
-    /* The dispatcher changes CS to ring 0. IRETQ therefore returns at
-       the same privilege level and does not consume the saved RSP/SS words.
-       The first word at (%rsp) is the saved kernel RSP; switch back to the
-       suspended process_trampoline stack before returning from its call. */
-    movq (%rsp), %rsp
+    /* The rewritten IRETQ frame includes the saved kernel RSP/SS.
+       In 64-bit mode QEMU restores that stack while completing this return.
+       The original call return address is therefore already at (%rsp). */
     ret
 .size asteroid_user_return_trampoline, . - asteroid_user_return_trampoline
 
