@@ -927,14 +927,6 @@ void kmain(void) {
     }
     asteroid_serial_write("ASTEROID OS: ELF_REJECTION_ROLLBACK_OK\r\n");
     asteroid_serial_write("ASTEROID OS: ELF_MALFORMED_MATRIX_OK\r\n");
-    uint64_t pages_before_bad_elf=asteroid_pmm_free_pages();
-    elf_image[0]=0;
-    if(asteroid_process_create_elf("bad-elf",elf_image,sizeof(elf_image))!=0U ||
-       asteroid_pmm_free_pages()!=pages_before_bad_elf ||
-       asteroid_process_count()!=1U){
-        asteroid_serial_write("ASTEROID OS: ELF_REJECTION_ROLLBACK_FAILED\r\n");halt_forever();
-    }
-    asteroid_serial_write("ASTEROID OS: ELF_REJECTION_ROLLBACK_OK\r\n");
 
 #if defined(ASTEROID_TEST_DIVIDE)
     asteroid_serial_write("ASTEROID OS: triggering divide-by-zero test.\r\n");
