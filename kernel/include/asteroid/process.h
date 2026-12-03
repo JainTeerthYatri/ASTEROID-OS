@@ -3,6 +3,7 @@
 
 #include <stdbool.h>
 #include <stdint.h>
+#include <stddef.h>
 #include <asteroid/scheduler.h>
 
 #define ASTEROID_PROCESS_MAX ASTEROID_SCHEDULER_MAX_TASKS
@@ -31,9 +32,14 @@ bool asteroid_process_init(void);
 asteroid_pid_t asteroid_process_create(const char *name,
                                        asteroid_process_entry_t entry,
                                        void *argument);
+/* Creates a process whose user code and stack are mapped in its private address space. */
+asteroid_pid_t asteroid_process_create_user(const char *name,
+                                            const void *code,
+                                            size_t code_size);
 asteroid_pid_t asteroid_process_current_pid(void);
 uintptr_t asteroid_process_kernel_stack_top(asteroid_pid_t pid);
 uint64_t asteroid_process_address_space_root(asteroid_pid_t pid);
+bool asteroid_process_exit_current(int32_t exit_code);
 uintptr_t *asteroid_process_user_return_rsp_slot(void);
 uint32_t asteroid_process_count(void);
 bool asteroid_process_get_info(asteroid_pid_t pid,
