@@ -822,6 +822,111 @@ void kmain(void) {
         asteroid_serial_write("ASTEROID OS: ELF_LOAD_EXECUTION_FAILED\r\n");halt_forever();
     }
     asteroid_serial_write("ASTEROID OS: ELF64_LOAD_EXECUTION_OK\r\n");
+
+    /* Two ELF children share virtual layout but receive independent CR3 roots.
+       Their entry code validates argc and envp before reporting success. */
+    static const uint8_t argv_user_code[] = {
+        0x48,0x8B,0x04,0x24,0x48,0x83,0xF8,0x02,0x75,0x15,
+        0x48,0x8B,0x7C,0x24,0x20,0x80,0x3F,0x54,0x75,0x0B,
+        0xB8,0x02,0x00,0x00,0x00,0x31,0xFF,0xCD,0x80,0x0F,0x0B,
+        0xB8,0x02,0x00,0x00,0x00,0xBF,0x09,0x00,0x00,0x00,0xCD,0x80,0x0F,0x0B
+    };
+    static uint8_t argv_elf_image[0x1000 + sizeof(argv_user_code)];
+    for (uint32_t i = 0; i < sizeof(argv_elf_image); i++) argv_elf_image[i] = 0;
+    test_elf_header_t *argv_header = (test_elf_header_t *)argv_elf_image;
+    argv_header->ident[0]=0x7f; argv_header->ident[1]='E';
+    argv_header->ident[2]='L'; argv_header->ident[3]='F';
+    argv_header->ident[4]=2; argv_header->ident[5]=1; argv_header->ident[6]=1;
+    argv_header->type=2; argv_header->machine=62; argv_header->version=1;
+    argv_header->entry=0x00400000ULL; argv_header->phoff=sizeof(*argv_header);
+    argv_header->ehsize=sizeof(*argv_header);
+    argv_header->phentsize=sizeof(test_elf_program_t); argv_header->phnum=1;
+    test_elf_program_t *argv_program =
+        (test_elf_program_t *)(argv_elf_image + argv_header->phoff);
+    argv_program->type=1; argv_program->flags=5; argv_program->offset=0x1000;
+    argv_program->vaddr=0x00400000ULL; argv_program->filesz=sizeof(argv_user_code);
+    argv_program->memsz=ASTEROID_PAGE_SIZE; argv_program->align=0x1000;
+    for (uint32_t i=0;i<sizeof(argv_user_code);i++) argv_elf_image[0x1000+i]=argv_user_code[i];
+
+    const char *child_argv[] = {"program", "hello", NULL};
+    const char *child_envp[] = {"TEST=enabled", NULL};
+    uint64_t pages_before_multi_elf = asteroid_pmm_free_pages();
+    asteroid_pid_t child_a = asteroid_process_create_elf_with_args(
+        "argv-child-a", argv_elf_image, sizeof(argv_elf_image), child_argv, child_envp);
+    asteroid_pid_t child_b = asteroid_process_create_elf_with_args(
+        "argv-child-b", argv_elf_image, sizeof(argv_elf_image), child_argv, child_envp);
+    if (child_a < 2U || child_b <= child_a ||
+        asteroid_process_address_space_root(child_a) == 0 ||
+        asteroid_process_address_space_root(child_b) == 0 ||
+        asteroid_process_address_space_root(child_a) ==
+            asteroid_process_address_space_root(child_b)) {
+        asteroid_serial_write("ASTEROID OS: ELF_MULTI_CREATE_FAILED\r\n"); halt_forever();
+    }
+    asteroid_process_info_t child_info_a, child_info_b;
+    uint64_t multi_deadline = asteroid_timer_ticks() + 300U;
+    __asm__ volatile("sti" : : : "memory");
+    while (asteroid_timer_ticks() < multi_deadline) {
+        bool done_a = asteroid_process_get_info(child_a, &child_info_a) &&
+                      child_info_a.state == ASTEROID_PROCESS_EXITED;
+        bool done_b = asteroid_process_get_info(child_b, &child_info_b) &&
+                      child_info_b.state == ASTEROID_PROCESS_EXITED;
+        if (done_a && done_b) break;
+        __asm__ volatile("hlt" : : : "memory");
+    }
+    __asm__ volatile("cli" : : : "memory");
+    int32_t child_status_a = -999, child_status_b = -999;
+    if (!asteroid_process_get_info(child_a, &child_info_a) ||
+        !asteroid_process_get_info(child_b, &child_info_b) ||
+        child_info_a.state != ASTEROID_PROCESS_EXITED ||
+        child_info_b.state != ASTEROID_PROCESS_EXITED ||
+        asteroid_process_wait(child_a, &child_status_a) != 0 ||
+        asteroid_process_wait(child_b, &child_status_b) != 0 ||
+        child_status_a != 0 || child_status_b != 0 ||
+        asteroid_process_count() != 1U ||
+        asteroid_pmm_free_pages() != pages_before_multi_elf) {
+        asteroid_serial_write("ASTEROID OS: ELF_MULTI_WAIT_FAILED\r\n"); halt_forever();
+    }
+    asteroid_serial_write("ASTEROID OS: ELF_ARGV_ENVP_OK\r\n");
+    asteroid_serial_write("ASTEROID OS: ELF_MULTI_PROCESS_ISOLATION_OK\r\n");
+    asteroid_serial_write("ASTEROID OS: WAITPID_REAP_OK\r\n");
+
+    /* Malformed images must be rejected without leaking pages or process slots. */
+    uint64_t pages_before_bad_elf = asteroid_pmm_free_pages();
+    uint32_t processes_before_bad_elf = asteroid_process_count();
+    elf_image[0] = 0;
+    bool bad_magic_rejected = asteroid_process_create_elf(
+        "bad-elf", elf_image, sizeof(elf_image)) == 0U;
+    elf_image[0] = 0x7f;
+    uint16_t saved_phnum = elf_header->phnum;
+    uint64_t saved_phoff = elf_header->phoff;
+    uint32_t saved_flags = elf_program->flags;
+    uint64_t saved_entry = elf_header->entry;
+    elf_header->phoff = sizeof(elf_image) - 1U;
+    bool bad_table_rejected = asteroid_process_create_elf(
+        "bad-phdr", elf_image, sizeof(elf_image)) == 0U;
+    elf_header->phoff = saved_phoff;
+    elf_program->flags = 7U;
+    bool wx_rejected = asteroid_process_create_elf(
+        "wx-elf", elf_image, sizeof(elf_image)) == 0U;
+    elf_program->flags = saved_flags;
+    elf_header->entry = 0x70000000ULL;
+    bool bad_entry_rejected = asteroid_process_create_elf(
+        "bad-entry", elf_image, sizeof(elf_image)) == 0U;
+    elf_header->entry = saved_entry;
+    elf_header->phnum = 2U;
+    test_elf_program_t *second_program = elf_program + 1;
+    *second_program = *elf_program;
+    bool overlap_rejected = asteroid_process_create_elf(
+        "overlap-elf", elf_image, sizeof(elf_image)) == 0U;
+    elf_header->phnum = saved_phnum;
+    if (!bad_magic_rejected || !bad_table_rejected || !wx_rejected ||
+        !bad_entry_rejected || !overlap_rejected ||
+        asteroid_pmm_free_pages() != pages_before_bad_elf ||
+        asteroid_process_count() != processes_before_bad_elf) {
+        asteroid_serial_write("ASTEROID OS: ELF_REJECTION_ROLLBACK_FAILED\r\n"); halt_forever();
+    }
+    asteroid_serial_write("ASTEROID OS: ELF_REJECTION_ROLLBACK_OK\r\n");
+    asteroid_serial_write("ASTEROID OS: ELF_MALFORMED_MATRIX_OK\r\n");
     uint64_t pages_before_bad_elf=asteroid_pmm_free_pages();
     elf_image[0]=0;
     if(asteroid_process_create_elf("bad-elf",elf_image,sizeof(elf_image))!=0U ||
