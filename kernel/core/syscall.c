@@ -6,6 +6,8 @@
 #include <asteroid/arch.h>
 #include <asteroid/keyboard.h>
 #include <asteroid/vfs.h>
+#include <asteroid/heap.h>
+#include <asteroid/persistfs.h>
 
 struct asteroid_interrupt_frame {
     uint64_t r15, r14, r13, r12, r11, r10, r9, r8;
@@ -16,6 +18,16 @@ struct asteroid_interrupt_frame {
 extern void asteroid_user_return_trampoline(void);
 static bool user_getpid_ok, user_exit_seen;
 static int32_t user_exit_code;
+
+static bool copy_user_path(uintptr_t address, char *path, size_t capacity) {
+    if (address == 0 || path == NULL || capacity < 2U) return false;
+    for (size_t i = 0; i < capacity; i++) {
+        if (!asteroid_process_copy_from_user(&path[i], address + i, 1U))
+            return false;
+        if (path[i] == '\0') return i != 0;
+    }
+    return false;
+}
 
 void asteroid_syscall_dispatch(void *raw_frame) {
     struct asteroid_interrupt_frame *frame =
@@ -113,6 +125,48 @@ void asteroid_syscall_dispatch(void *raw_frame) {
                     total += bytes;
                 }
             }
+            break;
+        }
+        case ASTEROID_SYS_WRITEFILE: {
+            if (!from_user) { frame->rax = (uint64_t)(int64_t)-1; break; }
+            char path[ASTEROID_VFS_PATH_MAX];
+            if (!copy_user_path((uintptr_t)frame->rdi, path, sizeof(path))) {
+                frame->rax = (uint64_t)(int64_t)-14;
+                break;
+            }
+            if (!asteroid_persistfs_is_mounted()) {
+                frame->rax = (uint64_t)(int64_t)-19;
+                break;
+            }
+            if (frame->rdx > ASTEROID_PERSISTFS_MAX_FILE_SIZE) {
+                frame->rax = (uint64_t)(int64_t)-22;
+                break;
+            }
+            size_t length = (size_t)frame->rdx;
+            void *buffer = asteroid_kmalloc(length == 0 ? 1U : length);
+            if (buffer == NULL) { frame->rax = (uint64_t)(int64_t)-12; break; }
+            if (!asteroid_process_copy_from_user(buffer, (uintptr_t)frame->rsi, length)) {
+                (void)asteroid_kfree(buffer);
+                frame->rax = (uint64_t)(int64_t)-14;
+                break;
+            }
+            bool written = asteroid_vfs_write(path, buffer, length);
+            (void)asteroid_kfree(buffer);
+            frame->rax = written ? length : (uint64_t)(int64_t)-5;
+            break;
+        }
+        case ASTEROID_SYS_DELETEFILE: {
+            if (!from_user) { frame->rax = (uint64_t)(int64_t)-1; break; }
+            char path[ASTEROID_VFS_PATH_MAX];
+            if (!copy_user_path((uintptr_t)frame->rdi, path, sizeof(path))) {
+                frame->rax = (uint64_t)(int64_t)-14;
+                break;
+            }
+            if (!asteroid_persistfs_is_mounted()) {
+                frame->rax = (uint64_t)(int64_t)-19;
+                break;
+            }
+            frame->rax = asteroid_vfs_delete(path) ? 0U : (uint64_t)(int64_t)-2;
             break;
         }
         case ASTEROID_SYS_EXIT:
