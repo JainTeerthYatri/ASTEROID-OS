@@ -146,9 +146,11 @@ jobs:
             grep -q "ASTEROID OS: VFS_PATH_REJECTION_OK" "$log"
             grep -q "ASTEROID OS: VFS_ROOT_LIST_OK" "$log"
             grep -q "ASTEROID OS: VFS_ELF_EXECUTION_OK" "$log"
-            grep -q "ASTEROID OS: USER_SHELL_SELF_TEST_OK" "$log"
-            grep -q "ASTEROID OS: USER_SHELL_READY_OK" "$log"
-            grep -q "ASTEROID OS: USER_SHELL_PROMPT_READY_OK" "$log"
+            if [ "$label" = "production" ]; then
+              grep -q "ASTEROID OS: USER_SHELL_SELF_TEST_OK" "$log"
+              grep -q "ASTEROID OS: USER_SHELL_READY_OK" "$log"
+              grep -q "ASTEROID OS: USER_SHELL_PROMPT_READY_OK" "$log"
+            fi
             if [ "$qemu_status" -ne 124 ] && [ "$qemu_status" -ne 0 ]; then
               echo "$label QEMU exited unexpectedly with status $qemu_status"
               exit 1
