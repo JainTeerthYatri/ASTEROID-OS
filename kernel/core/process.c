@@ -267,13 +267,6 @@ asteroid_pid_t asteroid_process_create_elf(const char *name,
     process->user_entry = entry;
     process->user_stack_top = 0x00007FFFFFFFF000ULL;
     process->user_return_rsp = 0;
-    if (asteroid_pmm_alloc_page() == NULL) {
-        (void)asteroid_address_space_destroy(&process->address_space, true);
-        (void)asteroid_kfree(kernel_stack);
-        reset_process_record(process);
-        return 0;
-    }
-    /* The ELF loader reserves the top stack page and installs it below. */
     int slot = asteroid_scheduler_create_configured(process_trampoline, process,
         process->kernel_stack_top,
         asteroid_address_space_root_physical(&process->address_space),
