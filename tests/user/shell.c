@@ -110,6 +110,22 @@ void shell_main(long argc,const char **argv) {
             (void)call1(SYS_EXIT,1);
             for(;;) __asm__ volatile("pause");
         }
+        if(stored==(long)length(storage_payload)) {
+            char traversal_path[]="/data/../etc";
+            long bad_path=call3(SYS_WRITEFILE,(long)0xFFFF800000000000ULL,
+                                (long)storage_payload,1);
+            long bad_data=call3(SYS_WRITEFILE,(long)storage_path,
+                                (long)0xFFFF800000000000ULL,1);
+            long oversized=call3(SYS_WRITEFILE,(long)storage_path,
+                                 (long)storage_payload,4001);
+            long traversal=call1(SYS_DELETEFILE,(long)traversal_path);
+            if(bad_path!=-14 || bad_data!=-14 || oversized!=-22 || traversal!=-2) {
+                write_text("ASTEROID OS: USER_SHELL_PERSISTENT_STORAGE_GUARDS_FAILED\r\n");
+                (void)call1(SYS_EXIT,1);
+                for(;;) __asm__ volatile("pause");
+            }
+            write_text("ASTEROID OS: USER_SHELL_PERSISTENT_STORAGE_GUARDS_OK\r\n");
+        }
         write_text("ASTEROID OS: USER_SHELL_SELF_TEST_OK\r\n");
         (void)call1(SYS_EXIT,0);
         for(;;) __asm__ volatile("pause");
