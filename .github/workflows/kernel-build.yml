@@ -123,6 +123,10 @@ jobs:
             grep -q "ASTEROID OS: PROCESS_CREATE_ROLLBACK_OK" "$log"
             grep -q "ASTEROID OS: ELF64_LOAD_EXECUTION_OK" "$log"
             grep -q "ASTEROID OS: ELF_REJECTION_ROLLBACK_OK" "$log"
+            grep -q "ASTEROID OS: ELF_ARGV_ENVP_OK" "$log"
+            grep -q "ASTEROID OS: ELF_MULTI_PROCESS_ISOLATION_OK" "$log"
+            grep -q "ASTEROID OS: WAITPID_REAP_OK" "$log"
+            grep -q "ASTEROID OS: ELF_MALFORMED_MATRIX_OK" "$log"
             if [ "$qemu_status" -ne 124 ] && [ "$qemu_status" -ne 0 ]; then
               echo "$label QEMU exited unexpectedly with status $qemu_status"
               exit 1
