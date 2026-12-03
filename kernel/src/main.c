@@ -1090,6 +1090,42 @@ void kmain(void) {
         }
     }
 
-    asteroid_serial_write("ASTEROID OS: BOOT_OK\r\n");
-    halt_forever();
+    const char *shell_test_argv[] = {"/bin/asteroid-sh", "--self-test", NULL};
+    const char *shell_envp[] = {"PATH=/bin", "OS=ASTEROID", NULL};
+    asteroid_pid_t shell_test_pid = asteroid_process_create_elf_from_vfs(
+        "shell-self-test", "/bin/asteroid-sh.elf", shell_test_argv, shell_envp);
+    if (shell_test_pid < 2U) {
+        asteroid_serial_write("ASTEROID OS: USER_SHELL_TEST_CREATE_FAILED\\r\\n");
+        halt_forever();
+    }
+    asteroid_process_info_t shell_info;
+    uint64_t shell_test_deadline = asteroid_timer_ticks() + 300U;
+    __asm__ volatile("sti" : : : "memory");
+    while (asteroid_timer_ticks() < shell_test_deadline) {
+        if (asteroid_process_get_info(shell_test_pid, &shell_info) &&
+            shell_info.state == ASTEROID_PROCESS_EXITED) break;
+        __asm__ volatile("hlt" : : : "memory");
+    }
+    __asm__ volatile("cli" : : : "memory");
+    int32_t shell_test_status = -999;
+    if (!asteroid_process_get_info(shell_test_pid, &shell_info) ||
+        shell_info.state != ASTEROID_PROCESS_EXITED || shell_info.exit_code != 0 ||
+        asteroid_process_wait(shell_test_pid, &shell_test_status) != 0 ||
+        shell_test_status != 0) {
+        asteroid_serial_write("ASTEROID OS: USER_SHELL_TEST_FAILED\\r\\n");
+        halt_forever();
+    }
+    asteroid_serial_write("ASTEROID OS: USER_SHELL_SELF_TEST_OK\\r\\n");
+
+    const char *shell_argv[] = {"/bin/asteroid-sh", NULL};
+    asteroid_pid_t shell_pid = asteroid_process_create_elf_from_vfs(
+        "asteroid-shell", "/bin/asteroid-sh.elf", shell_argv, shell_envp);
+    if (shell_pid < 2U) {
+        asteroid_serial_write("ASTEROID OS: USER_SHELL_CREATE_FAILED\\r\\n");
+        halt_forever();
+    }
+    asteroid_serial_write("ASTEROID OS: USER_SHELL_READY_OK\\r\\n");
+    asteroid_serial_write("ASTEROID OS: BOOT_OK\\r\\n");
+    __asm__ volatile("sti" : : : "memory");
+    for (;;) __asm__ volatile("hlt" : : : "memory");
 }
