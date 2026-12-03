@@ -173,6 +173,7 @@ jobs:
               grep -q "ASTEROID OS: USER_SHELL_SELF_TEST_OK" "$log"
               grep -q "ASTEROID OS: USER_SHELL_READY_OK" "$log"
               grep -q "ASTEROID OS: USER_SHELL_PERSISTENT_STORAGE_OK" "$log"
+              grep -q "ASTEROID OS: USER_SHELL_PERSISTENT_STORAGE_GUARDS_OK" "$log"
               grep -q "ASTEROID OS: USER_SHELL_PROMPT_READY_OK" "$log"
             fi
             if [ "$qemu_status" -ne 124 ] && [ "$qemu_status" -ne 0 ]; then
