@@ -29,6 +29,8 @@ jobs:
           mkdir -p build rootfs/bin
           x86_64-linux-gnu-gcc -c -m64 -ffreestanding -fno-pic -fno-pie tests/user/fs_smoke.S -o build/fs-smoke.o
           x86_64-linux-gnu-ld -nostdlib -static -z max-page-size=0x1000 -T tests/user/fs-smoke.ld -o rootfs/bin/fs-smoke.elf build/fs-smoke.o
+          x86_64-linux-gnu-gcc -c -Os -std=gnu11 -Wall -Wextra -Werror -ffreestanding -fno-stack-protector -fno-pic -fno-pie -fno-builtin -m64 -march=x86-64 -mno-red-zone -mcmodel=small tests/user/shell.c -o build/shell.o
+          x86_64-linux-gnu-ld -nostdlib -static -z max-page-size=0x1000 -T tests/user/shell.ld -o rootfs/bin/asteroid-sh.elf build/shell.o
           tar --format=ustar -C rootfs -cf build/initramfs.tar etc bin
           test -s build/initramfs.tar
 
@@ -144,6 +146,8 @@ jobs:
             grep -q "ASTEROID OS: VFS_PATH_REJECTION_OK" "$log"
             grep -q "ASTEROID OS: VFS_ROOT_LIST_OK" "$log"
             grep -q "ASTEROID OS: VFS_ELF_EXECUTION_OK" "$log"
+            grep -q "ASTEROID OS: USER_SHELL_SELF_TEST_OK" "$log"
+            grep -q "ASTEROID OS: USER_SHELL_READY_OK" "$log"
             if [ "$qemu_status" -ne 124 ] && [ "$qemu_status" -ne 0 ]; then
               echo "$label QEMU exited unexpectedly with status $qemu_status"
               exit 1
@@ -174,5 +178,6 @@ jobs:
             build/invalid-qemu-trace.log
             build/initramfs.tar
             rootfs/bin/fs-smoke.elf
+            rootfs/bin/asteroid-sh.elf
           if-no-files-found: error
           retention-days: 7
