@@ -15,6 +15,7 @@
 #include <asteroid/block.h>
 #include <asteroid/vfs.h>
 #include <asteroid/persistfs.h>
+#include <asteroid/framebuffer.h>
 
 extern void asteroid_enter_user_mode(uintptr_t user_rip, uintptr_t user_rsp,
                                       uintptr_t *saved_kernel_rsp);
@@ -182,6 +183,42 @@ static void process_test_task_b(void *argument) {
         process_task_b_runs++;
     }
 }
+
+static bool framebuffer_self_test(void) {
+    uint8_t storage[64] = {0};
+    struct limine_framebuffer fake = {
+        .address = storage, .width = 4, .height = 4, .pitch = 16,
+        .bpp = 32, .memory_model = LIMINE_FRAMEBUFFER_RGB,
+        .red_mask_size = 8, .red_mask_shift = 16,
+        .green_mask_size = 8, .green_mask_shift = 8,
+        .blue_mask_size = 8, .blue_mask_shift = 0
+    };
+    asteroid_framebuffer_t test_fb;
+
+    if (!asteroid_framebuffer_init(&test_fb, &fake) ||
+        !asteroid_framebuffer_put_pixel(&test_fb, 1, 1, 255, 0, 0) ||
+        storage[20] != 0 || storage[21] != 0 ||
+        storage[22] != 255 || storage[23] != 0 ||
+        asteroid_framebuffer_put_pixel(&test_fb, 4, 1, 0, 0, 0) ||
+        !asteroid_framebuffer_fill_rect(&test_fb, 3, 3, UINT64_MAX,
+                                        UINT64_MAX, 0, 255, 0) ||
+        storage[60] != 0 || storage[61] != 255 || storage[62] != 0) {
+        return false;
+    }
+
+    fake.bpp = 16;
+    if (asteroid_framebuffer_init(&test_fb, &fake)) return false;
+    fake.bpp = 32;
+    fake.pitch = 15;
+    if (asteroid_framebuffer_init(&test_fb, &fake)) return false;
+    fake.pitch = 16;
+    fake.green_mask_shift = 16;
+    if (asteroid_framebuffer_init(&test_fb, &fake)) return false;
+    if (asteroid_framebuffer_init(&test_fb, NULL)) return false;
+    return true;
+}
+
+static asteroid_framebuffer_t boot_framebuffer;
 
 void kmain(void) {
     serial_init();
@@ -1266,23 +1303,39 @@ void kmain(void) {
     __asm__ volatile ("ud2");
 #endif
 
+    if (!framebuffer_self_test()) {
+        asteroid_serial_write("ASTEROID OS: FRAMEBUFFER_SELF_TEST_FAILED\r\n");
+        halt_forever();
+    }
+    asteroid_serial_write("ASTEROID OS: FRAMEBUFFER_SELF_TEST_OK\r\n");
+
     if (framebuffer_request.response != NULL &&
-        framebuffer_request.response->framebuffer_count > 0) {
+        framebuffer_request.response->framebuffer_count > 0 &&
+        framebuffer_request.response->framebuffers != NULL &&
+        framebuffer_request.response->framebuffers[0] != NULL) {
         struct limine_framebuffer *fb =
             framebuffer_request.response->framebuffers[0];
 
-        if (fb->memory_model == LIMINE_FRAMEBUFFER_RGB && fb->bpp == 32) {
-            volatile uint32_t *pixels = (volatile uint32_t *)fb->address;
-            for (uint64_t y = 0; y < fb->height; y++) {
-                for (uint64_t x = 0; x < fb->width; x++) {
-                    uint8_t red = (uint8_t)(32 + (x * 48 / (fb->width ? fb->width : 1)));
-                    uint8_t blue = (uint8_t)(96 + (y * 96 / (fb->height ? fb->height : 1)));
-                    pixels[y * (fb->pitch / 4) + x] =
-                        ((uint32_t)red << 16) | ((uint32_t)32 << 8) | blue;
-                }
+        if (asteroid_framebuffer_init(&boot_framebuffer, fb)) {
+            uint64_t stripe_height = boot_framebuffer.height < 8U ?
+                boot_framebuffer.height : 8U;
+            uint64_t stripe_width = boot_framebuffer.width < 128U ?
+                boot_framebuffer.width : 128U;
+            if (asteroid_framebuffer_clear(&boot_framebuffer, 12, 18, 32) &&
+                asteroid_framebuffer_fill_rect(&boot_framebuffer, 0, 0,
+                    boot_framebuffer.width, stripe_height, 40, 120, 220) &&
+                asteroid_framebuffer_fill_rect(&boot_framebuffer, 0,
+                    stripe_height, stripe_width, stripe_height,
+                    20, 180, 120)) {
+                asteroid_serial_write("ASTEROID OS: FRAMEBUFFER_INIT_OK\r\n");
+            } else {
+                asteroid_serial_write("ASTEROID OS: FRAMEBUFFER_DRAW_FAILED\r\n");
             }
-            asteroid_serial_write("ASTEROID OS: framebuffer initialized.\r\n");
+        } else {
+            asteroid_serial_write("ASTEROID OS: FRAMEBUFFER_FORMAT_UNSUPPORTED\r\n");
         }
+    } else {
+        asteroid_serial_write("ASTEROID OS: FRAMEBUFFER_UNAVAILABLE\r\n");
     }
 
     const char *shell_test_argv[] = {"/bin/asteroid-sh", "--self-test", NULL};
