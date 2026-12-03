@@ -40,6 +40,9 @@ _Static_assert(sizeof(astfs_super_t) == 512U, "ASTFS superblock size");
 
 static asteroid_block_device_t *disk;
 static astfs_entry_t entries[ASTFS_MAX_FILES];
+static astfs_entry_t candidate_a[ASTFS_MAX_FILES];
+static astfs_entry_t candidate_b[ASTFS_MAX_FILES];
+static uint8_t metadata_table[ASTFS_TABLE_SECTORS * ASTEROID_BLOCK_SECTOR_SIZE];
 static bool mounted;
 static uint32_t active_copy;
 static uint32_t active_generation;
@@ -92,11 +95,10 @@ static bool persist_table(void) {
     uint32_t target = active_copy ^ 1U;
     uint32_t table_lba = target == 0U ? ASTFS_TABLE_A_LBA : ASTFS_TABLE_B_LBA;
     uint32_t super_lba = target == 0U ? ASTFS_SUPER_A_LBA : ASTFS_SUPER_B_LBA;
-    uint8_t table[ASTFS_TABLE_SECTORS * ASTEROID_BLOCK_SECTOR_SIZE];
-    copy_bytes(table, entries, sizeof(entries));
+    copy_bytes(metadata_table, entries, sizeof(entries));
     /* Write and flush the inactive metadata copy before publishing its
        superblock. The previously committed copy remains mountable on failure. */
-    if (!disk->write_sectors(disk, table_lba, ASTFS_TABLE_SECTORS, table) ||
+    if (!disk->write_sectors(disk, table_lba, ASTFS_TABLE_SECTORS, metadata_table) ||
         !disk->flush(disk)) return false;
     zero_bytes(&super, sizeof(super));
     super.magic = ASTFS_MAGIC;
@@ -104,7 +106,7 @@ static bool persist_table(void) {
     super.sector_size = ASTEROID_BLOCK_SECTOR_SIZE;
     super.total_sectors = (uint32_t)disk->sector_count;
     super.data_start = ASTFS_DATA_LBA;
-    super.table_checksum = checksum(table, sizeof(table));
+    super.table_checksum = checksum(metadata_table, sizeof(metadata_table));
     super.generation = active_generation + 1U;
     super.table_lba = table_lba;
     if (!disk->write_sectors(disk, super_lba, 1, &super) || !disk->flush(disk))
@@ -161,16 +163,15 @@ static bool read_metadata_copy(uint32_t copy, astfs_super_t *super_out,
     uint32_t super_lba = copy == 0U ? ASTFS_SUPER_A_LBA : ASTFS_SUPER_B_LBA;
     uint32_t expected_table_lba = copy == 0U ? ASTFS_TABLE_A_LBA : ASTFS_TABLE_B_LBA;
     astfs_super_t super;
-    uint8_t table[ASTFS_TABLE_SECTORS * ASTEROID_BLOCK_SECTOR_SIZE];
     if (!disk->read_sectors(disk, super_lba, 1, &super) ||
         super.magic != ASTFS_MAGIC || super.version != ASTFS_VERSION ||
         super.sector_size != ASTEROID_BLOCK_SECTOR_SIZE ||
         super.total_sectors != disk->sector_count ||
         super.data_start != ASTFS_DATA_LBA ||
         super.table_lba != expected_table_lba ||
-        !disk->read_sectors(disk, expected_table_lba, ASTFS_TABLE_SECTORS, table) ||
+        !disk->read_sectors(disk, expected_table_lba, ASTFS_TABLE_SECTORS, metadata_table) ||
         checksum(table, sizeof(table)) != super.table_checksum) return false;
-    copy_bytes(entries_out, table, sizeof(*entries_out) * ASTFS_MAX_FILES);
+    copy_bytes(entries_out, metadata_table, sizeof(*entries_out) * ASTFS_MAX_FILES);
     if (!validate_entries(entries_out)) return false;
     *super_out = super;
     return true;
@@ -183,16 +184,15 @@ bool asteroid_persistfs_mount(asteroid_block_device_t *device) {
     disk = device;
     mounted = false;
     astfs_super_t super_a, super_b;
-    astfs_entry_t entries_a[ASTFS_MAX_FILES], entries_b[ASTFS_MAX_FILES];
-    bool valid_a = read_metadata_copy(0U, &super_a, entries_a);
-    bool valid_b = read_metadata_copy(1U, &super_b, entries_b);
+    bool valid_a = read_metadata_copy(0U, &super_a, candidate_a);
+    bool valid_b = read_metadata_copy(1U, &super_b, candidate_b);
     if (!valid_a && !valid_b) return false;
     if (valid_b && (!valid_a || super_b.generation > super_a.generation)) {
-        copy_bytes(entries, entries_b, sizeof(entries));
+        copy_bytes(entries, candidate_b, sizeof(entries));
         active_copy = 1U;
         active_generation = super_b.generation;
     } else {
-        copy_bytes(entries, entries_a, sizeof(entries));
+        copy_bytes(entries, candidate_a, sizeof(entries));
         active_copy = 0U;
         active_generation = super_a.generation;
     }
