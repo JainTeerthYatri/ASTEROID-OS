@@ -38,6 +38,10 @@ void asteroid_syscall_dispatch(void *raw_frame) {
             }
             user_exit_code = (int32_t)frame->rdi;
             user_exit_seen = true;
+            if (!asteroid_process_exit_current(user_exit_code)) {
+                frame->rax = (uint64_t)(int64_t)-1;
+                break;
+            }
 
             /* Each process owns its saved kernel return stack. Build a complete
              * ring-0 IRET frame before returning through the trampoline. */
