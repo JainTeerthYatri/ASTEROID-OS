@@ -439,3 +439,32 @@ bool asteroid_process_copy_to_user(uintptr_t destination, const void *source, si
     }
     return false;
 }
+
+
+bool asteroid_process_copy_from_user(void *destination, uintptr_t source, size_t length) {
+    if (!initialized || destination == NULL || source >= 0x0000800000000000ULL ||
+        length > 0x0000800000000000ULL - source) return false;
+    uint32_t slot = asteroid_scheduler_current_task_id();
+    for (uint32_t i = 0; i < ASTEROID_PROCESS_MAX; i++) {
+        process_t *p = &processes[i];
+        if (p->user_mode && p->scheduler_slot == slot &&
+            (p->info.state == ASTEROID_PROCESS_RUNNING ||
+             p->info.state == ASTEROID_PROCESS_READY))
+            return asteroid_address_space_read(&p->address_space, destination, source, length);
+    }
+    return false;
+}
+
+bool asteroid_process_copy_to_user(uintptr_t destination, const void *source, size_t length) {
+    if (!initialized || source == NULL || destination >= 0x0000800000000000ULL ||
+        length > 0x0000800000000000ULL - destination) return false;
+    uint32_t slot = asteroid_scheduler_current_task_id();
+    for (uint32_t i = 0; i < ASTEROID_PROCESS_MAX; i++) {
+        process_t *p = &processes[i];
+        if (p->user_mode && p->scheduler_slot == slot &&
+            (p->info.state == ASTEROID_PROCESS_RUNNING ||
+             p->info.state == ASTEROID_PROCESS_READY))
+            return asteroid_address_space_write(&p->address_space, destination, source, length);
+    }
+    return false;
+}
