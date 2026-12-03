@@ -234,6 +234,61 @@ asteroid_pid_t asteroid_process_create_user(const char *name,
                                    code, code_size);
 }
 
+asteroid_pid_t asteroid_process_create_elf(const char *name,
+                                           const void *image,
+                                           size_t image_size) {
+    if (!initialized || image == NULL || image_size == 0 || next_pid == 0) return 0;
+    process_t *process = find_unused_process();
+    if (process == NULL) return 0;
+    void *kernel_stack = asteroid_kmalloc(ASTEROID_PROCESS_KERNEL_STACK_SIZE);
+    if (kernel_stack == NULL) return 0;
+    if (!asteroid_address_space_create(&process->address_space)) {
+        (void)asteroid_kfree(kernel_stack);
+        return 0;
+    }
+    uintptr_t entry = 0;
+    if (!asteroid_elf64_load(&process->address_space, image, image_size, &entry)) {
+        (void)asteroid_address_space_destroy(&process->address_space, true);
+        (void)asteroid_kfree(kernel_stack);
+        reset_process_record(process);
+        return 0;
+    }
+    process->info.pid = next_pid;
+    process->info.parent_pid = asteroid_process_current_pid();
+    process->info.state = ASTEROID_PROCESS_READY;
+    process->info.exit_code = 0;
+    copy_name(process->info.name, name);
+    process->entry = user_process_placeholder;
+    process->argument = NULL;
+    process->kernel_stack = kernel_stack;
+    process->kernel_stack_top = ((uintptr_t)kernel_stack +
+        ASTEROID_PROCESS_KERNEL_STACK_SIZE) & ~(uintptr_t)0xFULL;
+    process->user_mode = true;
+    process->user_entry = entry;
+    process->user_stack_top = 0x00007FFFFFFFF000ULL;
+    process->user_return_rsp = 0;
+    if (asteroid_pmm_alloc_page() == NULL) {
+        (void)asteroid_address_space_destroy(&process->address_space, true);
+        (void)asteroid_kfree(kernel_stack);
+        reset_process_record(process);
+        return 0;
+    }
+    /* The ELF loader reserves the top stack page and installs it below. */
+    int slot = asteroid_scheduler_create_configured(process_trampoline, process,
+        process->kernel_stack_top,
+        asteroid_address_space_root_physical(&process->address_space),
+        &process->scheduler_slot);
+    if (slot < 1) {
+        (void)asteroid_address_space_destroy(&process->address_space, true);
+        (void)asteroid_kfree(kernel_stack);
+        reset_process_record(process);
+        return 0;
+    }
+    next_pid++;
+    process_total++;
+    return process->info.pid;
+}
+
 bool asteroid_process_exit_current(int32_t exit_code) {
     if (!initialized) return false;
     uint32_t slot = asteroid_scheduler_current_task_id();
