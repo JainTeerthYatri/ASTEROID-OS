@@ -199,6 +199,7 @@ jobs:
             fi
             grep -q "$expected" "$log2"
             grep -q "ASTEROID OS: PERSISTFS_REBOOT_READ_OK" "$log2"
+            grep -q "ASTEROID OS: PERSISTFS_FAILED_REPLACE_ROLLBACK_OK" "$log"
             grep -q "ASTEROID OS: PERSISTFS_BOUNDS_REPLACE_DELETE_OK" "$log2"
             echo "SELF_TEST_PASSED: $label (fresh format + persistent reboot)"
           }
