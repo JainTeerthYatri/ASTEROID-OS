@@ -20,6 +20,10 @@ Stage 3F adds a small freestanding C command interpreter as a normal Ring 3 ELF 
 - `USER_SHELL_READY_OK`
 - Existing boot and Stage 3A–3E markers remain required in production, divide-error, and invalid-opcode QEMU variants.
 
+## Verification result
+
+The Stage 3F implementation at code commit `c725e58b6e712660a616755a5498779c47821e00` passed the push workflow on the subsequent workflow-only commit `0498b0f3f7e7478b875b28970cfaec8fbfdad71c` (run `47087699595`). Production, divide-error, and invalid-opcode QEMU variants all passed. The production serial log confirmed the shell self-test, shell process launch, and interactive prompt-ready markers. The exception variants correctly halt at their deliberate exception tests before shell startup.
+
 ## Current scope limits
 
 This is an initial serial-console shell, not the graphical desktop. Output is sent to the serial console; the framebuffer is not yet a text terminal. The initial PS/2 translation covers the basic US set-1 key map and does not yet implement shift/caps-lock state, extended keys, USB keyboards, or key-repeat policy. The parser is intentionally simple: no quoting, environment expansion, pipelines, redirection, job control, or persistent working directory. The initial `ls` syscall emits up to four entries per call. The VFS remains read-only and inherits Stage 3E's file-size and archive limits.
