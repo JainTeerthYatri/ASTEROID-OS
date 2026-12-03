@@ -138,7 +138,7 @@ void asteroid_syscall_dispatch(void *raw_frame) {
                 frame->rax = (uint64_t)(int64_t)-19;
                 break;
             }
-            if (frame->rdx > ASTEROID_PERSISTFS_MAX_FILE_SIZE) {
+            if (frame->rdx > ASTEROID_SYSCALL_WRITEFILE_MAX) {
                 frame->rax = (uint64_t)(int64_t)-22;
                 break;
             }
