@@ -589,6 +589,7 @@ void kmain(void) {
         0xB8,2,0,0,0,0x31,0xFF,0xCD,0x80, /* exit(0) */
         0x0F,0x0B                    /* ud2 if exit unexpectedly returns */
     };
+    uint64_t pages_before_user_create = asteroid_pmm_free_pages();
     asteroid_pid_t user_process_a = asteroid_process_create_user(
         "ring3-user-a", process_user_program, sizeof(process_user_program));
     asteroid_pid_t user_process_b = asteroid_process_create_user(
@@ -626,13 +627,12 @@ void kmain(void) {
     asteroid_serial_write("ASTEROID OS: RING3_PROCESS_EXECUTION_OK\r\n");
 
     /* Reap only after the scheduler has marked both tasks TERMINATED. */
-    uint64_t pages_before_reap = asteroid_pmm_free_pages();
     if (!asteroid_process_reap(user_process_a) ||
         !asteroid_process_reap(user_process_b) ||
         asteroid_process_count() != 1U ||
         asteroid_process_get_info(user_process_a, &user_info_a) ||
         asteroid_process_get_info(user_process_b, &user_info_b) ||
-        asteroid_pmm_free_pages() != pages_before_reap) {
+        asteroid_pmm_free_pages() != pages_before_user_create) {
         asteroid_serial_write("ASTEROID OS: RING3_PROCESS_REAP_FAILED\r\n");
         halt_forever();
     }
