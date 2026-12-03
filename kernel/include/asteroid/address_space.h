@@ -30,6 +30,10 @@ bool asteroid_address_space_unmap_page(asteroid_address_space_t *space,
                                        bool free_physical_page);
 uint64_t asteroid_address_space_translate(const asteroid_address_space_t *space,
                                           uint64_t virtual_address);
+/* Copies kernel bytes into mapped user memory through the HHDM alias. */
+bool asteroid_address_space_write(const asteroid_address_space_t *space,
+                                  uint64_t virtual_address,
+                                  const void *source, size_t length);
 bool asteroid_address_space_is_user_accessible(
     const asteroid_address_space_t *space, uint64_t virtual_address);
 uint64_t asteroid_address_space_root_physical(const asteroid_address_space_t *space);
