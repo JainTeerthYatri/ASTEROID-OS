@@ -5,6 +5,9 @@
 #include <asteroid/heap.h>
 #include <asteroid/scheduler.h>
 #include <asteroid/address_space.h>
+#include <asteroid/pmm.h>
+#include <asteroid/vmm.h>
+#include <asteroid/arch.h>
 
 typedef struct {
     asteroid_process_info_t info;
@@ -14,6 +17,9 @@ typedef struct {
     void *kernel_stack;
     uintptr_t kernel_stack_top;
     uintptr_t user_return_rsp;
+    uintptr_t user_entry;
+    uintptr_t user_stack_top;
+    bool user_mode;
     asteroid_address_space_t address_space;
 } process_t;
 
@@ -41,13 +47,25 @@ static process_t *find_by_pid(asteroid_pid_t pid) {
     return NULL;
 }
 
+extern void asteroid_enter_user_mode(uintptr_t user_rip, uintptr_t user_rsp, uintptr_t *saved_kernel_rsp);
+
 static void process_trampoline(void *argument) {
     process_t *process = (process_t *)argument;
     if (process == NULL || process->info.state != ASTEROID_PROCESS_READY) return;
     process->info.state = ASTEROID_PROCESS_RUNNING;
     process->info.exit_code = 0;
-    if (process->entry != NULL) process->entry(process->argument);
-    process->info.state = ASTEROID_PROCESS_EXITED;
+    if (process->user_mode) {
+        asteroid_enter_user_mode(process->user_entry, process->user_stack_top,
+                                 &process->user_return_rsp);
+        /* A valid user process returns here only through ASTEROID_SYS_EXIT. */
+        if (process->info.state != ASTEROID_PROCESS_EXITED) {
+            process->info.exit_code = -1;
+            process->info.state = ASTEROID_PROCESS_EXITED;
+        }
+    } else {
+        if (process->entry != NULL) process->entry(process->argument);
+        process->info.state = ASTEROID_PROCESS_EXITED;
+    }
 }
 
 bool asteroid_process_init(void) {
@@ -64,6 +82,9 @@ bool asteroid_process_init(void) {
         processes[i].kernel_stack = NULL;
         processes[i].kernel_stack_top = 0;
         processes[i].user_return_rsp = 0;
+        processes[i].user_entry = 0;
+        processes[i].user_stack_top = 0;
+        processes[i].user_mode = false;
         processes[i].address_space.root = NULL;
         processes[i].address_space.root_physical = 0;
         processes[i].address_space.initialized = false;
@@ -134,6 +155,68 @@ asteroid_pid_t asteroid_process_create(const char *name,
     process->kernel_stack_top = kernel_stack_top;
     process_total++;
     return process->info.pid;
+}
+
+
+static void user_process_placeholder(void *argument) { (void)argument; }
+
+asteroid_pid_t asteroid_process_create_user(const char *name,
+                                            const void *code,
+                                            size_t code_size) {
+    if (code == NULL || code_size == 0 || code_size > ASTEROID_PAGE_SIZE)
+        return 0;
+
+    asteroid_pid_t pid = asteroid_process_create(name, user_process_placeholder, NULL);
+    if (pid == 0) return 0;
+    process_t *process = find_by_pid(pid);
+    if (process == NULL) return 0;
+
+    void *code_page = asteroid_pmm_alloc_page();
+    void *stack_page = asteroid_pmm_alloc_page();
+    if (code_page == NULL || stack_page == NULL) {
+        if (code_page != NULL) (void)asteroid_pmm_free_page(code_page);
+        if (stack_page != NULL) (void)asteroid_pmm_free_page(stack_page);
+        process->info.state = ASTEROID_PROCESS_EXITED;
+        process->info.exit_code = -12;
+        return 0;
+    }
+
+    const uint64_t code_va = 0x00400000ULL;
+    const uint64_t stack_va = 0x00500000ULL;
+    if (!asteroid_address_space_map_allocated_page(
+            &process->address_space, code_va, code_page, ASTEROID_VMM_USER) ||
+        !asteroid_address_space_map_allocated_page(
+            &process->address_space, stack_va, stack_page,
+            ASTEROID_VMM_USER | ASTEROID_VMM_WRITABLE | ASTEROID_VMM_NO_EXECUTE)) {
+        (void)asteroid_address_space_destroy(&process->address_space, true);
+        process->info.state = ASTEROID_PROCESS_EXITED;
+        process->info.exit_code = -12;
+        return 0;
+    }
+
+    const uint8_t *source = (const uint8_t *)code;
+    uint8_t *destination = (uint8_t *)code_page;
+    for (size_t i = 0; i < code_size; i++) destination[i] = source[i];
+
+    process->user_entry = (uintptr_t)code_va;
+    process->user_stack_top = (uintptr_t)(stack_va + ASTEROID_VMM_PAGE_SIZE);
+    process->user_mode = true;
+    return pid;
+}
+
+bool asteroid_process_exit_current(int32_t exit_code) {
+    if (!initialized) return false;
+    uint32_t slot = asteroid_scheduler_current_task_id();
+    for (uint32_t i = 1; i < ASTEROID_PROCESS_MAX; i++) {
+        process_t *process = &processes[i];
+        if (process->info.state != ASTEROID_PROCESS_UNUSED &&
+            process->scheduler_slot == slot && process->user_mode) {
+            process->info.exit_code = exit_code;
+            process->info.state = ASTEROID_PROCESS_EXITED;
+            return true;
+        }
+    }
+    return false;
 }
 
 asteroid_pid_t asteroid_process_current_pid(void) {
