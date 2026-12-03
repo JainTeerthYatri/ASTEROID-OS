@@ -139,13 +139,6 @@ void asteroid_scheduler_yield(void) {
     if (read_cr3_root() != next->address_space_root)
         write_cr3_root(next->address_space_root);
 
-    if (next->address_space_root == 0) {
-        previous->state = TASK_RUNNING;
-        return;
-    }
-    if (read_cr3_root() != next->address_space_root)
-        write_cr3_root(next->address_space_root);
-
     next->state = TASK_RUNNING;
     current_task = next;
     asteroid_tss_set_kernel_stack(next->kernel_stack_top);
@@ -160,22 +153,6 @@ bool asteroid_scheduler_set_kernel_stack(uint32_t task_id, uintptr_t stack_top) 
     tasks[task_id].kernel_stack_top = stack_top;
     if (&tasks[task_id] == current_task) asteroid_tss_set_kernel_stack(stack_top);
     return true;
-}
-
-bool asteroid_scheduler_set_address_space(uint32_t task_id, uint64_t root_physical) {
-    if (!initialized || task_id >= ASTEROID_SCHEDULER_MAX_TASKS ||
-        root_physical == 0 || (root_physical & 0xFFFULL) != 0 ||
-        tasks[task_id].state == TASK_UNUSED ||
-        tasks[task_id].state == TASK_TERMINATED) return false;
-    tasks[task_id].address_space_root = root_physical;
-    if (&tasks[task_id] == current_task && read_cr3_root() != root_physical)
-        write_cr3_root(root_physical);
-    return true;
-}
-
-uint64_t asteroid_scheduler_current_address_space_root(void) {
-    if (!initialized || current_task == NULL) return 0;
-    return current_task->address_space_root;
 }
 
 bool asteroid_scheduler_set_address_space(uint32_t task_id, uint64_t root_physical) {
