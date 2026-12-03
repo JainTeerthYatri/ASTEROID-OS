@@ -102,61 +102,125 @@ bool asteroid_process_init(void) {
     return true;
 }
 
-asteroid_pid_t asteroid_process_create(const char *name,
-                                       asteroid_process_entry_t entry,
-                                       void *argument) {
-    if (!initialized || entry == NULL || next_pid == 0) return 0;
+static void reset_process_record(process_t *process) {
+    process->info.pid = 0;
+    process->info.parent_pid = 0;
+    process->info.state = ASTEROID_PROCESS_UNUSED;
+    process->info.exit_code = 0;
+    process->info.name[0] = '\0';
+    process->scheduler_slot = UINT32_MAX;
+    process->entry = NULL;
+    process->argument = NULL;
+    process->kernel_stack = NULL;
+    process->kernel_stack_top = 0;
+    process->user_return_rsp = 0;
+    process->user_entry = 0;
+    process->user_stack_top = 0;
+    process->user_mode = false;
+    process->address_space.root = NULL;
+    process->address_space.root_physical = 0;
+    process->address_space.initialized = false;
+}
 
-    process_t *process = NULL;
-    for (uint32_t i = 1; i < ASTEROID_PROCESS_MAX; i++) {
-        if (processes[i].info.state == ASTEROID_PROCESS_UNUSED) {
-            process = &processes[i];
-            break;
-        }
-    }
+static process_t *find_unused_process(void) {
+    for (uint32_t i = 1; i < ASTEROID_PROCESS_MAX; i++)
+        if (processes[i].info.state == ASTEROID_PROCESS_UNUSED) return &processes[i];
+    return NULL;
+}
+
+static asteroid_pid_t create_process_internal(const char *name,
+                                               asteroid_process_entry_t entry,
+                                               void *argument,
+                                               const void *user_code,
+                                               size_t user_code_size) {
+    if (!initialized || entry == NULL || next_pid == 0) return 0;
+    if (user_code != NULL &&
+        (user_code_size == 0 || user_code_size > ASTEROID_PAGE_SIZE)) return 0;
+
+    process_t *process = find_unused_process();
     if (process == NULL) return 0;
 
     void *kernel_stack = asteroid_kmalloc(ASTEROID_PROCESS_KERNEL_STACK_SIZE);
     if (kernel_stack == NULL) return 0;
-
-    process->address_space.root = NULL;
-    process->address_space.root_physical = 0;
-    process->address_space.initialized = false;
     if (!asteroid_address_space_create(&process->address_space)) {
         (void)asteroid_kfree(kernel_stack);
         return 0;
     }
 
-    uintptr_t kernel_stack_top =
-        ((uintptr_t)kernel_stack + ASTEROID_PROCESS_KERNEL_STACK_SIZE) & ~(uintptr_t)0xFULL;
-    int slot = asteroid_scheduler_create(process_trampoline, process);
-    if (slot < 1) {
-        (void)asteroid_address_space_destroy(&process->address_space, true);
-        (void)asteroid_kfree(kernel_stack);
-        return 0;
-    }
-    if (!asteroid_scheduler_set_kernel_stack((uint32_t)slot, kernel_stack_top) ||
-        !asteroid_scheduler_set_address_space((uint32_t)slot,
-            asteroid_address_space_root_physical(&process->address_space))) {
-        (void)asteroid_address_space_destroy(&process->address_space, true);
-        (void)asteroid_kfree(kernel_stack);
-        return 0;
+    void *code_page = NULL;
+    void *stack_page = NULL;
+    bool code_mapped = false, stack_mapped = false;
+    if (user_code != NULL) {
+        code_page = asteroid_pmm_alloc_page();
+        stack_page = asteroid_pmm_alloc_page();
+        if (code_page == NULL || stack_page == NULL) goto user_setup_failed;
+
+        if (!asteroid_address_space_map_allocated_page(
+                &process->address_space, 0x00400000ULL, code_page,
+                ASTEROID_VMM_USER)) goto user_setup_failed;
+        code_mapped = true;
+        if (!asteroid_address_space_map_allocated_page(
+                &process->address_space, 0x00500000ULL, stack_page,
+                ASTEROID_VMM_USER | ASTEROID_VMM_WRITABLE |
+                ASTEROID_VMM_NO_EXECUTE)) goto user_setup_failed;
+        stack_mapped = true;
+
+        const uint8_t *source = (const uint8_t *)user_code;
+        uint8_t *destination = (uint8_t *)code_page;
+        for (size_t i = 0; i < user_code_size; i++) destination[i] = source[i];
     }
 
-    process->info.pid = next_pid++;
+    process->info.pid = next_pid;
     process->info.parent_pid = asteroid_process_current_pid();
     process->info.state = ASTEROID_PROCESS_READY;
     process->info.exit_code = 0;
     copy_name(process->info.name, name);
-    process->scheduler_slot = (uint32_t)slot;
     process->entry = entry;
     process->argument = argument;
     process->kernel_stack = kernel_stack;
-    process->kernel_stack_top = kernel_stack_top;
+    process->kernel_stack_top =
+        ((uintptr_t)kernel_stack + ASTEROID_PROCESS_KERNEL_STACK_SIZE) &
+        ~(uintptr_t)0xFULL;
+    process->user_mode = user_code != NULL;
+    process->user_entry = user_code != NULL ? 0x00400000ULL : 0;
+    process->user_stack_top = user_code != NULL ? 0x00501000ULL : 0;
+    process->user_return_rsp = 0;
+
+    int slot = asteroid_scheduler_create_configured(
+        process_trampoline, process, process->kernel_stack_top,
+        asteroid_address_space_root_physical(&process->address_space));
+    if (slot < 1) {
+        reset_process_record(process);
+        (void)asteroid_address_space_destroy(&process->address_space, true);
+        (void)asteroid_kfree(kernel_stack);
+        return 0;
+    }
+
+    process->scheduler_slot = (uint32_t)slot;
+    next_pid++;
     process_total++;
     return process->info.pid;
+
+user_setup_failed:
+    if (code_mapped || stack_mapped) {
+        (void)asteroid_address_space_destroy(&process->address_space, true);
+        if (!code_mapped && code_page != NULL) (void)asteroid_pmm_free_page(code_page);
+        if (!stack_mapped && stack_page != NULL) (void)asteroid_pmm_free_page(stack_page);
+    } else {
+        if (code_page != NULL) (void)asteroid_pmm_free_page(code_page);
+        if (stack_page != NULL) (void)asteroid_pmm_free_page(stack_page);
+        (void)asteroid_address_space_destroy(&process->address_space, true);
+    }
+    (void)asteroid_kfree(kernel_stack);
+    reset_process_record(process);
+    return 0;
 }
 
+asteroid_pid_t asteroid_process_create(const char *name,
+                                       asteroid_process_entry_t entry,
+                                       void *argument) {
+    return create_process_internal(name, entry, argument, NULL, 0);
+}
 
 static void user_process_placeholder(void *argument) { (void)argument; }
 
@@ -165,43 +229,8 @@ asteroid_pid_t asteroid_process_create_user(const char *name,
                                             size_t code_size) {
     if (code == NULL || code_size == 0 || code_size > ASTEROID_PAGE_SIZE)
         return 0;
-
-    asteroid_pid_t pid = asteroid_process_create(name, user_process_placeholder, NULL);
-    if (pid == 0) return 0;
-    process_t *process = find_by_pid(pid);
-    if (process == NULL) return 0;
-
-    void *code_page = asteroid_pmm_alloc_page();
-    void *stack_page = asteroid_pmm_alloc_page();
-    if (code_page == NULL || stack_page == NULL) {
-        if (code_page != NULL) (void)asteroid_pmm_free_page(code_page);
-        if (stack_page != NULL) (void)asteroid_pmm_free_page(stack_page);
-        process->info.state = ASTEROID_PROCESS_EXITED;
-        process->info.exit_code = -12;
-        return 0;
-    }
-
-    const uint64_t code_va = 0x00400000ULL;
-    const uint64_t stack_va = 0x00500000ULL;
-    if (!asteroid_address_space_map_allocated_page(
-            &process->address_space, code_va, code_page, ASTEROID_VMM_USER) ||
-        !asteroid_address_space_map_allocated_page(
-            &process->address_space, stack_va, stack_page,
-            ASTEROID_VMM_USER | ASTEROID_VMM_WRITABLE | ASTEROID_VMM_NO_EXECUTE)) {
-        (void)asteroid_address_space_destroy(&process->address_space, true);
-        process->info.state = ASTEROID_PROCESS_EXITED;
-        process->info.exit_code = -12;
-        return 0;
-    }
-
-    const uint8_t *source = (const uint8_t *)code;
-    uint8_t *destination = (uint8_t *)code_page;
-    for (size_t i = 0; i < code_size; i++) destination[i] = source[i];
-
-    process->user_entry = (uintptr_t)code_va;
-    process->user_stack_top = (uintptr_t)(stack_va + ASTEROID_VMM_PAGE_SIZE);
-    process->user_mode = true;
-    return pid;
+    return create_process_internal(name, user_process_placeholder, NULL,
+                                   code, code_size);
 }
 
 bool asteroid_process_exit_current(int32_t exit_code) {
@@ -261,6 +290,32 @@ uintptr_t *asteroid_process_user_return_rsp_slot(void) {
 
 uint32_t asteroid_process_count(void) {
     return process_total;
+}
+
+bool asteroid_process_reap(asteroid_pid_t pid) {
+    if (!initialized || pid <= 1U) return false;
+    process_t *process = find_by_pid(pid);
+    if (process == NULL || process->info.state != ASTEROID_PROCESS_EXITED ||
+        process->scheduler_slot == UINT32_MAX ||
+        !asteroid_scheduler_task_is_terminated(process->scheduler_slot))
+        return false;
+
+    uint64_t root = asteroid_address_space_root_physical(&process->address_space);
+    if (root == 0 || asteroid_scheduler_hardware_address_space_root() == root ||
+        asteroid_scheduler_current_address_space_root() == root)
+        return false;
+
+    /* The scheduler has switched away from this task; its private CR3 and
+       privilege-transition stack are no longer active on this CPU. */
+    if (!asteroid_address_space_destroy(&process->address_space, true))
+        return false;
+    if (process->kernel_stack != NULL &&
+        !asteroid_kfree(process->kernel_stack))
+        return false;
+
+    reset_process_record(process);
+    if (process_total > 1U) process_total--;
+    return true;
 }
 
 bool asteroid_process_get_info(asteroid_pid_t pid,
