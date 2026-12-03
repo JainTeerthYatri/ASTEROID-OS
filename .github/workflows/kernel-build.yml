@@ -74,7 +74,7 @@ jobs:
             timeout 10s qemu-system-x86_64 \
               -machine pc -cpu qemu64,-apic -m 512M -cdrom "$iso" -boot d \
               -display none -serial "file:$log" -monitor none \
-              -no-reboot -no-shutdown \\
+              -no-reboot -no-shutdown \
               -d int,cpu_reset,guest_errors -D "build/$label-qemu-trace.log"
             qemu_status=$?
             set -e
