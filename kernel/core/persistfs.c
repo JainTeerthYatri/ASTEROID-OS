@@ -138,7 +138,7 @@ static bool validate_entries(const astfs_entry_t *candidate) {
     for (size_t i = 0; i < ASTFS_MAX_FILES; i++) {
         const astfs_entry_t *entry = &candidate[i];
         if (!entry->used) continue;
-        if (entry->used != 1U || entry->path[ASTFS_PATH_MAX - 1U] != '\\0' ||
+        if (entry->used != 1U || entry->path[ASTFS_PATH_MAX - 1U] != '\0' ||
             !valid_path(entry->path) || entry->size > ASTFS_MAX_FILE_SIZE ||
             entry->sector_count != (entry->size + 511U) / 512U ||
             entry->first_sector < ASTFS_DATA_LBA ||
@@ -147,7 +147,7 @@ static bool validate_entries(const astfs_entry_t *candidate) {
             return false;
         for (size_t j = i + 1U; j < ASTFS_MAX_FILES; j++) {
             if (!candidate[j].used) continue;
-            if (candidate[j].path[ASTFS_PATH_MAX - 1U] != '\\0' ||
+            if (candidate[j].path[ASTFS_PATH_MAX - 1U] != '\0' ||
                 same_text(entry->path, candidate[j].path)) return false;
             uint64_t a0 = entry->first_sector;
             uint64_t a1 = a0 + entry->sector_count;
