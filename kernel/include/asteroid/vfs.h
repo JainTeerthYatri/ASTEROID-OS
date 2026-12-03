@@ -28,6 +28,7 @@ typedef struct {
 } asteroid_vfs_dirent_t;
 
 bool asteroid_vfs_mount_tar(asteroid_block_device_t *device);
+uint32_t asteroid_vfs_mount_error(void);
 bool asteroid_vfs_is_mounted(void);
 bool asteroid_vfs_stat(const char *path, asteroid_vfs_stat_t *status);
 bool asteroid_vfs_read(const char *path, uint64_t offset,
