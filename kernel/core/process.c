@@ -272,7 +272,7 @@ asteroid_pid_t asteroid_process_create_elf_with_args(const char *name,
         reset_process_record(process);
         return 0;
     }
-    asteroid_serial_write("ASTEROID OS: USER_WRITE_PERMISSION_GUARD_OK\\r\\n");
+    asteroid_serial_write("ASTEROID OS: USER_WRITE_PERMISSION_GUARD_OK\r\n");
     process->info.pid = next_pid;
     process->info.parent_pid = asteroid_process_current_pid();
     process->info.state = ASTEROID_PROCESS_READY;
