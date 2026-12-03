@@ -12,7 +12,8 @@
 #include <asteroid/process.h>
 #include <asteroid/syscall.h>
 
-extern void asteroid_enter_user_mode(uintptr_t user_rip, uintptr_t user_rsp);
+extern void asteroid_enter_user_mode(uintptr_t user_rip, uintptr_t user_rsp,
+                                      uintptr_t *saved_kernel_rsp);
 
 __attribute__((used, section(".limine_requests")))
 static volatile uint64_t base_revision[] = LIMINE_BASE_REVISION(6);
@@ -375,13 +376,32 @@ void kmain(void) {
     asteroid_tss_set_kernel_stack(ring3_stack_top);
     asteroid_syscall_user_test_reset();
     asteroid_serial_write("ASTEROID OS: RING3_ENTERING_CPL3\\r\\n");
-    asteroid_enter_user_mode((uintptr_t)user_code_va,(uintptr_t)(user_stack_va+ASTEROID_VMM_PAGE_SIZE));
+    uintptr_t *user_return_rsp_slot = asteroid_process_user_return_rsp_slot();
+    if (user_return_rsp_slot == NULL) {
+        asteroid_serial_write("ASTEROID OS: RING3_RETURN_CONTEXT_MISSING\\r\\n");
+        halt_forever();
+    }
+    asteroid_enter_user_mode((uintptr_t)user_code_va,
+                             (uintptr_t)(user_stack_va+ASTEROID_VMM_PAGE_SIZE),
+                             user_return_rsp_slot);
     asteroid_tss_set_kernel_stack(old_stack);
     if (!asteroid_syscall_user_test_passed() || asteroid_syscall_user_test_exit_code()!=0) {
         asteroid_serial_write("ASTEROID OS: RING3_ROUNDTRIP_FAILED\\r\\n"); halt_forever();
     }
     asteroid_serial_write("ASTEROID OS: RING3_ENTERED_CPL3_OK\\r\\n");
     asteroid_serial_write("ASTEROID OS: RING3_SYSCALL_EXIT_RETURN_OK\\r\\n");
+
+    /* Re-enter and leave Ring 3 to verify the saved context is reusable. */
+    asteroid_syscall_user_test_reset();
+    asteroid_enter_user_mode((uintptr_t)user_code_va,
+                             (uintptr_t)(user_stack_va+ASTEROID_VMM_PAGE_SIZE),
+                             user_return_rsp_slot);
+    if (!asteroid_syscall_user_test_passed() ||
+        asteroid_syscall_user_test_exit_code() != 0) {
+        asteroid_serial_write("ASTEROID OS: RING3_REPEATED_ROUNDTRIP_FAILED\\r\\n");
+        halt_forever();
+    }
+    asteroid_serial_write("ASTEROID OS: RING3_REPEATED_ROUNDTRIP_OK\\r\\n");
     (void)asteroid_vmm_unmap_page(user_code_va); (void)asteroid_vmm_unmap_page(user_stack_va);
     (void)asteroid_pmm_free_page(user_code_page); (void)asteroid_pmm_free_page(user_stack_page);
 
