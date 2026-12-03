@@ -12,8 +12,8 @@
 #define ASTFS_SUPER_B_LBA 17U
 #define ASTFS_DATA_LBA 18U
 #define ASTFS_MAX_FILES 64U
-#define ASTFS_PATH_MAX 48U
-#define ASTFS_MAX_FILE_SIZE (64U * 1024U)
+#define ASTFS_PATH_MAX ASTEROID_PERSISTFS_PATH_MAX
+#define ASTFS_MAX_FILE_SIZE ASTEROID_PERSISTFS_MAX_FILE_SIZE
 #define ASTFS_MAGIC 0x534654534F525453ULL
 
 typedef struct {
@@ -263,6 +263,26 @@ bool asteroid_persistfs_write(const char *path, const void *data, size_t size) {
     }
     return true;
 }
+bool asteroid_persistfs_stat(const char *path, uint32_t *size_out) {
+    if (!mounted || !valid_path(path) || size_out == NULL) return false;
+    int index = find_entry(path);
+    if (index < 0) return false;
+    *size_out = entries[(size_t)index].size;
+    return true;
+}
+
+size_t asteroid_persistfs_list(asteroid_persistfs_dirent_t *out, size_t capacity) {
+    if (!mounted || out == NULL || capacity == 0) return 0;
+    size_t count = 0;
+    for (size_t i = 0; i < ASTFS_MAX_FILES && count < capacity; i++) {
+        if (!entries[i].used) continue;
+        copy_bytes(out[count].path, entries[i].path, sizeof(out[count].path));
+        out[count].size = entries[i].size;
+        count++;
+    }
+    return count;
+}
+
 bool asteroid_persistfs_read(const char *path, uint64_t offset,
                              void *buffer, size_t capacity, size_t *read_out) {
     if (read_out != NULL) *read_out = 0;
