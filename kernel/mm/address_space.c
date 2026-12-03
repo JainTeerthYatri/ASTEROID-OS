@@ -173,6 +173,11 @@ bool asteroid_address_space_unmap_page(asteroid_address_space_t *space,
     return true;
 }
 
+uint64_t asteroid_address_space_root_physical(const asteroid_address_space_t *space) {
+    if (space == NULL || !space->initialized) return 0;
+    return space->root_physical;
+}
+
 bool asteroid_address_space_switch(asteroid_address_space_t *space) {
     if (!initialized || space == NULL || !space->initialized ||
         space->root_physical == 0) return false;
