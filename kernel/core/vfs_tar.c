@@ -277,7 +277,7 @@ size_t asteroid_vfs_list(const char *path, asteroid_vfs_dirent_t *entries,
         const char *candidate = nodes[i].path;
         size_t j = 0;
         if (parent_len == 1U && path[0] == '/') {
-            if (candidate[0] != '/' || candidate[1] == '\\0') continue;
+            if (candidate[0] != '/' || candidate[1] == '\0') continue;
             j = 1U;
         } else {
             while (j < parent_len && candidate[j] == path[j]) j++;
