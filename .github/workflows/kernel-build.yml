@@ -2,7 +2,7 @@ name: ASTEROID OS Boot Pipeline
 
 on:
   push:
-    branches: [main, ring3-cleanroom]
+    branches: [main, ring3-cleanroom, ring3-address-space]
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -87,6 +87,8 @@ jobs:
             grep -q "ASTEROID OS: VMM_MAP_TRANSLATE_OK" "$log"
             grep -q "ASTEROID OS: VMM_UNMAP_OK" "$log"
             grep -q "ASTEROID OS: USER_PAGE_PERMISSION_TEST_OK" "$log"
+            grep -q "ASTEROID OS: ADDRESS_SPACE_INIT_OK" "$log"
+            grep -q "ASTEROID OS: ADDRESS_SPACE_ISOLATION_OK" "$log"
             grep -q "ASTEROID OS: HEAP_INIT_OK" "$log"
             grep -q "ASTEROID OS: HEAP_BASIC_ALLOC_OK" "$log"
             grep -q "ASTEROID OS: HEAP_FREE_COALESCE_OK" "$log"
