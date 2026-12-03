@@ -702,6 +702,17 @@ void kmain(void) {
     }
     asteroid_serial_write("ASTEROID OS: RING3_FAULT_ISOLATION_OK\r\n");
 
+    /* Invalid user image sizes must be rejected before allocating any resources. */
+    uint64_t pages_before_invalid_image = asteroid_pmm_free_pages();
+    if (asteroid_process_create_user("oversized-image", process_user_program,
+                                     ASTEROID_PAGE_SIZE + 1U) != 0U ||
+        asteroid_pmm_free_pages() != pages_before_invalid_image ||
+        asteroid_process_count() != 1U) {
+        asteroid_serial_write("ASTEROID OS: PROCESS_CREATE_ROLLBACK_FAILED\r\n");
+        halt_forever();
+    }
+    asteroid_serial_write("ASTEROID OS: PROCESS_CREATE_ROLLBACK_OK\r\n");
+
     /* Fill every non-boot scheduler/process slot, then verify clean rejection. */
     uint64_t pages_before_capacity = asteroid_pmm_free_pages();
     asteroid_pid_t capacity_pids[ASTEROID_PROCESS_MAX - 1U];
