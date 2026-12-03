@@ -15,7 +15,7 @@ The cap applies to the complete installed operating-system experience: boot file
 - Working engineering target for the core console OS at idle: **500 MiB RAM or less**, with no desktop compositor, game, or AI model loaded. This is a target to measure, not a current benchmark or guarantee.
 - The desktop's idle memory budget must be measured separately after the compositor and display stack exist. Do not claim the 500 MiB core target as the full desktop target without measurements.
 - Report kernel memory, user-process memory, page tables, caches, and integrated-GPU shared/reserved memory separately so the measurements are not misleading.
-- Validate memory use on the minimum 12 GB hardware profile, not only in high-memory virtual machines.
+- Validate memory use on the minimum **8 GB RAM** hardware profile, not only in high-memory virtual machines. The **12 GB** figure is the maximum base-installation storage target, not the RAM minimum.
 
 ## What is not part of the base OS image
 
