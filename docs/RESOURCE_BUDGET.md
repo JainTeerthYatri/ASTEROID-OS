@@ -6,6 +6,17 @@ The installed base ASTEROID OS system must fit within **8 GB maximum**. For engi
 
 The cap applies to the complete installed operating-system experience: boot files, kernel, core userland, required system services, essential drivers, desktop shell, built-in utilities, recovery components, and required compatibility/runtime components.
 
+## Minimum hardware and memory targets
+
+- Minimum supported system memory: **8 GB RAM**.
+- Minimum supported system storage: **64 GB**.
+- The baseline must support integrated graphics; dedicated GPUs are optional accelerators, not a requirement to boot or use the core OS.
+- Support both local and cloud AI workflows. Local model weights and datasets remain optional user-managed downloads and are not included in the base installation.
+- Working engineering target for the core console OS at idle: **500 MiB RAM or less**, with no desktop compositor, game, or AI model loaded. This is a target to measure, not a current benchmark or guarantee.
+- The desktop's idle memory budget must be measured separately after the compositor and display stack exist. Do not claim the 500 MiB core target as the full desktop target without measurements.
+- Report kernel memory, user-process memory, page tables, caches, and integrated-GPU shared/reserved memory separately so the measurements are not misleading.
+- Validate memory use on the minimum 8 GB hardware profile, not only in high-memory virtual machines.
+
 ## What is not part of the base OS image
 
 - User-installed games and their game assets.
