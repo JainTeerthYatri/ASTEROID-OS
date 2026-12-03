@@ -12,6 +12,8 @@
 #include <asteroid/scheduler.h>
 #include <asteroid/process.h>
 #include <asteroid/syscall.h>
+#include <asteroid/block.h>
+#include <asteroid/vfs.h>
 
 extern void asteroid_enter_user_mode(uintptr_t user_rip, uintptr_t user_rsp,
                                       uintptr_t *saved_kernel_rsp);
@@ -34,6 +36,12 @@ static volatile struct limine_hhdm_request hhdm_request = {
 __attribute__((used, section(".limine_requests")))
 static volatile struct limine_framebuffer_request framebuffer_request = {
     .id = LIMINE_FRAMEBUFFER_REQUEST_ID,
+    .revision = 0
+};
+
+__attribute__((used, section(".limine_requests")))
+static volatile struct limine_module_request module_request = {
+    .id = LIMINE_MODULE_REQUEST_ID,
     .revision = 0
 };
 
@@ -312,6 +320,52 @@ void kmain(void) {
         halt_forever();
     }
     asteroid_serial_write("ASTEROID OS: HEAP_INIT_OK\r\n");
+
+    if (module_request.response == NULL ||
+        module_request.response->module_count == 0 ||
+        module_request.response->modules == NULL ||
+        module_request.response->modules[0] == NULL ||
+        module_request.response->modules[0]->address == NULL ||
+        module_request.response->modules[0]->size == 0) {
+        asteroid_serial_write("ASTEROID OS: INITRAMFS_MODULE_MISSING\\r\\n");
+        halt_forever();
+    }
+    struct limine_file *initramfs = module_request.response->modules[0];
+    asteroid_block_device_t initramfs_device;
+    if (!asteroid_ramdisk_init(&initramfs_device, initramfs->address,
+                               (size_t)initramfs->size) ||
+        !asteroid_vfs_mount_tar(&initramfs_device) ||
+        !asteroid_vfs_is_mounted()) {
+        asteroid_serial_write("ASTEROID OS: INITRAMFS_MOUNT_FAILED\\r\\n");
+        halt_forever();
+    }
+    asteroid_serial_write("ASTEROID OS: RAMDISK_BLOCK_DEVICE_OK\\r\\n");
+    asteroid_vfs_stat_t release_stat;
+    char release_text[256];
+    size_t release_read = 0;
+    if (!asteroid_vfs_stat("/etc/asteroid-release", &release_stat) ||
+        release_stat.type != ASTEROID_VFS_REGULAR ||
+        !asteroid_vfs_read_all("/etc/asteroid-release", release_text,
+                               sizeof(release_text) - 1U, &release_read) ||
+        release_read == 0 ||
+        !asteroid_vfs_stat("/etc", &release_stat) ||
+        release_stat.type != ASTEROID_VFS_DIRECTORY) {
+        asteroid_serial_write("ASTEROID OS: VFS_READ_STAT_FAILED\\r\\n");
+        halt_forever();
+    }
+    release_text[release_read] = '\\0';
+    if (release_text[0] != 'A' || release_text[1] != 'S') {
+        asteroid_serial_write("ASTEROID OS: VFS_CONTENT_FAILED\\r\\n");
+        halt_forever();
+    }
+    asteroid_serial_write("ASTEROID OS: VFS_MOUNT_READ_STAT_OK\\r\\n");
+    asteroid_vfs_dirent_t etc_entries[8];
+    size_t etc_count = asteroid_vfs_list("/etc", etc_entries, 8);
+    if (etc_count < 2U) {
+        asteroid_serial_write("ASTEROID OS: VFS_DIRECTORY_LIST_FAILED\\r\\n");
+        halt_forever();
+    }
+    asteroid_serial_write("ASTEROID OS: VFS_DIRECTORY_LIST_OK\\r\\n");
 
     void *heap_a = asteroid_kmalloc(64);
     void *heap_b = asteroid_kmalloc(128);
