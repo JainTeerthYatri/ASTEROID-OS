@@ -188,7 +188,8 @@ static asteroid_pid_t create_process_internal(const char *name,
 
     int slot = asteroid_scheduler_create_configured(
         process_trampoline, process, process->kernel_stack_top,
-        asteroid_address_space_root_physical(&process->address_space));
+        asteroid_address_space_root_physical(&process->address_space),
+        &process->scheduler_slot);
     if (slot < 1) {
         reset_process_record(process);
         (void)asteroid_address_space_destroy(&process->address_space, true);
@@ -196,7 +197,6 @@ static asteroid_pid_t create_process_internal(const char *name,
         return 0;
     }
 
-    process->scheduler_slot = (uint32_t)slot;
     next_pid++;
     process_total++;
     return process->info.pid;
