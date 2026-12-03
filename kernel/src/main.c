@@ -77,6 +77,19 @@ void asteroid_serial_write(const char *text) {
     }
 }
 
+static void serial_write_u32(uint32_t value) {
+    char digits[10];
+    uint32_t count = 0;
+    do {
+        digits[count++] = (char)('0' + (value % 10U));
+        value /= 10U;
+    } while (value != 0 && count < sizeof(digits));
+    while (count > 0) {
+        char ch[2] = {digits[--count], '\0'};
+        asteroid_serial_write(ch);
+    }
+}
+
 static void halt_forever(void) {
     for (;;) {
         __asm__ volatile ("cli; hlt");
@@ -333,10 +346,15 @@ void kmain(void) {
     struct limine_file *initramfs = module_request.response->modules[0];
     asteroid_block_device_t initramfs_device;
     if (!asteroid_ramdisk_init(&initramfs_device, initramfs->address,
-                               (size_t)initramfs->size) ||
-        !asteroid_vfs_mount_tar(&initramfs_device) ||
+                               (size_t)initramfs->size)) {
+        asteroid_serial_write("ASTEROID OS: RAMDISK_INIT_FAILED\\r\\n");
+        halt_forever();
+    }
+    if (!asteroid_vfs_mount_tar(&initramfs_device) ||
         !asteroid_vfs_is_mounted()) {
-        asteroid_serial_write("ASTEROID OS: INITRAMFS_MOUNT_FAILED\r\n");
+        asteroid_serial_write("ASTEROID OS: INITRAMFS_MOUNT_ERROR=");
+        serial_write_u32(asteroid_vfs_mount_error());
+        asteroid_serial_write("\\r\\n");
         halt_forever();
     }
     asteroid_serial_write("ASTEROID OS: RAMDISK_BLOCK_DEVICE_OK\r\n");
