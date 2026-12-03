@@ -26,7 +26,10 @@
 - [x] Dedicated per-process kernel stacks and TSS RSP0 switching
 - [x] User-accessible page mapping and effective U/S permission verification
 - [x] Address-space creation, shared supervisor kernel mappings, CR3 switching, and same-VA isolation self-test
-- [ ] User-mode process entry, isolation, and return path
+- [x] User-mode process entry, isolation, and return path
+- [x] Initial static ELF64 x86-64 loader and isolated user executable launch
+- [ ] General user-space ABI, arguments/environment, and parent wait semantics
+- [ ] Filesystem-backed executable loading
 - [ ] Filesystem and storage layer
 - [ ] User-mode foundation and shell
 
