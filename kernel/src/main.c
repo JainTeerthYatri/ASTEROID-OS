@@ -101,7 +101,9 @@ static void scheduler_test_task_b(void *argument) {
 
 static void process_test_task_a(void *argument) {
     (void)argument;
-    if (asteroid_tss_get_kernel_stack() != asteroid_scheduler_current_kernel_stack_top())
+    if (asteroid_tss_get_kernel_stack() != asteroid_scheduler_current_kernel_stack_top() ||
+        asteroid_scheduler_current_address_space_root() !=
+            asteroid_process_address_space_root(asteroid_process_current_pid()))
         process_kernel_stack_errors++;
     for (uint32_t i = 0; i < 2; i++) {
         uint64_t start = asteroid_timer_ticks();
@@ -510,6 +512,16 @@ void kmain(void) {
     }
     uintptr_t process_stack_a = asteroid_process_kernel_stack_top(process_a);
     uintptr_t process_stack_b = asteroid_process_kernel_stack_top(process_b);
+    uint64_t process_root_a = asteroid_process_address_space_root(process_a);
+    uint64_t process_root_b = asteroid_process_address_space_root(process_b);
+    if (process_root_a == 0 || process_root_b == 0 ||
+        process_root_a == process_root_b ||
+        asteroid_scheduler_current_address_space_root() == process_root_a ||
+        asteroid_scheduler_current_address_space_root() == process_root_b) {
+        asteroid_serial_write("ASTEROID OS: PROCESS_ADDRESS_SPACE_CREATE_FAILED\\r\\n");
+        halt_forever();
+    }
+    asteroid_serial_write("ASTEROID OS: PROCESS_ADDRESS_SPACES_UNIQUE_OK\\r\\n");
     if (process_stack_a == 0 || process_stack_b == 0 ||
         process_stack_a == process_stack_b ||
         (process_stack_a & 0xFULL) != 0 || (process_stack_b & 0xFULL) != 0) {
