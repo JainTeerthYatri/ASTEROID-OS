@@ -105,8 +105,7 @@ bool asteroid_elf64_load(asteroid_address_space_t *space, const void *source,
             uint64_t chunk = ASTEROID_PAGE_SIZE - offset;
             if (chunk > ph[i].filesz - copied)
                 chunk = ph[i].filesz - copied;
-            uint8_t *destination =
-                (uint8_t *)(uintptr_t)(physical + offset);
+            uint8_t *destination = (uint8_t *)(uintptr_t)physical;
             for (uint64_t b = 0; b < chunk; b++)
                 destination[b] = image[ph[i].offset + copied + b];
             copied += chunk;
