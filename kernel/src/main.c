@@ -366,6 +366,32 @@ void kmain(void) {
         halt_forever();
     }
     asteroid_serial_write("ASTEROID OS: VFS_DIRECTORY_LIST_OK\\r\\n");
+    uint8_t block_probe[ASTEROID_BLOCK_SECTOR_SIZE];
+    if (initramfs_device.read_sectors(&initramfs_device,
+            initramfs_device.sector_count, 1, block_probe)) {
+        asteroid_serial_write("ASTEROID OS: RAMDISK_BOUNDS_FAILED\\r\\n");
+        halt_forever();
+    }
+    size_t partial_read = 0;
+    char partial_text[8];
+    if (!asteroid_vfs_read("/etc/asteroid-release", 0, partial_text,
+                           sizeof(partial_text), &partial_read) ||
+        partial_read != sizeof(partial_text) ||
+        partial_text[0] != 'A' || partial_text[1] != 'S' ||
+        asteroid_vfs_stat("/etc/../etc/asteroid-release", &release_stat) ||
+        asteroid_vfs_stat("/not-present", &release_stat)) {
+        asteroid_serial_write("ASTEROID OS: VFS_PATH_OR_BOUNDS_FAILED\\r\\n");
+        halt_forever();
+    }
+    asteroid_serial_write("ASTEROID OS: RAMDISK_BOUNDS_OK\\r\\n");
+    asteroid_serial_write("ASTEROID OS: VFS_PATH_REJECTION_OK\\r\\n");
+    asteroid_vfs_dirent_t root_entries[8];
+    if (asteroid_vfs_list("/", root_entries, 8) < 2U) {
+        asteroid_serial_write("ASTEROID OS: VFS_ROOT_LIST_FAILED\\r\\n");
+        halt_forever();
+    }
+    asteroid_serial_write("ASTEROID OS: VFS_ROOT_LIST_OK\\r\\n");
+
 
     void *heap_a = asteroid_kmalloc(64);
     void *heap_b = asteroid_kmalloc(128);
