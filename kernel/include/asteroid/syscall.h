@@ -9,7 +9,7 @@ typedef enum {
     ASTEROID_SYS_TICKS = 1,
     ASTEROID_SYS_EXIT = 2,
     ASTEROID_SYS_WAITPID = 3,
-    ASTEROID_SYS_COUNT = 4
+    ASTEROID_SYS_WRITE = 4,\n    ASTEROID_SYS_READ = 5,\n    ASTEROID_SYS_LS = 6,\n    ASTEROID_SYS_CAT = 7,\n    ASTEROID_SYS_COUNT = 8
 } asteroid_syscall_number_t;
 
 void asteroid_syscall_init(void);
