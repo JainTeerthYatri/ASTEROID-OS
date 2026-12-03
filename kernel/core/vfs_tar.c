@@ -3,6 +3,7 @@
 #include <stdint.h>
 #include <asteroid/vfs.h>
 #include <asteroid/heap.h>
+#include <asteroid/persistfs.h>
 
 #define TAR_BLOCK 512U
 #define TAR_MAX_FILE_SIZE 4000U /* Current single-arena heap allocation limit. */
@@ -92,6 +93,20 @@ static bool add_node(const char *path, asteroid_vfs_type_t type,
     nodes[node_count].data = data;
     nodes[node_count].size = size;
     node_count++;
+    return true;
+}
+
+static bool data_path_to_persistfs(const char *path, char out[ASTEROID_PERSISTFS_PATH_MAX]) {
+    if (path == NULL || path[0] != '/' || path[1] != 'd' ||
+        path[2] != 'a' || path[3] != 't' || path[4] != 'a' ||
+        path[5] != '/') return false;
+    size_t n = text_length(path);
+    if (n <= 6U || n - 5U >= ASTEROID_PERSISTFS_PATH_MAX) return false;
+    /* ASTFS is deliberately flat: one filename directly below /data. */
+    for (size_t i = 6U; i < n; i++) if (path[i] == '/') return false;
+    out[0] = '/';
+    for (size_t i = 6U; i < n; i++) out[i - 5U] = path[i];
+    out[n - 5U] = '\\0';
     return true;
 }
 
@@ -223,6 +238,10 @@ bool asteroid_vfs_mount_tar(asteroid_block_device_t *device) {
         sector = data_sector + data_sectors;
     }
     if (!terminated) { mount_error = 13; goto fail; }
+    if (!add_node("/data", ASTEROID_VFS_DIRECTORY, NULL, 0)) {
+        mount_error = 14;
+        goto fail;
+    }
     mounted = true;
     return true;
 
@@ -235,6 +254,19 @@ bool asteroid_vfs_is_mounted(void) { return mounted; }
 
 bool asteroid_vfs_stat(const char *path, asteroid_vfs_stat_t *status) {
     if (!mounted || status == NULL || !valid_path(path)) return false;
+    if (text_equal(path, "/data")) {
+        status->type = ASTEROID_VFS_DIRECTORY;
+        status->size = 0;
+        return true;
+    }
+    char persistent_path[ASTEROID_PERSISTFS_PATH_MAX];
+    if (data_path_to_persistfs(path, persistent_path)) {
+        uint32_t size = 0;
+        if (!asteroid_persistfs_stat(persistent_path, &size)) return false;
+        status->type = ASTEROID_VFS_REGULAR;
+        status->size = size;
+        return true;
+    }
     int index = find_node(path);
     if (index < 0) return false;
     status->type = nodes[(size_t)index].type;
@@ -246,6 +278,9 @@ bool asteroid_vfs_read(const char *path, uint64_t offset, void *buffer,
                        size_t length, size_t *read_out) {
     if (read_out != NULL) *read_out = 0;
     if (!mounted || buffer == NULL || !valid_path(path)) return false;
+    char persistent_path[ASTEROID_PERSISTFS_PATH_MAX];
+    if (data_path_to_persistfs(path, persistent_path))
+        return asteroid_persistfs_read(persistent_path, offset, buffer, length, read_out);
     int index = find_node(path);
     if (index < 0 || nodes[(size_t)index].type != ASTEROID_VFS_REGULAR) return false;
     vfs_node_t *node = &nodes[(size_t)index];
@@ -255,6 +290,20 @@ bool asteroid_vfs_read(const char *path, uint64_t offset, void *buffer,
     for (size_t i = 0; i < count; i++) ((uint8_t *)buffer)[i] = node->data[offset + i];
     if (read_out != NULL) *read_out = count;
     return true;
+}
+
+bool asteroid_vfs_write(const char *path, const void *buffer, size_t length) {
+    if (!mounted || !valid_path(path) || (buffer == NULL && length != 0)) return false;
+    char persistent_path[ASTEROID_PERSISTFS_PATH_MAX];
+    if (!data_path_to_persistfs(path, persistent_path)) return false;
+    return asteroid_persistfs_write(persistent_path, buffer, length);
+}
+
+bool asteroid_vfs_delete(const char *path) {
+    if (!mounted || !valid_path(path)) return false;
+    char persistent_path[ASTEROID_PERSISTFS_PATH_MAX];
+    if (!data_path_to_persistfs(path, persistent_path)) return false;
+    return asteroid_persistfs_delete(persistent_path);
 }
 
 bool asteroid_vfs_read_all(const char *path, void *buffer,
@@ -268,6 +317,28 @@ bool asteroid_vfs_read_all(const char *path, void *buffer,
 size_t asteroid_vfs_list(const char *path, asteroid_vfs_dirent_t *entries,
                          size_t capacity) {
     if (!mounted || entries == NULL || capacity == 0 || !valid_path(path)) return 0;
+    if (text_equal(path, "/data")) {
+        asteroid_persistfs_dirent_t stored[ASTEROID_VFS_MAX_NODES];
+        size_t stored_count = asteroid_persistfs_list(stored, ASTEROID_VFS_MAX_NODES);
+        size_t count = 0;
+        for (size_t i = 0; i < stored_count && count < capacity; i++) {
+            const char *name = stored[i].path;
+            if (name[0] != '/') continue;
+            name++;
+            if (*name == '\\0') continue;
+            bool nested = false;
+            for (size_t j = 0; name[j]; j++) if (name[j] == '/') nested = true;
+            if (nested) continue;
+            size_t n = text_length(name);
+            if (n >= sizeof(entries[count].name)) continue;
+            for (size_t j = 0; j <= n; j++) entries[count].name[j] = name[j];
+            entries[count].type = ASTEROID_VFS_REGULAR;
+            entries[count].size = stored[i].size;
+            entries[count].data = NULL;
+            count++;
+        }
+        return count;
+    }
     int parent_index = find_node(path);
     if (parent_index < 0 || nodes[(size_t)parent_index].type != ASTEROID_VFS_DIRECTORY) return 0;
     size_t count = 0, parent_len = text_length(path);
