@@ -562,10 +562,10 @@ void kmain(void) {
     }
     asteroid_serial_write("ASTEROID OS: PERSISTFS_BOUNDS_REPLACE_DELETE_OK\r\n");
     static const char vfs_payload[] = "persistent-vfs-ok";
-    char vfs_readback[sizeof(vfs_payload)];
+    static char vfs_readback[sizeof(vfs_payload)];
     size_t vfs_read = 0;
     asteroid_vfs_stat_t vfs_status;
-    asteroid_vfs_dirent_t data_entries[8];
+    static asteroid_vfs_dirent_t data_entries[8];
     bool found_vfs_file = false;
     if (!asteroid_vfs_write("/data/vfs-smoke.txt", vfs_payload,
                             sizeof(vfs_payload) - 1U) ||
