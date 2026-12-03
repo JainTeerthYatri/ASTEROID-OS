@@ -114,6 +114,9 @@ jobs:
             grep -q "ASTEROID OS: RING3_SYSCALL_EXIT_RETURN_OK" "$log"
             grep -q "ASTEROID OS: RING3_PROCESS_SPACES_READY_OK" "$log"
             grep -q "ASTEROID OS: RING3_PROCESS_EXECUTION_OK" "$log"
+            grep -q "ASTEROID OS: PROCESS_REAP_KERNEL_OK" "$log"
+            grep -q "ASTEROID OS: RING3_PROCESS_REAP_OK" "$log"
+            grep -q "ASTEROID OS: PROCESS_REUSE_STRESS_OK" "$log"
             if [ "$qemu_status" -ne 124 ] && [ "$qemu_status" -ne 0 ]; then
               echo "$label QEMU exited unexpectedly with status $qemu_status"
               exit 1
