@@ -194,7 +194,10 @@ void asteroid_syscall_dispatch(void *raw_frame) {
             frame->rip = (uint64_t)(uintptr_t)asteroid_user_return_trampoline;
             frame->cs = ASTEROID_KERNEL_CODE_SELECTOR;
             frame->rflags = 0x2U;
-            frame->rsp = *saved_rsp_slot;
+            /* The trampoline switches from the TSS interrupt stack to the
+               saved scheduler-task stack. Pass the saved-RSP slot in RDI;
+               do not make IRETQ treat the user stack as a kernel continuation. */
+            frame->rdi = (uint64_t)(uintptr_t)saved_rsp_slot;
             frame->ss = ASTEROID_KERNEL_DATA_SELECTOR;
             break;
         default:
