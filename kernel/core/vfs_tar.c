@@ -5,7 +5,7 @@
 #include <asteroid/heap.h>
 
 #define TAR_BLOCK 512U
-#define TAR_MAX_FILE_SIZE (16U * 1024U * 1024U)
+#define TAR_MAX_FILE_SIZE 4000U /* Current single-arena heap allocation limit. */
 
 typedef struct {
     char name[100];
