@@ -8,6 +8,7 @@
 #include <asteroid/pmm.h>
 #include <asteroid/vmm.h>
 #include <asteroid/arch.h>
+#include <asteroid/elf.h>
 
 typedef struct {
     asteroid_process_info_t info;
