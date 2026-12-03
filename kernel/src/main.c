@@ -518,10 +518,10 @@ void kmain(void) {
         process_root_a == process_root_b ||
         asteroid_scheduler_current_address_space_root() == process_root_a ||
         asteroid_scheduler_current_address_space_root() == process_root_b) {
-        asteroid_serial_write("ASTEROID OS: PROCESS_ADDRESS_SPACE_CREATE_FAILED\\r\\n");
+        asteroid_serial_write("ASTEROID OS: PROCESS_ADDRESS_SPACE_CREATE_FAILED\r\n");
         halt_forever();
     }
-    asteroid_serial_write("ASTEROID OS: PROCESS_ADDRESS_SPACES_UNIQUE_OK\\r\\n");
+    asteroid_serial_write("ASTEROID OS: PROCESS_ADDRESS_SPACES_UNIQUE_OK\r\n");
     if (process_stack_a == 0 || process_stack_b == 0 ||
         process_stack_a == process_stack_b ||
         (process_stack_a & 0xFULL) != 0 || (process_stack_b & 0xFULL) != 0) {
