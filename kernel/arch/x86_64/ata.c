@@ -136,8 +136,7 @@ bool asteroid_ata_primary_master_init(asteroid_block_device_t *device) {
         return false;
     uint16_t identify[256];
     for (uint32_t i = 0; i < 256U; i++) identify[i] = inw(ATA_DATA);
-    if ((identify[49] & (1U << 9)) == 0 ||
-        (identify[83] & (1U << 10)) == 0) return false;
+    if ((identify[49] & (1U << 9)) == 0) return false;
     uint32_t sectors = (uint32_t)identify[60] |
                        ((uint32_t)identify[61] << 16);
     if (sectors < 64U || sectors > ATA_LBA28_LIMIT) return false;
