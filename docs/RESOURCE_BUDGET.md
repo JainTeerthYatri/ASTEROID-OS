@@ -2,7 +2,7 @@
 
 ## Hard storage target
 
-The installed base ASTEROID OS system must fit within **8 GB maximum**. For engineering accounting, use a conservative cap of **8,192 MiB** for the complete base-system partition footprint. This is a product requirement, not a claim about the current prototype.
+The installed base ASTEROID OS system must fit within **12 GB maximum**. For engineering accounting, use a conservative cap of **12,288 MiB** for the complete base-system partition footprint. This is a product requirement, not a claim about the current prototype.
 
 The cap applies to the complete installed operating-system experience: boot files, kernel, core userland, required system services, essential drivers, desktop shell, built-in utilities, recovery components, and required compatibility/runtime components.
 
@@ -32,7 +32,7 @@ These items must be stored as optional/user-managed content. The OS must not sil
 2. Prefer small modular packages, shared libraries, compression for distribution, and on-demand optional components.
 3. Avoid duplicate runtimes, bundled copies of libraries, unnecessary background services, and permanent caches.
 4. Set explicit limits and cleanup policies for shader caches, package caches, logs, crash dumps, and temporary update files.
-5. Keep recovery and rollback capability within the same 8 GB budget or document a separately user-selected recovery medium.
+5. Keep recovery and rollback capability within the same 12 GB budget or document a separately user-selected recovery medium.
 6. Do not trade away security, driver correctness, or system stability merely to hit the size target.
 
 ## Gaming and AI performance goals
@@ -49,4 +49,4 @@ ASTEROID OS aims to provide a smoother and more efficient gaming and AI experien
 
 ## Current status
 
-The 8 GB cap and performance goals are requirements for future product engineering. The current repository is an early kernel prototype; it does not yet contain the complete userland, desktop, graphics drivers, game runtime, or AI platform, so a meaningful installed-size or gaming-performance measurement is not available yet.
+The 12 GB cap and performance goals are requirements for future product engineering. The current repository is an early kernel prototype; it does not yet contain the complete userland, desktop, graphics drivers, game runtime, or AI platform, so a meaningful installed-size or gaming-performance measurement is not available yet.
