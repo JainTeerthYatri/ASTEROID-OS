@@ -5,11 +5,12 @@
 #include <asteroid/keyboard.h>
 #include <asteroid/scheduler.h>
 #include <asteroid/syscall.h>
+#include <asteroid/process.h>
 
 struct interrupt_frame {
     uint64_t r15, r14, r13, r12, r11, r10, r9, r8;
     uint64_t rsi, rdi, rbp, rdx, rcx, rbx, rax;
-    uint64_t vector, error_code, rip, cs, rflags;
+    uint64_t vector, error_code, rip, cs, rflags, rsp, ss;
 };
 
 struct __attribute__((packed)) gdt_pointer { uint16_t limit; uint64_t base; };
@@ -38,6 +39,7 @@ static struct idt_entry idt[256] __attribute__((aligned(16)));
 extern void asteroid_gdt_load(const struct gdt_pointer *pointer);
 extern void asteroid_isr_stub_table(void);
 extern void asteroid_isr128(void);
+extern void asteroid_user_return_trampoline(void);
 
 static void gdt_set_tss(uint64_t base, uint32_t limit) {
     gdt[6] = ((uint64_t)(limit & 0xFFFFU)) |
@@ -151,6 +153,22 @@ void asteroid_gdt_debug_user_segments(void) {
 }
 
 void asteroid_exception_dispatch(struct interrupt_frame *frame) {
+    /* A fault raised at CPL3 belongs to that process, not the kernel.
+       Redirect the exception return to the saved kernel continuation so the
+       normal task trampoline can retire the task and preserve its exit code. */
+    if ((frame->cs & 3U) == 3U && frame->vector < 32U) {
+        uintptr_t *saved_rsp = asteroid_process_user_return_rsp_slot();
+        int32_t fault_code = -((int32_t)frame->vector + 1);
+        if (saved_rsp != NULL && *saved_rsp != 0 &&
+            asteroid_process_exit_current(fault_code)) {
+            frame->rip = (uint64_t)(uintptr_t)asteroid_user_return_trampoline;
+            frame->cs = ASTEROID_KERNEL_CODE_SELECTOR;
+            frame->rflags = 0x2U;
+            frame->rsp = *saved_rsp;
+            frame->ss = ASTEROID_KERNEL_DATA_SELECTOR;
+            return;
+        }
+    }
     if (frame->vector == 13) {
         asteroid_serial_write("\r\nASTEROID OS: GP_ERROR=0x");
         serial_write_hex64(frame->error_code);
