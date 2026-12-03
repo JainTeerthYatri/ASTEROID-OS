@@ -17,6 +17,16 @@ static long call3(long number, long a, long b, long c) {
     __asm__ volatile ("int $0x80" : "=a"(result) : "a"(number), "D"(a), "S"(b), "d"(c) : "memory","rcx","r11");
     return result;
 }
+static __attribute__((noreturn)) void exit_with_clobbered_rbx(long code) {
+    long number = SYS_EXIT;
+    __asm__ volatile (
+        "movabsq $0x1122334455667788, %%rbx\n\t"
+        "int $0x80\n\t"
+        "ud2"
+        : "+a"(number) : "D"(code) : "memory","rcx","r11");
+    for (;;) __asm__ volatile("pause");
+}
+
 static size_t length(const char *s) { size_t n=0; while(s[n]) n++; return n; }
 static int equal(const char *a,const char *b) {
     size_t i=0; while(a[i] && b[i] && a[i]==b[i]) i++; return a[i]==0 && b[i]==0;
@@ -127,7 +137,7 @@ void shell_main(long argc,const char **argv) {
             write_text("ASTEROID OS: USER_SHELL_PERSISTENT_STORAGE_GUARDS_OK\r\n");
         }
         write_text("ASTEROID OS: USER_SHELL_SELF_TEST_OK\r\n");
-        (void)call1(SYS_EXIT,0);
+        exit_with_clobbered_rbx(0);
         for(;;) __asm__ volatile("pause");
     }
     write_text("\r\nASTEROID OS — user shell\r\nType 'help' for commands.\r\n");
