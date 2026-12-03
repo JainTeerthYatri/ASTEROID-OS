@@ -97,11 +97,11 @@ static bool add_node(const char *path, asteroid_vfs_type_t type,
 }
 
 static bool data_path_to_persistfs(const char *path, char out[ASTEROID_PERSISTFS_PATH_MAX]) {
-    if (path == NULL || path[0] != '/' || path[1] != 'd' ||
-        path[2] != 'a' || path[3] != 't' || path[4] != 'a' ||
-        path[5] != '/') return false;
+    if (path == NULL || out == NULL) return false;
     size_t n = text_length(path);
-    if (n <= 6U || n - 5U >= ASTEROID_PERSISTFS_PATH_MAX) return false;
+    if (n <= 6U || n - 5U >= ASTEROID_PERSISTFS_PATH_MAX ||
+        path[0] != '/' || path[1] != 'd' || path[2] != 'a' ||
+        path[3] != 't' || path[4] != 'a' || path[5] != '/') return false;
     /* ASTFS is deliberately flat: one filename directly below /data. */
     for (size_t i = 6U; i < n; i++) if (path[i] == '/') return false;
     out[0] = '/';
