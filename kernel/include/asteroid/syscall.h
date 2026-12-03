@@ -2,6 +2,8 @@
 #define ASTEROID_SYSCALL_H
 #include <stdint.h>
 #include <stdbool.h>
+
+#define ASTEROID_SYSCALL_WRITEFILE_MAX 4000U
 typedef enum {
     ASTEROID_SYS_GETPID = 0,
     ASTEROID_SYS_TICKS = 1,
