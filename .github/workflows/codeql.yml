@@ -53,7 +53,18 @@ jobs:
 
       - name: Fetch Limine protocol headers
         run: |
-          git clone --depth 1 https://github.com/Limine-Bootloader/limine-protocol.git kernel/limine-protocol
+          git init kernel/limine-protocol
+          git -C kernel/limine-protocol remote add origin https://github.com/Limine-Bootloader/limine-protocol.git
+          git -C kernel/limine-protocol fetch --depth 1 origin 877c2d4c50e170575f8b8e7fbf7b8fa89b1dc157
+          git -C kernel/limine-protocol checkout --detach FETCH_HEAD
+
+      - name: Build user-space programs for CodeQL extraction
+        run: |
+          mkdir -p build rootfs/bin
+          x86_64-linux-gnu-gcc -c -m64 -ffreestanding -fno-pic -fno-pie tests/user/fs_smoke.S -o build/fs-smoke.o
+          x86_64-linux-gnu-ld -nostdlib -static -z max-page-size=0x1000 -T tests/user/fs-smoke.ld -o rootfs/bin/fs-smoke.elf build/fs-smoke.o
+          x86_64-linux-gnu-gcc -c -Os -std=gnu11 -Wall -Wextra -Werror -ffreestanding -fno-stack-protector -fno-pic -fno-pie -fno-builtin -m64 -march=x86-64 -mno-red-zone -mno-mmx -mno-sse -mno-sse2 -mcmodel=small tests/user/shell.c -o build/shell.o
+          x86_64-linux-gnu-ld -nostdlib -static -z max-page-size=0x1000 -T tests/user/shell.ld -o rootfs/bin/asteroid-sh.elf build/shell.o
 
       - name: Build kernel for CodeQL extraction
         run: |

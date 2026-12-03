@@ -4,8 +4,9 @@
 #define ASTEROID_KERNEL_CODE_SELECTOR 0x08U
 #define ASTEROID_KERNEL_DATA_SELECTOR 0x10U
 #define ASTEROID_USER_DATA_SELECTOR   0x1BU
+#define ASTEROID_USER_STACK_SELECTOR  0x1BU
 #define ASTEROID_USER_CODE_SELECTOR   0x23U
-#define ASTEROID_TSS_SELECTOR         0x28U
+#define ASTEROID_TSS_SELECTOR         0x30U
 
 void asteroid_gdt_init(void);
 void asteroid_idt_init(void);

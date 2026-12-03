@@ -5,11 +5,12 @@
 #include <asteroid/keyboard.h>
 #include <asteroid/scheduler.h>
 #include <asteroid/syscall.h>
+#include <asteroid/process.h>
 
 struct interrupt_frame {
     uint64_t r15, r14, r13, r12, r11, r10, r9, r8;
     uint64_t rsi, rdi, rbp, rdx, rcx, rbx, rax;
-    uint64_t vector, error_code, rip, cs, rflags;
+    uint64_t vector, error_code, rip, cs, rflags, rsp, ss;
 };
 
 struct __attribute__((packed)) gdt_pointer { uint16_t limit; uint64_t base; };
@@ -31,21 +32,22 @@ struct __attribute__((packed)) tss64 {
     uint16_t io_map_base;
 };
 
-static uint64_t gdt[7] __attribute__((aligned(16)));
+static uint64_t gdt[8] __attribute__((aligned(16)));
 static struct tss64 tss __attribute__((aligned(16)));
 static struct idt_entry idt[256] __attribute__((aligned(16)));
 
 extern void asteroid_gdt_load(const struct gdt_pointer *pointer);
 extern void asteroid_isr_stub_table(void);
 extern void asteroid_isr128(void);
+extern void asteroid_user_return_trampoline(void);
 
 static void gdt_set_tss(uint64_t base, uint32_t limit) {
-    gdt[5] = ((uint64_t)(limit & 0xFFFFU)) |
+    gdt[6] = ((uint64_t)(limit & 0xFFFFU)) |
              ((base & 0xFFFFFFULL) << 16) |
              (0x89ULL << 40) |
              ((uint64_t)((limit >> 16) & 0x0FU) << 48) |
              (((base >> 24) & 0xFFULL) << 56);
-    gdt[6] = base >> 32;
+    gdt[7] = base >> 32;
 }
 
 static void idt_set_gate(uint8_t vector, uintptr_t handler) {
@@ -58,12 +60,15 @@ static void idt_set_gate(uint8_t vector, uintptr_t handler) {
     idt[vector].reserved = 0;
 }
 
+void asteroid_gdt_debug_user_segments(void);
+
 void asteroid_gdt_init(void) {
     gdt[0] = 0;
     gdt[1] = 0x00AF9A000000FFFFULL; /* Ring 0 code. */
     gdt[2] = 0x00CF92000000FFFFULL; /* Ring 0 data. */
-    gdt[3] = 0x00CFF2000000FFFFULL; /* Ring 3 data. */
+    gdt[3] = 0x008FF3000000FFFFULL; /* Ring 3 data/SS: D/B=0 for long mode. */
     gdt[4] = 0x00AFFA000000FFFFULL; /* Ring 3 code. */
+    gdt[5] = 0;                    /* Unused: canonical Ring 3 SS is 0x1B. */
 
     __asm__ volatile ("mov %%rsp, %0" : "=r"(tss.rsp0));
     tss.io_map_base = sizeof(tss);
@@ -74,6 +79,7 @@ void asteroid_gdt_init(void) {
         .base = (uint64_t)(uintptr_t)gdt
     };
     asteroid_gdt_load(&pointer);
+    asteroid_gdt_debug_user_segments();
 }
 
 void asteroid_tss_set_kernel_stack(uintptr_t stack_top) {
@@ -100,7 +106,91 @@ void asteroid_idt_init(void) {
     __asm__ volatile ("lidt %0" : : "m"(pointer));
 }
 
+static void serial_write_hex64(uint64_t value) {
+    static const char digits[] = "0123456789ABCDEF";
+    char buffer[16];
+    for (uint32_t i = 0; i < 16; i++) {
+        buffer[15U - i] = digits[value & 0xFULL];
+        value >>= 4;
+    }
+    for (uint32_t i = 0; i < 16; i++) {
+        char one[2] = { buffer[i], '\0' };
+        asteroid_serial_write(one);
+    }
+}
+
+void asteroid_gdt_debug_user_segments(void) {
+    uint64_t data_access = 0, code_access = 0, stack_access = 0;
+    uint8_t data_valid = 0, code_valid = 0, stack_valid = 0;
+    __asm__ volatile ("lar %2, %0; setz %1"
+                      : "=&r"(data_access), "=qm"(data_valid)
+                      : "r"((uint16_t)ASTEROID_USER_DATA_SELECTOR) : "cc");
+    __asm__ volatile ("lar %2, %0; setz %1"
+                      : "=&r"(code_access), "=qm"(code_valid)
+                      : "r"((uint16_t)ASTEROID_USER_CODE_SELECTOR) : "cc");
+    __asm__ volatile ("lar %2, %0; setz %1"
+                      : "=&r"(stack_access), "=qm"(stack_valid)
+                      : "r"((uint16_t)ASTEROID_USER_STACK_SELECTOR) : "cc");
+    asteroid_serial_write("ASTEROID OS: USER_DATA_GDT=0x");
+    serial_write_hex64(gdt[3]);
+    asteroid_serial_write(" LAR_VALID=");
+    asteroid_serial_write(data_valid ? "1" : "0");
+    asteroid_serial_write(" ACCESS=0x");
+    serial_write_hex64(data_access);
+    asteroid_serial_write(" USER_CODE_GDT=0x");
+    serial_write_hex64(gdt[4]);
+    asteroid_serial_write(" LAR_VALID=");
+    asteroid_serial_write(code_valid ? "1" : "0");
+    asteroid_serial_write(" ACCESS=0x");
+    serial_write_hex64(code_access);
+    asteroid_serial_write(" USER_STACK_GDT=0x");
+    serial_write_hex64(gdt[3]);
+    asteroid_serial_write(" LAR_VALID=");
+    asteroid_serial_write(stack_valid ? "1" : "0");
+    asteroid_serial_write(" ACCESS=0x");
+    serial_write_hex64(stack_access);
+    asteroid_serial_write("\r\n");
+}
+
 void asteroid_exception_dispatch(struct interrupt_frame *frame) {
+    /* A fault raised at CPL3 belongs to that process, not the kernel.
+       Redirect the exception return to the saved kernel continuation so the
+       normal task trampoline can retire the task and preserve its exit code. */
+    if ((frame->cs & 3U) == 3U && frame->vector < 32U) {
+        uintptr_t *saved_rsp = asteroid_process_user_return_rsp_slot();
+        int32_t fault_code = -((int32_t)frame->vector + 1);
+        if (saved_rsp != NULL && *saved_rsp != 0 &&
+            asteroid_process_exit_current(fault_code)) {
+            frame->rip = (uint64_t)(uintptr_t)asteroid_user_return_trampoline;
+            frame->cs = ASTEROID_KERNEL_CODE_SELECTOR;
+            frame->rflags = 0x2U;
+            frame->rsp = *saved_rsp;
+            frame->ss = ASTEROID_KERNEL_DATA_SELECTOR;
+            return;
+        }
+    }
+    if (frame->vector == 13) {
+        asteroid_serial_write("\r\nASTEROID OS: GP_ERROR=0x");
+        serial_write_hex64(frame->error_code);
+        asteroid_serial_write(" RIP=0x");
+        serial_write_hex64(frame->rip);
+        asteroid_serial_write(" CS=0x");
+        serial_write_hex64(frame->cs);
+        asteroid_serial_write(" RFLAGS=0x");
+        serial_write_hex64(frame->rflags);
+    }
+    if (frame->vector == 14) {
+        uint64_t cr2;
+        __asm__ volatile ("mov %%cr2, %0" : "=r"(cr2));
+        asteroid_serial_write("\r\nASTEROID OS: PAGE_FAULT_CR2=0x");
+        serial_write_hex64(cr2);
+        asteroid_serial_write(" ERROR=0x");
+        serial_write_hex64(frame->error_code);
+        asteroid_serial_write(" RIP=0x");
+        serial_write_hex64(frame->rip);
+        asteroid_serial_write(" CS=0x");
+        serial_write_hex64(frame->cs);
+    }
     if (frame->vector == 32) {
         asteroid_timer_interrupt();
         asteroid_scheduler_on_timer();
