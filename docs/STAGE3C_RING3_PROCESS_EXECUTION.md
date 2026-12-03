@@ -20,7 +20,7 @@ Move from a boot-time Ring 3 smoke test to user-mode execution owned by ordinary
 - Failed user-page setup rolls back mapped and not-yet-mapped allocations.
 - EXIT preserves process metadata in the EXITED state until the kernel reaps it.
 - Reaping is permitted only after the scheduler marks the task TERMINATED and neither the active hardware CR3 nor the current scheduler context uses the process address space.
-- Reaping releases the private address space and owned user pages, returns the process kernel stack to the heap, and makes the process-table slot reusable. PIDs remain monotonic and are not reused.
+- Each process owns a dedicated 4 KiB PMM-backed kernel-stack page with a 64-byte low-end guard. Reaping verifies the guard, releases that page only after the scheduler has switched away, frees the private address space and owned user pages, and makes the process-table slot reusable. PIDs remain monotonic and are not reused.
 - QEMU tests reap kernel and Ring 3 processes, then perform twelve create/execute/exit/reap cycles while checking that the process count returns to the bootstrap process and PMM free-page count is restored.
 
 ## Stage 3C.2 hardening
