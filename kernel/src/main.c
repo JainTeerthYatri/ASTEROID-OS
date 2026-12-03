@@ -668,6 +668,46 @@ void kmain(void) {
         }
     }
     asteroid_serial_write("ASTEROID OS: PROCESS_REUSE_STRESS_OK\r\n");
+
+    /* A user-mode invalid-opcode fault must retire only that process. */
+    static const uint8_t faulting_user_program[] = { 0x0F, 0x0B }; /* ud2 */
+    asteroid_pid_t fault_pid = asteroid_process_create_user(
+        "ring3-fault-test", faulting_user_program, sizeof(faulting_user_program));
+    if (fault_pid < 2U) {
+        asteroid_serial_write("ASTEROID OS: RING3_FAULT_CREATE_FAILED\r\n");
+        halt_forever();
+    }
+    asteroid_process_info_t fault_info;
+    uint64_t fault_deadline = asteroid_timer_ticks() + 200U;
+    __asm__ volatile ("sti" : : : "memory");
+    while (asteroid_timer_ticks() < fault_deadline &&
+           (!asteroid_process_get_info(fault_pid, &fault_info) ||
+            fault_info.state != ASTEROID_PROCESS_EXITED))
+        __asm__ volatile ("hlt" : : : "memory");
+    __asm__ volatile ("cli" : : : "memory");
+    if (!asteroid_process_get_info(fault_pid, &fault_info) ||
+        fault_info.state != ASTEROID_PROCESS_EXITED || fault_info.exit_code != -7 ||
+        asteroid_process_current_pid() != 1U) {
+        asteroid_serial_write("ASTEROID OS: RING3_FAULT_ISOLATION_FAILED\r\n");
+        halt_forever();
+    }
+    /* Allow the faulting task's trampoline to finish and become reapable. */
+    uint64_t reap_deadline = asteroid_timer_ticks() + 20U;
+    __asm__ volatile ("sti" : : : "memory");
+    while (asteroid_timer_ticks() < reap_deadline) __asm__ volatile ("hlt" : : : "memory");
+    __asm__ volatile ("cli" : : : "memory");
+    if (!asteroid_process_reap(fault_pid) || asteroid_process_count() != 1U) {
+        asteroid_serial_write("ASTEROID OS: RING3_FAULT_REAP_FAILED\r\n");
+        halt_forever();
+    }
+    asteroid_serial_write("ASTEROID OS: RING3_FAULT_ISOLATION_OK\r\n");
+
+    if (asteroid_scheduler_task_count() < 3U ||
+        asteroid_scheduler_active_count() != 1U) {
+        asteroid_serial_write("ASTEROID OS: SCHEDULER_ACCOUNTING_FAILED\r\n");
+        halt_forever();
+    }
+    asteroid_serial_write("ASTEROID OS: SCHEDULER_ACCOUNTING_OK\r\n");
 #if defined(ASTEROID_TEST_DIVIDE)
     asteroid_serial_write("ASTEROID OS: triggering divide-by-zero test.\r\n");
     __asm__ volatile ("xorq %%rcx, %%rcx; movq $1, %%rax; xorq %%rdx, %%rdx; divq %%rcx"
