@@ -84,25 +84,29 @@ void asteroid_syscall_dispatch(void *raw_frame) {
             if (n == 0 || n + 1U >= sizeof(path)) { frame->rax = (uint64_t)(int64_t)-14; break; }
             path[n] = '\\0';
             if ((asteroid_syscall_number_t)frame->rax == ASTEROID_SYS_LS) {
-                asteroid_vfs_dirent_t entries[ASTEROID_VFS_MAX_NODES];
-                size_t count = asteroid_vfs_list(path, entries, ASTEROID_VFS_MAX_NODES);
+                asteroid_vfs_dirent_t entries[4];
+                size_t count = asteroid_vfs_list(path, entries, 4U);
                 if (count == 0) { frame->rax = (uint64_t)(int64_t)-2; break; }
-                for (size_t i = 0; i < count && i < ASTEROID_VFS_MAX_NODES; i++) {
+                for (size_t i = 0; i < count && i < 4U; i++) {
                     asteroid_serial_write(entries[i].name);
                     asteroid_serial_write(entries[i].type == ASTEROID_VFS_DIRECTORY ? "/\\r\\n" : "\\r\\n");
                 }
                 frame->rax = count;
             } else {
-                char contents[4000];
-                size_t bytes = 0;
-                if (!asteroid_vfs_read_all(path, contents, sizeof(contents), &bytes)) {
-                    frame->rax = (uint64_t)(int64_t)-2; break;
+                char contents[128];
+                size_t total = 0;
+                for (;;) {
+                    size_t bytes = 0;
+                    if (!asteroid_vfs_read(path, total, contents, sizeof(contents), &bytes)) {
+                        frame->rax = (uint64_t)(int64_t)-2; break;
+                    }
+                    if (bytes == 0) { frame->rax = total; break; }
+                    for (size_t i = 0; i < bytes; i++) {
+                        char one[2] = {contents[i], '\\0'};
+                        asteroid_serial_write(one);
+                    }
+                    total += bytes;
                 }
-                for (size_t i = 0; i < bytes; i++) {
-                    char one[2] = {contents[i], '\\0'};
-                    asteroid_serial_write(one);
-                }
-                frame->rax = bytes;
             }
             break;
         }
