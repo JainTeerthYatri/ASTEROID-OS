@@ -318,8 +318,8 @@ size_t asteroid_vfs_list(const char *path, asteroid_vfs_dirent_t *entries,
                          size_t capacity) {
     if (!mounted || entries == NULL || capacity == 0 || !valid_path(path)) return 0;
     if (text_equal(path, "/data")) {
-        asteroid_persistfs_dirent_t stored[ASTEROID_VFS_MAX_NODES];
-        size_t stored_count = asteroid_persistfs_list(stored, ASTEROID_VFS_MAX_NODES);
+        asteroid_persistfs_dirent_t stored[ASTEROID_PERSISTFS_MAX_FILES];
+        size_t stored_count = asteroid_persistfs_list(stored, ASTEROID_PERSISTFS_MAX_FILES);
         size_t count = 0;
         for (size_t i = 0; i < stored_count && count < capacity; i++) {
             const char *name = stored[i].path;
