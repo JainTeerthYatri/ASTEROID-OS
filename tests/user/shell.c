@@ -64,7 +64,7 @@ static void command(char *line) {
         write_text("command not found: "); write_text(line); write_text("\r\n");
     }
 }
-static void shell_main(long argc,const char **argv) {
+void shell_main(long argc,const char **argv) {
     (void)argc;
     if(argv!=0 && argv[1]!=0 && equal(argv[1],"--self-test")) {
         write_text("ASTEROID shell self-test\r\n");
