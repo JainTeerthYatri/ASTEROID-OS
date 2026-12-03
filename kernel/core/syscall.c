@@ -13,8 +13,10 @@ extern void asteroid_user_return_trampoline(void);
 struct asteroid_interrupt_frame {
     uint64_t r15, r14, r13, r12, r11, r10, r9, r8;
     uint64_t rsi, rdi, rbp, rdx, rcx, rbx, rax;
-    uint64_t vector, error_code, rip, cs, rflags;
+    uint64_t vector, error_code, rip, cs, rflags, rsp, ss;
 };
+
+extern uint64_t asteroid_user_saved_rsp;
 
 void asteroid_syscall_dispatch(void *raw_frame) {
     struct asteroid_interrupt_frame *frame =
@@ -38,10 +40,19 @@ void asteroid_syscall_dispatch(void *raw_frame) {
             }
             user_test_exit_code = (int64_t)frame->rdi;
             user_test_seen = true;
+            if (asteroid_user_saved_rsp == 0) {
+                frame->rax = (uint64_t)(int64_t)-1;
+                break;
+            }
+            /* IRETQ in 64-bit mode consumes SS:RSP even for this return.
+             * Replace the user selectors with a complete Ring 0 return frame;
+             * the trampoline then restores the original C caller stack. */
             frame->rip = (uint64_t)(uintptr_t)asteroid_user_return_trampoline;
             frame->cs = ASTEROID_KERNEL_CODE_SELECTOR;
-            frame->rflags = (frame->rflags & ~0x3000ULL) & ~0x200ULL;
-            frame->rflags |= 0x2ULL;
+            frame->rflags = 0x2ULL;
+            frame->rsp = asteroid_user_saved_rsp;
+            frame->ss = ASTEROID_KERNEL_DATA_SELECTOR;
+            asteroid_serial_write("ASTEROID OS: RING3_KERNEL_RETURN_FRAME_OK\\r\\n");
             break;
         default:
             /* Linux-compatible ENOSYS value; returned as a negative result. */
