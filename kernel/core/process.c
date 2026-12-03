@@ -259,14 +259,17 @@ asteroid_pid_t asteroid_process_create_elf_with_args(const char *name,
     /* Verify that syscall copy-out cannot modify RX executable pages,
        while the process's RW/NX stack remains a valid output buffer. */
     const uint8_t permission_probe = 0xA5U;
-    const uint8_t permission_restore = 0U;
-    if (user_stack <= 0x00007FFFFFFFE000ULL ||
-        asteroid_address_space_write_user(&process->address_space, entry,
+    uint8_t stack_original = 0U;
+    uint64_t stack_probe = (uint64_t)user_stack &
+                           ~((uint64_t)ASTEROID_PAGE_SIZE - 1U);
+    if (asteroid_address_space_write_user(&process->address_space, entry,
                                           &permission_probe, 1U) ||
-        !asteroid_address_space_write_user(&process->address_space, user_stack - 1U,
+        !asteroid_address_space_read(&process->address_space, &stack_original,
+                                     stack_probe, 1U) ||
+        !asteroid_address_space_write_user(&process->address_space, stack_probe,
                                            &permission_probe, 1U) ||
-        !asteroid_address_space_write(&process->address_space, user_stack - 1U,
-                                      &permission_restore, 1U)) {
+        !asteroid_address_space_write(&process->address_space, stack_probe,
+                                      &stack_original, 1U)) {
         (void)asteroid_address_space_destroy(&process->address_space, true);
         (void)asteroid_kfree(kernel_stack);
         reset_process_record(process);
