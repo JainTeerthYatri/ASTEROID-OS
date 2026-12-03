@@ -191,9 +191,9 @@ static asteroid_pid_t create_process_internal(const char *name,
         asteroid_address_space_root_physical(&process->address_space),
         &process->scheduler_slot);
     if (slot < 1) {
-        reset_process_record(process);
         (void)asteroid_address_space_destroy(&process->address_space, true);
         (void)asteroid_kfree(kernel_stack);
+        reset_process_record(process);
         return 0;
     }
 
@@ -307,10 +307,12 @@ bool asteroid_process_reap(asteroid_pid_t pid) {
 
     /* The scheduler has switched away from this task; its private CR3 and
        privilege-transition stack are no longer active on this CPU. */
+    if (process->kernel_stack != NULL) {
+        if (!asteroid_kfree(process->kernel_stack))
+            return false;
+        process->kernel_stack = NULL;
+    }
     if (!asteroid_address_space_destroy(&process->address_space, true))
-        return false;
-    if (process->kernel_stack != NULL &&
-        !asteroid_kfree(process->kernel_stack))
         return false;
 
     reset_process_record(process);
