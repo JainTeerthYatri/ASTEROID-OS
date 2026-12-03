@@ -22,7 +22,7 @@ Stage 3F adds a small freestanding C command interpreter as a normal Ring 3 ELF 
 
 ## Verification result
 
-The Stage 3F implementation at code commit `c725e58b6e712660a616755a5498779c47821e00` passed the push workflow on the subsequent workflow-only commit `0498b0f3f7e7478b875b28970cfaec8fbfdad71c` (run `47087699595`). Production, divide-error, and invalid-opcode QEMU variants all passed. The production serial log confirmed the shell self-test, shell process launch, and interactive prompt-ready markers. The exception variants correctly halt at their deliberate exception tests before shell startup.
+The Stage 3F implementation at code commit `c725e58b6e712660a616755a5498779c47821e00` passed the push workflow on the subsequent workflow-only commit `0498b0f7f3e7478b875b28970cfaec8fbfdad71c` (run `47087699595`). Production, divide-error, and invalid-opcode QEMU variants all passed. The production serial log confirmed the shell self-test, shell process launch, and interactive prompt-ready markers. The exception variants correctly halt at their deliberate exception tests before shell startup.
 
 ## Current scope limits
 
