@@ -4,7 +4,7 @@ on:
   push:
     branches: [main, ring3-cleanroom, ring3-address-space, stage3b-process-address-spaces, stage3c-ring3-process-execution, stage3d-user-runtime, stage3e-filesystem-storage]
   pull_request:
-    branches: [main, ring3-cleanroom, stage3c-ring3-process-execution, stage3d-user-runtime]
+    branches: [main, ring3-cleanroom, stage3c-ring3-process-execution, stage3d-user-runtime, stage3e-filesystem-storage]
   workflow_dispatch:
 
 jobs:
