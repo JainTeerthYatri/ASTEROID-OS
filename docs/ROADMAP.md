@@ -32,7 +32,7 @@
 - [x] Read-only ustar initramfs mounted through a sector-based RAM block device
 - [x] VFS path lookup, metadata, directory listing, and file reads
 - [x] Filesystem-backed static ELF64 executable launch
-- [ ] Persistent disk controller and writable on-disk filesystem
+- [x] ATA PIO LBA28 primary-master block device and persistent writable ASTFS on-disk store (dual checksummed metadata copies, copy-on-write replacement, bounded file operations, flush support)
 - [x] Initial serial-console user-mode shell with bounded console/VFS syscalls and boot self-test
 
 ## Stage 4 — Hardware and graphics

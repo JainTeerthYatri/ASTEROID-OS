@@ -1,20 +1,23 @@
 # Build environment
 
-## Current CI check
+## Current CI build and boot validation
 
-The GitHub Actions workflow installs an x86-64 cross compiler and compiles the freestanding C and assembly sources. This is a source-compilation check only; it does not link a kernel image or create a bootable ISO yet.
+The GitHub Actions workflow builds the freestanding x86-64 kernel, links the kernel ELF, packages a Limine bootable ISO, and boots it in QEMU. It runs production, divide-error, and invalid-opcode variants and validates serial self-test markers.
+
+The workflow also creates a dedicated 16 MiB raw IDE disk for each variant. It verifies fresh-disk formatting and writes, reboots the same disk, and verifies that the written payload survives reboot. CodeQL analyzes the kernel and user-space test programs.
 
 ## Local development
 
-Recommended tools for a later local build environment:
+Recommended tools:
 
-- x86_64-elf GCC cross-compiler and binutils
-- NASM
+- x86_64-linux-gnu GCC and binutils
 - GNU Make
-- QEMU and GDB for virtual-machine testing
+- QEMU system x86
+- xorriso
+- Limine host utility and protocol headers
 
-The project is being initialized through GitHub's web editor and automated repository actions; installing Git locally is not required for this workflow.
+The CI workflow installs the required tools and pins external GitHub Actions by commit SHA.
 
-## Next boot milestone
+## Hardware scope
 
-Add the Limine protocol request definitions and entry-point adapter, a linker script, a valid kernel ELF link step, and a reproducible Limine ISO packaging step. Then test the ISO in QEMU before targeting physical hardware.
+The current persistent-disk milestone supports a QEMU-compatible primary-master ATA PIO LBA28 disk. It is not yet a general physical-hardware storage driver. Do not point the prototype at a user's real disk. AHCI, NVMe, partition discovery, USB mass storage, and physical-device qualification remain future work.

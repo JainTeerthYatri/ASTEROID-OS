@@ -85,6 +85,9 @@ jobs:
             local root="iso_root-$label"
             local iso="build/asteroid-$label.iso"
             local log="build/$label-serial.log"
+            local log2="build/$label-reboot-serial.log"
+            local disk="build/$label-persistent.img"
+            truncate -s 16M "$disk"
 
             mkdir -p "$root/boot/limine" "$root/EFI/BOOT"
             cp build/initramfs.tar "$root/boot/initramfs.tar"
@@ -102,6 +105,7 @@ jobs:
             set +e
             timeout 10s qemu-system-x86_64 \
               -machine pc -cpu qemu64,-apic -m 512M -cdrom "$iso" -boot d \
+              -drive "file=$disk,format=raw,if=ide,index=0" \
               -display none -serial "file:$log" -monitor none \
               -no-reboot -no-shutdown \
               -d int,cpu_reset,guest_errors -D "build/$label-qemu-trace.log"
@@ -175,7 +179,28 @@ jobs:
               exit 1
             fi
             grep -q "$expected" "$log"
-            echo "SELF_TEST_PASSED: $label"
+            grep -q "ASTEROID OS: PERSISTFS_FORMAT_WRITE_OK" "$log"
+
+            # Reboot the same virtual machine disk: this must mount the existing
+            # filesystem and read bytes written during the previous boot.
+            set +e
+            timeout 10s qemu-system-x86_64 \
+              -machine pc -cpu qemu64,-apic -m 512M -cdrom "$iso" -boot d \
+              -drive "file=$disk,format=raw,if=ide,index=0" \
+              -display none -serial "file:$log2" -monitor none \
+              -no-reboot -no-shutdown \
+              -d int,cpu_reset,guest_errors -D "build/$label-reboot-qemu-trace.log"
+            reboot_status=$?
+            set -e
+            cat "$log2"
+            if [ "$reboot_status" -ne 124 ] && [ "$reboot_status" -ne 0 ]; then
+              echo "$label reboot QEMU exited unexpectedly with status $reboot_status"
+              exit 1
+            fi
+            grep -q "$expected" "$log2"
+            grep -q "ASTEROID OS: PERSISTFS_REBOOT_READ_OK" "$log2"
+            grep -q "ASTEROID OS: PERSISTFS_BOUNDS_REPLACE_DELETE_OK" "$log2"
+            echo "SELF_TEST_PASSED: $label (fresh format + persistent reboot)"
           }
 
           build_iso_and_test production build/asteroid-kernel.elf "ASTEROID OS: BOOT_OK"
@@ -198,6 +223,13 @@ jobs:
             build/production-qemu-trace.log
             build/divide-qemu-trace.log
             build/invalid-qemu-trace.log
+            build/production-reboot-serial.log
+            build/divide-reboot-serial.log
+            build/invalid-reboot-serial.log
+            build/production-reboot-qemu-trace.log
+            build/divide-reboot-qemu-trace.log
+            build/invalid-reboot-qemu-trace.log
+            build/*-persistent.img
             build/initramfs.tar
             rootfs/bin/fs-smoke.elf
             rootfs/bin/asteroid-sh.elf

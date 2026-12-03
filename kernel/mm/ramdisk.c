@@ -35,6 +35,8 @@ bool asteroid_ramdisk_init(asteroid_block_device_t *device,
     device->sector_size = ASTEROID_BLOCK_SECTOR_SIZE;
     device->sector_count = image_size / ASTEROID_BLOCK_SECTOR_SIZE;
     device->read_sectors = ramdisk_read;
+    device->write_sectors = NULL;
+    device->flush = NULL;
     device->context = &ramdisk;
     return true;
 }

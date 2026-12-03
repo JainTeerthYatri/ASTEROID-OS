@@ -1,0 +1,14 @@
+#ifndef ASTEROID_PERSISTFS_H
+#define ASTEROID_PERSISTFS_H
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+#include <asteroid/block.h>
+bool asteroid_persistfs_format(asteroid_block_device_t *device);
+bool asteroid_persistfs_mount(asteroid_block_device_t *device);
+bool asteroid_persistfs_write(const char *path, const void *data, size_t size);
+bool asteroid_persistfs_read(const char *path, uint64_t offset,
+                             void *buffer, size_t capacity, size_t *read_out);
+bool asteroid_persistfs_delete(const char *path);
+bool asteroid_persistfs_is_mounted(void);
+#endif
