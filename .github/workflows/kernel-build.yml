@@ -139,6 +139,7 @@ jobs:
             grep -q "ASTEROID OS: WAITPID_REAP_OK" "$log"
             grep -q "ASTEROID OS: WAITPID_SYSCALL_ABI_OK" "$log"
             grep -q "ASTEROID OS: ELF_MALFORMED_MATRIX_OK" "$log"
+            grep -q "ASTEROID OS: USER_WRITE_PERMISSION_GUARD_OK" "$log"
             grep -q "ASTEROID OS: RAMDISK_BLOCK_DEVICE_OK" "$log"
             grep -q "ASTEROID OS: VFS_MOUNT_READ_STAT_OK" "$log"
             grep -q "ASTEROID OS: VFS_DIRECTORY_LIST_OK" "$log"

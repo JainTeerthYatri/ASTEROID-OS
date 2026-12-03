@@ -256,6 +256,23 @@ asteroid_pid_t asteroid_process_create_elf_with_args(const char *name,
         reset_process_record(process);
         return 0;
     }
+    /* Verify that syscall copy-out cannot modify RX executable pages,
+       while the process's RW/NX stack remains a valid output buffer. */
+    const uint8_t permission_probe = 0xA5U;
+    const uint8_t permission_restore = 0U;
+    if (user_stack <= 0x00007FFFFFFFE000ULL ||
+        asteroid_address_space_write_user(&process->address_space, entry,
+                                          &permission_probe, 1U) ||
+        !asteroid_address_space_write_user(&process->address_space, user_stack - 1U,
+                                           &permission_probe, 1U) ||
+        !asteroid_address_space_write(&process->address_space, user_stack - 1U,
+                                      &permission_restore, 1U)) {
+        (void)asteroid_address_space_destroy(&process->address_space, true);
+        (void)asteroid_kfree(kernel_stack);
+        reset_process_record(process);
+        return 0;
+    }
+    asteroid_serial_write("ASTEROID OS: USER_WRITE_PERMISSION_GUARD_OK\\r\\n");
     process->info.pid = next_pid;
     process->info.parent_pid = asteroid_process_current_pid();
     process->info.state = ASTEROID_PROCESS_READY;
@@ -435,7 +452,7 @@ bool asteroid_process_copy_to_user(uintptr_t destination, const void *source, si
         if (p->user_mode && p->scheduler_slot == slot &&
             (p->info.state == ASTEROID_PROCESS_RUNNING ||
              p->info.state == ASTEROID_PROCESS_READY))
-            return asteroid_address_space_write(&p->address_space, destination, source, length);
+            return asteroid_address_space_write_user(&p->address_space, destination, source, length);
     }
     return false;
 }

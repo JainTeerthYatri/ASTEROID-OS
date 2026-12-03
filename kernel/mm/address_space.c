@@ -180,6 +180,28 @@ bool asteroid_address_space_write(const asteroid_address_space_t *space,
     return true;
 }
 
+bool asteroid_address_space_write_user(const asteroid_address_space_t *space,
+                                       uint64_t virtual_address,
+                                       const void *source, size_t length) {
+    if (space == NULL || source == NULL || !space->initialized ||
+        virtual_address >= USER_TOP || length > USER_TOP - virtual_address)
+        return false;
+    if (length == 0) return true;
+
+    uint64_t first_page = virtual_address & ~PAGE_MASK;
+    uint64_t last_page = (virtual_address + (uint64_t)length - 1U) & ~PAGE_MASK;
+    for (uint64_t page = first_page;; page += ASTEROID_PAGE_SIZE) {
+        uint64_t *leaf = find_leaf(space, page);
+        if (leaf == NULL ||
+            (*leaf & (ENTRY_PRESENT | ENTRY_USER | ENTRY_WRITABLE)) !=
+            (ENTRY_PRESENT | ENTRY_USER | ENTRY_WRITABLE))
+            return false;
+        if (page == last_page) break;
+        if (page > UINT64_MAX - ASTEROID_PAGE_SIZE) return false;
+    }
+    return asteroid_address_space_write(space, virtual_address, source, length);
+}
+
 bool asteroid_address_space_read(const asteroid_address_space_t *space,
                                  void *destination, uint64_t virtual_address,
                                  size_t length) {
