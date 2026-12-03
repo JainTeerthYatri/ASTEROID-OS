@@ -276,9 +276,15 @@ size_t asteroid_vfs_list(const char *path, asteroid_vfs_dirent_t *entries,
         if (i == (size_t)parent_index) continue;
         const char *candidate = nodes[i].path;
         size_t j = 0;
-        while (j < parent_len && candidate[j] == path[j]) j++;
-        if (j != parent_len || candidate[j] != '/') continue;
-        const char *name = candidate + j + 1U;
+        if (parent_len == 1U && path[0] == '/') {
+            if (candidate[0] != '/' || candidate[1] == '\\0') continue;
+            j = 1U;
+        } else {
+            while (j < parent_len && candidate[j] == path[j]) j++;
+            if (j != parent_len || candidate[j] != '/') continue;
+            j++;
+        }
+        const char *name = candidate + j;
         if (*name == '\0') continue;
         bool nested = false;
         for (size_t k = 0; name[k]; k++) if (name[k] == '/') { nested = true; break; }
