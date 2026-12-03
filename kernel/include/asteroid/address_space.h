@@ -4,7 +4,9 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-/* Owns a PML4 and its lower-half page tables; upper-half kernel mappings are shared. */
+/* Owns a PML4 and its lower-half page tables; upper-half kernel mappings are shared.
+ * destroy(..., true) is valid only when every mapped user leaf is PMM-owned by
+ * this address space. Use false for address spaces containing borrowed pages. */
 typedef struct {
     uint64_t *root;
     uint64_t root_physical;
@@ -17,6 +19,8 @@ bool asteroid_address_space_map_page(asteroid_address_space_t *space,
                                      uint64_t virtual_address,
                                      uint64_t physical_address,
                                      uint64_t flags);
+/* Maps a PMM page allocated by the caller; ownership transfers to the space
+ * only after this function succeeds. */
 bool asteroid_address_space_map_allocated_page(asteroid_address_space_t *space,
                                                uint64_t virtual_address,
                                                void *hhdm_page,
