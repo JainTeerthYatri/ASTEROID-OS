@@ -2,7 +2,7 @@
 .global _start
 .type _start, @function
 _start:
-    mov $1, %eax
+    mov $0, %eax
     int $0x80
     test %rax, %rax
     jz failed
