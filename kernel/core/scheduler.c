@@ -171,6 +171,11 @@ uint64_t asteroid_scheduler_current_address_space_root(void) {
     return current_task->address_space_root;
 }
 
+uint64_t asteroid_scheduler_hardware_address_space_root(void) {
+    if (!initialized) return 0;
+    return read_cr3_root();
+}
+
 uintptr_t asteroid_scheduler_current_kernel_stack_top(void) {
     if (!initialized || current_task == NULL) return 0;
     return current_task->kernel_stack_top;
