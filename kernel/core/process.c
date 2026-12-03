@@ -262,7 +262,9 @@ asteroid_pid_t asteroid_process_create_elf_with_args(const char *name,
     uint8_t stack_original = 0U;
     uint64_t stack_probe = (uint64_t)user_stack &
                            ~((uint64_t)ASTEROID_PAGE_SIZE - 1U);
-    if (asteroid_address_space_write_user(&process->address_space, entry,
+    if (asteroid_address_space_is_user_writable(&process->address_space, entry, 1U) ||
+        !asteroid_address_space_is_user_writable(&process->address_space, stack_probe, 1U) ||
+        asteroid_address_space_write_user(&process->address_space, entry,
                                           &permission_probe, 1U) ||
         !asteroid_address_space_read(&process->address_space, &stack_original,
                                      stack_probe, 1U) ||
@@ -442,6 +444,21 @@ bool asteroid_process_copy_from_user(void *destination, uintptr_t source, size_t
             (p->info.state == ASTEROID_PROCESS_RUNNING ||
              p->info.state == ASTEROID_PROCESS_READY))
             return asteroid_address_space_read(&p->address_space, destination, source, length);
+    }
+    return false;
+}
+
+bool asteroid_process_user_buffer_writable(uintptr_t destination, size_t length) {
+    if (!initialized || destination >= 0x0000800000000000ULL ||
+        length > 0x0000800000000000ULL - destination) return false;
+    uint32_t slot = asteroid_scheduler_current_task_id();
+    for (uint32_t i = 0; i < ASTEROID_PROCESS_MAX; i++) {
+        process_t *p = &processes[i];
+        if (p->user_mode && p->scheduler_slot == slot &&
+            (p->info.state == ASTEROID_PROCESS_RUNNING ||
+             p->info.state == ASTEROID_PROCESS_READY))
+            return asteroid_address_space_is_user_writable(
+                &p->address_space, destination, length);
     }
     return false;
 }
