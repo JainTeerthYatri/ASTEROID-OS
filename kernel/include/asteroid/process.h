@@ -42,6 +42,7 @@ uint64_t asteroid_process_address_space_root(asteroid_pid_t pid);
 bool asteroid_process_exit_current(int32_t exit_code);
 uintptr_t *asteroid_process_user_return_rsp_slot(void);
 uint32_t asteroid_process_count(void);
+bool asteroid_process_reap(asteroid_pid_t pid);
 bool asteroid_process_get_info(asteroid_pid_t pid,
                                asteroid_process_info_t *out_info);
 
