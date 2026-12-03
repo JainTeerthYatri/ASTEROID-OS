@@ -151,6 +151,12 @@ uintptr_t asteroid_process_kernel_stack_top(asteroid_pid_t pid) {
     return process == NULL ? 0 : process->kernel_stack_top;
 }
 
+uint64_t asteroid_process_address_space_root(asteroid_pid_t pid) {
+    process_t *process = find_by_pid(pid);
+    return process == NULL ? 0 :
+        asteroid_address_space_root_physical(&process->address_space);
+}
+
 uintptr_t *asteroid_process_user_return_rsp_slot(void) {
     if (!initialized) return NULL;
     uint32_t slot = asteroid_scheduler_current_task_id();
