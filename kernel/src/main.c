@@ -561,6 +561,46 @@ void kmain(void) {
         halt_forever();
     }
     asteroid_serial_write("ASTEROID OS: PERSISTFS_BOUNDS_REPLACE_DELETE_OK\r\n");
+    static const char vfs_payload[] = "persistent-vfs-ok";
+    char vfs_readback[sizeof(vfs_payload)];
+    size_t vfs_read = 0;
+    asteroid_vfs_stat_t vfs_status;
+    asteroid_vfs_dirent_t data_entries[8];
+    bool found_vfs_file = false;
+    if (!asteroid_vfs_write("/data/vfs-smoke.txt", vfs_payload,
+                            sizeof(vfs_payload) - 1U) ||
+        !asteroid_vfs_stat("/data/vfs-smoke.txt", &vfs_status) ||
+        vfs_status.type != ASTEROID_VFS_REGULAR ||
+        vfs_status.size != sizeof(vfs_payload) - 1U ||
+        !asteroid_vfs_read_all("/data/vfs-smoke.txt", vfs_readback,
+                               sizeof(vfs_readback), &vfs_read) ||
+        vfs_read != sizeof(vfs_payload) - 1U) {
+        asteroid_serial_write("ASTEROID OS: PERSISTFS_VFS_WRITE_READ_FAILED\r\n");
+        halt_forever();
+    }
+    for (size_t i = 0; i < sizeof(vfs_payload) - 1U; i++) {
+        if (vfs_readback[i] != vfs_payload[i]) {
+            asteroid_serial_write("ASTEROID OS: PERSISTFS_VFS_CONTENT_FAILED\r\n");
+            halt_forever();
+        }
+    }
+    size_t data_count = asteroid_vfs_list("/data", data_entries, 8U);
+    if (data_count == 0) {
+        asteroid_serial_write("ASTEROID OS: PERSISTFS_VFS_LIST_FAILED\r\n");
+        halt_forever();
+    }
+    for (size_t i = 0; i < data_count; i++) {
+        if (data_entries[i].name[0] == 'v' &&
+            data_entries[i].name[1] == 'f' &&
+            data_entries[i].name[2] == 's' &&
+            data_entries[i].name[3] == '-') found_vfs_file = true;
+    }
+    if (!found_vfs_file || !asteroid_vfs_delete("/data/vfs-smoke.txt") ||
+        asteroid_vfs_stat("/data/vfs-smoke.txt", &vfs_status)) {
+        asteroid_serial_write("ASTEROID OS: PERSISTFS_VFS_DELETE_FAILED\r\n");
+        halt_forever();
+    }
+    asteroid_serial_write("ASTEROID OS: PERSISTFS_VFS_INTEGRATION_OK\r\n");
     } /* persistent_storage_available */
 
 
