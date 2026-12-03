@@ -7,13 +7,16 @@ on:
     branches: [main]
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   build-and-boot:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
       - name: Check out ASTEROID OS
-        uses: actions/checkout@v4
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
 
       - name: Install cloud build and test tools
         run: |
@@ -22,7 +25,10 @@ jobs:
 
       - name: Fetch official Limine protocol headers
         run: |
-          git clone --depth 1 https://github.com/Limine-Bootloader/limine-protocol.git kernel/limine-protocol
+          git init kernel/limine-protocol
+          git -C kernel/limine-protocol remote add origin https://github.com/Limine-Bootloader/limine-protocol.git
+          git -C kernel/limine-protocol fetch --depth 1 origin 877c2d4c50e170575f8b8e7fbf7b8fa89b1dc157
+          git -C kernel/limine-protocol checkout --detach FETCH_HEAD
 
       - name: Build production kernel
         run: make -f kernel/Makefile CC=x86_64-linux-gnu-gcc LD=x86_64-linux-gnu-ld
@@ -30,7 +36,8 @@ jobs:
       - name: Build Limine host utility
         run: |
           mkdir -p tools/limine
-          curl -fL https://github.com/Limine-Bootloader/Limine/releases/latest/download/limine-binary.tar.gz -o /tmp/limine-binary.tar.gz
+          curl -fL https://github.com/Limine-Bootloader/Limine/releases/download/v12.11.3/limine-binary.tar.gz -o /tmp/limine-binary.tar.gz
+          echo "1bd3116e73f58024abd4b288e6045aa5b2b74a3be5326820c7b06a0a9a6d30e6  /tmp/limine-binary.tar.gz" | sha256sum --check -
           tar -xzf /tmp/limine-binary.tar.gz -C tools/limine --strip-components=1
           make -C tools/limine
           find tools/limine -maxdepth 3 -type f -print
@@ -113,7 +120,7 @@ jobs:
           build_iso_and_test invalid build-invalid/asteroid-kernel.elf "ASTEROID OS: TEST_INVALID_OPCODE_EXCEPTION_OK"
 
       - name: Upload kernels, ISOs, and serial logs
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         with:
           name: asteroid-os-kernel-self-tests
           path: |
