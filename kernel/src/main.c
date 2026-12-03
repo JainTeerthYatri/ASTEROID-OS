@@ -5,12 +5,18 @@
 #include <asteroid/arch.h>
 #include <asteroid/pmm.h>
 #include <asteroid/vmm.h>
+#include <asteroid/address_space.h>
 #include <asteroid/heap.h>
 #include <asteroid/timer.h>
 #include <asteroid/keyboard.h>
 #include <asteroid/scheduler.h>
 #include <asteroid/process.h>
 #include <asteroid/syscall.h>
+#include <asteroid/block.h>
+#include <asteroid/vfs.h>
+
+extern void asteroid_enter_user_mode(uintptr_t user_rip, uintptr_t user_rsp,
+                                      uintptr_t *saved_kernel_rsp);
 
 __attribute__((used, section(".limine_requests")))
 static volatile uint64_t base_revision[] = LIMINE_BASE_REVISION(6);
@@ -30,6 +36,12 @@ static volatile struct limine_hhdm_request hhdm_request = {
 __attribute__((used, section(".limine_requests")))
 static volatile struct limine_framebuffer_request framebuffer_request = {
     .id = LIMINE_FRAMEBUFFER_REQUEST_ID,
+    .revision = 0
+};
+
+__attribute__((used, section(".limine_requests")))
+static volatile struct limine_module_request module_request = {
+    .id = LIMINE_MODULE_REQUEST_ID,
     .revision = 0
 };
 
@@ -65,6 +77,19 @@ void asteroid_serial_write(const char *text) {
     }
 }
 
+static void serial_write_u32(uint32_t value) {
+    char digits[10];
+    uint32_t count = 0;
+    do {
+        digits[count++] = (char)('0' + (value % 10U));
+        value /= 10U;
+    } while (value != 0 && count < sizeof(digits));
+    while (count > 0) {
+        char ch[2] = {digits[--count], '\0'};
+        asteroid_serial_write(ch);
+    }
+}
+
 static void halt_forever(void) {
     for (;;) {
         __asm__ volatile ("cli; hlt");
@@ -76,6 +101,7 @@ static volatile uint32_t scheduler_task_b_runs;
 static volatile uint32_t process_task_a_runs;
 static volatile uint32_t process_task_b_runs;
 static volatile uint32_t process_kernel_stack_errors;
+static volatile uint32_t process_address_space_errors;
 
 static void scheduler_test_task_a(void *argument) {
     (void)argument;
@@ -97,8 +123,13 @@ static void scheduler_test_task_b(void *argument) {
 
 static void process_test_task_a(void *argument) {
     (void)argument;
+    uint64_t expected_root = asteroid_process_address_space_root(asteroid_process_current_pid());
     if (asteroid_tss_get_kernel_stack() != asteroid_scheduler_current_kernel_stack_top())
         process_kernel_stack_errors++;
+    if (expected_root == 0 ||
+        asteroid_scheduler_current_address_space_root() != expected_root ||
+        asteroid_scheduler_hardware_address_space_root() != expected_root)
+        process_address_space_errors++;
     for (uint32_t i = 0; i < 2; i++) {
         uint64_t start = asteroid_timer_ticks();
         while (asteroid_timer_ticks() < start + 2U) __asm__ volatile ("pause");
@@ -108,8 +139,13 @@ static void process_test_task_a(void *argument) {
 
 static void process_test_task_b(void *argument) {
     (void)argument;
+    uint64_t expected_root = asteroid_process_address_space_root(asteroid_process_current_pid());
     if (asteroid_tss_get_kernel_stack() != asteroid_scheduler_current_kernel_stack_top())
         process_kernel_stack_errors++;
+    if (expected_root == 0 ||
+        asteroid_scheduler_current_address_space_root() != expected_root ||
+        asteroid_scheduler_hardware_address_space_root() != expected_root)
+        process_address_space_errors++;
     for (uint32_t i = 0; i < 2; i++) {
         uint64_t start = asteroid_timer_ticks();
         while (asteroid_timer_ticks() < start + 2U) __asm__ volatile ("pause");
@@ -166,6 +202,12 @@ void kmain(void) {
     }
     asteroid_serial_write("ASTEROID OS: VMM_INIT_OK\r\n");
 
+    if (!asteroid_address_space_init(hhdm_request.response->offset)) {
+        asteroid_serial_write("ASTEROID OS: ADDRESS_SPACE_INIT_FAILED\r\n");
+        halt_forever();
+    }
+    asteroid_serial_write("ASTEROID OS: ADDRESS_SPACE_INIT_OK\r\n");
+
     const uint64_t test_virtual_address = 0x0000400000000000ULL;
     void *vmm_test_page = asteroid_pmm_alloc_page();
     if (vmm_test_page == NULL) {
@@ -218,12 +260,156 @@ void kmain(void) {
         halt_forever();
     }
     asteroid_serial_write("ASTEROID OS: USER_PAGE_PERMISSION_TEST_OK\r\n");
+    /* Two address spaces map one virtual address to distinct physical pages. */
+    static asteroid_address_space_t address_space_a = {0};
+    static asteroid_address_space_t address_space_b = {0};
+    const uint64_t isolation_test_va = 0x00600000ULL;
+    void *isolation_page_a = asteroid_pmm_alloc_page();
+    void *isolation_page_b = asteroid_pmm_alloc_page();
+    if (isolation_page_a == NULL || isolation_page_b == NULL ||
+        isolation_page_a == isolation_page_b) {
+        asteroid_serial_write("ASTEROID OS: ADDRESS_SPACE_PAGE_ALLOC_FAILED\r\n");
+        halt_forever();
+    }
+    ((volatile uint64_t *)isolation_page_a)[0] = 0;
+    ((volatile uint64_t *)isolation_page_b)[0] = 0;
+    uint64_t isolation_phys_a =
+        (uint64_t)(uintptr_t)isolation_page_a - hhdm_request.response->offset;
+    uint64_t isolation_phys_b =
+        (uint64_t)(uintptr_t)isolation_page_b - hhdm_request.response->offset;
+    if (!asteroid_address_space_create(&address_space_a) ||
+        !asteroid_address_space_create(&address_space_b) ||
+        !asteroid_address_space_map_page(&address_space_a, isolation_test_va,
+            isolation_phys_a, ASTEROID_VMM_USER | ASTEROID_VMM_WRITABLE) ||
+        !asteroid_address_space_map_page(&address_space_b, isolation_test_va,
+            isolation_phys_b, ASTEROID_VMM_USER | ASTEROID_VMM_WRITABLE) ||
+        asteroid_address_space_translate(&address_space_a, isolation_test_va) != isolation_phys_a ||
+        asteroid_address_space_translate(&address_space_b, isolation_test_va) != isolation_phys_b ||
+        isolation_phys_a == isolation_phys_b ||
+        !asteroid_address_space_is_user_accessible(&address_space_a, isolation_test_va) ||
+        !asteroid_address_space_is_user_accessible(&address_space_b, isolation_test_va)) {
+        asteroid_serial_write("ASTEROID OS: ADDRESS_SPACE_MAP_TEST_FAILED\r\n");
+        halt_forever();
+    }
+    if (!asteroid_address_space_switch(&address_space_a)) {
+        asteroid_serial_write("ASTEROID OS: ADDRESS_SPACE_SWITCH_A_FAILED\r\n");
+        halt_forever();
+    }
+    volatile uint64_t *isolated_value =
+        (volatile uint64_t *)(uintptr_t)isolation_test_va;
+    *isolated_value = 0xA57E201DA57E201DULL;
+    if (*isolated_value != 0xA57E201DA57E201DULL) {
+        asteroid_serial_write("ASTEROID OS: ADDRESS_SPACE_WRITE_A_FAILED\r\n");
+        halt_forever();
+    }
+    if (!asteroid_address_space_switch(&address_space_b)) {
+        asteroid_serial_write("ASTEROID OS: ADDRESS_SPACE_SWITCH_B_FAILED\r\n");
+        halt_forever();
+    }
+    if (*isolated_value != 0) {
+        asteroid_serial_write("ASTEROID OS: ADDRESS_SPACE_LEAK_TO_B\r\n");
+        halt_forever();
+    }
+    *isolated_value = 0xB57E201DB57E201DULL;
+    if (!asteroid_address_space_switch(&address_space_a) ||
+        *isolated_value != 0xA57E201DA57E201DULL) {
+        asteroid_serial_write("ASTEROID OS: ADDRESS_SPACE_LEAK_TO_A\r\n");
+        halt_forever();
+    }
+    if (!asteroid_address_space_switch_kernel()) {
+        asteroid_serial_write("ASTEROID OS: ADDRESS_SPACE_KERNEL_RESTORE_FAILED\r\n");
+        halt_forever();
+    }
+    if (!asteroid_address_space_destroy(&address_space_a, true) ||
+        !asteroid_address_space_destroy(&address_space_b, true)) {
+        asteroid_serial_write("ASTEROID OS: ADDRESS_SPACE_DESTROY_FAILED\r\n");
+        halt_forever();
+    }
+    asteroid_serial_write("ASTEROID OS: ADDRESS_SPACE_ISOLATION_OK\r\n");
+
 
     if (!asteroid_heap_init()) {
         asteroid_serial_write("ASTEROID OS: HEAP_INIT_FAILED\r\n");
         halt_forever();
     }
     asteroid_serial_write("ASTEROID OS: HEAP_INIT_OK\r\n");
+
+    if (module_request.response == NULL ||
+        module_request.response->module_count == 0 ||
+        module_request.response->modules == NULL ||
+        module_request.response->modules[0] == NULL ||
+        module_request.response->modules[0]->address == NULL ||
+        module_request.response->modules[0]->size == 0) {
+        asteroid_serial_write("ASTEROID OS: INITRAMFS_MODULE_MISSING\r\n");
+        halt_forever();
+    }
+    struct limine_file *initramfs = module_request.response->modules[0];
+    asteroid_block_device_t initramfs_device;
+    if (!asteroid_ramdisk_init(&initramfs_device, initramfs->address,
+                               (size_t)initramfs->size)) {
+        asteroid_serial_write("ASTEROID OS: RAMDISK_INIT_FAILED\r\n");
+        halt_forever();
+    }
+    if (!asteroid_vfs_mount_tar(&initramfs_device) ||
+        !asteroid_vfs_is_mounted()) {
+        asteroid_serial_write("ASTEROID OS: INITRAMFS_MOUNT_ERROR=");
+        serial_write_u32(asteroid_vfs_mount_error());
+        asteroid_serial_write("\r\n");
+        halt_forever();
+    }
+    asteroid_serial_write("ASTEROID OS: RAMDISK_BLOCK_DEVICE_OK\r\n");
+    asteroid_vfs_stat_t release_stat;
+    char release_text[256];
+    size_t release_read = 0;
+    if (!asteroid_vfs_stat("/etc/asteroid-release", &release_stat) ||
+        release_stat.type != ASTEROID_VFS_REGULAR ||
+        !asteroid_vfs_read_all("/etc/asteroid-release", release_text,
+                               sizeof(release_text) - 1U, &release_read) ||
+        release_read == 0 ||
+        !asteroid_vfs_stat("/etc", &release_stat) ||
+        release_stat.type != ASTEROID_VFS_DIRECTORY) {
+        asteroid_serial_write("ASTEROID OS: VFS_READ_STAT_FAILED\r\n");
+        halt_forever();
+    }
+    release_text[release_read] = '\0';
+    if (release_text[0] != 'A' || release_text[1] != 'S') {
+        asteroid_serial_write("ASTEROID OS: VFS_CONTENT_FAILED\r\n");
+        halt_forever();
+    }
+    asteroid_serial_write("ASTEROID OS: VFS_MOUNT_READ_STAT_OK\r\n");
+    asteroid_vfs_dirent_t etc_entries[8];
+    size_t etc_count = asteroid_vfs_list("/etc", etc_entries, 8);
+    if (etc_count < 2U) {
+        asteroid_serial_write("ASTEROID OS: VFS_DIRECTORY_LIST_FAILED\r\n");
+        halt_forever();
+    }
+    asteroid_serial_write("ASTEROID OS: VFS_DIRECTORY_LIST_OK\r\n");
+    uint8_t block_probe[ASTEROID_BLOCK_SECTOR_SIZE];
+    if (initramfs_device.read_sectors(&initramfs_device,
+            initramfs_device.sector_count, 1, block_probe)) {
+        asteroid_serial_write("ASTEROID OS: RAMDISK_BOUNDS_FAILED\r\n");
+        halt_forever();
+    }
+    size_t partial_read = 0;
+    char partial_text[8];
+    if (!asteroid_vfs_read("/etc/asteroid-release", 0, partial_text,
+                           sizeof(partial_text), &partial_read) ||
+        partial_read != sizeof(partial_text) ||
+        partial_text[0] != 'A' || partial_text[1] != 'S' ||
+        asteroid_vfs_stat("/etc/../etc/asteroid-release", &release_stat) ||
+        asteroid_vfs_stat("/not-present", &release_stat)) {
+        asteroid_serial_write("ASTEROID OS: VFS_PATH_OR_BOUNDS_FAILED\r\n");
+        halt_forever();
+    }
+    asteroid_serial_write("ASTEROID OS: RAMDISK_BOUNDS_OK\r\n");
+    asteroid_serial_write("ASTEROID OS: VFS_PATH_REJECTION_OK\r\n");
+    asteroid_vfs_dirent_t root_entries[8];
+    if (asteroid_vfs_list("/", root_entries, 8) < 2U) {
+        asteroid_serial_write("ASTEROID OS: VFS_ROOT_LIST_FAILED\r\n");
+        halt_forever();
+    }
+    asteroid_serial_write("ASTEROID OS: VFS_ROOT_LIST_OK\r\n");
+
 
     void *heap_a = asteroid_kmalloc(64);
     void *heap_b = asteroid_kmalloc(128);
@@ -351,7 +537,57 @@ void kmain(void) {
         asteroid_serial_write("ASTEROID OS: SYSCALL_UNKNOWN_FAILED\r\n");
         halt_forever();
     }
+
     asteroid_serial_write("ASTEROID OS: SYSCALL_ABI_OK\r\n");
+
+    const uint64_t user_code_va = 0x00400000ULL, user_stack_va = 0x00500000ULL;
+    void *user_code_page = asteroid_pmm_alloc_page(), *user_stack_page = asteroid_pmm_alloc_page();
+    static uint8_t ring3_kernel_stack[16U * 1024U] __attribute__((aligned(16)));
+    static const uint8_t user_program[] = {
+        0xB8,0,0,0,0,0xCD,0x80, 0xB8,2,0,0,0,0x31,0xFF,0xCD,0x80, 0x0F,0x0B
+    };
+    if (!user_code_page || !user_stack_page) { asteroid_serial_write("ASTEROID OS: RING3_ALLOC_FAILED\r\n"); halt_forever(); }
+    uint64_t code_phys=(uint64_t)(uintptr_t)user_code_page-hhdm_request.response->offset;
+    uint64_t stack_phys=(uint64_t)(uintptr_t)user_stack_page-hhdm_request.response->offset;
+    if (!asteroid_vmm_map_page(user_code_va,code_phys,ASTEROID_VMM_USER|ASTEROID_VMM_WRITABLE) ||
+        !asteroid_vmm_map_page(user_stack_va,stack_phys,ASTEROID_VMM_USER|ASTEROID_VMM_WRITABLE)) {
+        asteroid_serial_write("ASTEROID OS: RING3_MAP_FAILED\r\n"); halt_forever();
+    }
+    for (size_t i=0;i<sizeof(user_program);i++) ((volatile uint8_t *)user_code_page)[i]=user_program[i];
+    uintptr_t old_stack=asteroid_tss_get_kernel_stack();
+    uintptr_t ring3_stack_top=((uintptr_t)&ring3_kernel_stack[sizeof(ring3_kernel_stack)])&~(uintptr_t)0xFULL;
+    asteroid_tss_set_kernel_stack(ring3_stack_top);
+    asteroid_syscall_user_test_reset();
+    asteroid_serial_write("ASTEROID OS: RING3_ENTERING_CPL3\r\n");
+    uintptr_t *user_return_rsp_slot = asteroid_process_user_return_rsp_slot();
+    if (user_return_rsp_slot == NULL) {
+        asteroid_serial_write("ASTEROID OS: RING3_RETURN_CONTEXT_MISSING\r\n");
+        halt_forever();
+    }
+    asteroid_enter_user_mode((uintptr_t)user_code_va,
+                             (uintptr_t)(user_stack_va+ASTEROID_VMM_PAGE_SIZE),
+                             user_return_rsp_slot);
+    asteroid_tss_set_kernel_stack(old_stack);
+    if (!asteroid_syscall_user_test_passed() || asteroid_syscall_user_test_exit_code()!=0) {
+        asteroid_serial_write("ASTEROID OS: RING3_ROUNDTRIP_FAILED\r\n"); halt_forever();
+    }
+    asteroid_serial_write("ASTEROID OS: RING3_ENTERED_CPL3_OK\r\n");
+    asteroid_serial_write("ASTEROID OS: RING3_SYSCALL_EXIT_RETURN_OK\r\n");
+
+    /* Re-enter and leave Ring 3 to verify the saved context is reusable. */
+    asteroid_syscall_user_test_reset();
+    asteroid_enter_user_mode((uintptr_t)user_code_va,
+                             (uintptr_t)(user_stack_va+ASTEROID_VMM_PAGE_SIZE),
+                             user_return_rsp_slot);
+    if (!asteroid_syscall_user_test_passed() ||
+        asteroid_syscall_user_test_exit_code() != 0) {
+        asteroid_serial_write("ASTEROID OS: RING3_REPEATED_ROUNDTRIP_FAILED\r\n");
+        halt_forever();
+    }
+    asteroid_serial_write("ASTEROID OS: RING3_REPEATED_ROUNDTRIP_OK\r\n");
+    (void)asteroid_vmm_unmap_page(user_code_va); (void)asteroid_vmm_unmap_page(user_stack_va);
+    (void)asteroid_pmm_free_page(user_code_page); (void)asteroid_pmm_free_page(user_stack_page);
+
 
     if (asteroid_scheduler_create(scheduler_test_task_a, NULL) < 0 ||
         asteroid_scheduler_create(scheduler_test_task_b, NULL) < 0 ||
@@ -383,6 +619,16 @@ void kmain(void) {
     }
     uintptr_t process_stack_a = asteroid_process_kernel_stack_top(process_a);
     uintptr_t process_stack_b = asteroid_process_kernel_stack_top(process_b);
+    uint64_t process_root_a = asteroid_process_address_space_root(process_a);
+    uint64_t process_root_b = asteroid_process_address_space_root(process_b);
+    if (process_root_a == 0 || process_root_b == 0 ||
+        process_root_a == process_root_b ||
+        asteroid_scheduler_current_address_space_root() == process_root_a ||
+        asteroid_scheduler_current_address_space_root() == process_root_b) {
+        asteroid_serial_write("ASTEROID OS: PROCESS_ADDRESS_SPACE_CREATE_FAILED\r\n");
+        halt_forever();
+    }
+    asteroid_serial_write("ASTEROID OS: PROCESS_ADDRESS_SPACES_UNIQUE_OK\r\n");
     if (process_stack_a == 0 || process_stack_b == 0 ||
         process_stack_a == process_stack_b ||
         (process_stack_a & 0xFULL) != 0 || (process_stack_b & 0xFULL) != 0) {
@@ -417,7 +663,405 @@ void kmain(void) {
         halt_forever();
     }
     asteroid_serial_write("ASTEROID OS: PROCESS_KERNEL_STACK_SWITCH_OK\r\n");
+    if (process_address_space_errors != 0 ||
+        asteroid_scheduler_hardware_address_space_root() !=
+            asteroid_scheduler_current_address_space_root()) {
+        asteroid_serial_write("ASTEROID OS: PROCESS_ADDRESS_SPACE_SWITCH_FAILED\r\n");
+        halt_forever();
+    }
+    asteroid_serial_write("ASTEROID OS: PROCESS_ADDRESS_SPACE_SWITCH_OK\r\n");
     asteroid_serial_write("ASTEROID OS: PROCESS_LIFECYCLE_OK\r\n");
+
+    if (!asteroid_process_reap(process_a) || !asteroid_process_reap(process_b) ||
+        asteroid_process_count() != 1U ||
+        asteroid_process_get_info(process_a, &process_info_a) ||
+        asteroid_process_get_info(process_b, &process_info_b)) {
+        asteroid_serial_write("ASTEROID OS: PROCESS_REAP_KERNEL_FAILED\r\n");
+        halt_forever();
+    }
+    asteroid_serial_write("ASTEROID OS: PROCESS_REAP_KERNEL_OK\r\n");
+
+    /* Two independent processes execute identical code at identical user VAs. */
+    static const uint8_t process_user_program[] = {
+        0xB8,0,0,0,0,0xCD,0x80,       /* getpid */
+        0xB8,2,0,0,0,0x31,0xFF,0xCD,0x80, /* exit(0) */
+        0x0F,0x0B                    /* ud2 if exit unexpectedly returns */
+    };
+    uint64_t pages_before_user_create = asteroid_pmm_free_pages();
+    asteroid_pid_t user_process_a = asteroid_process_create_user(
+        "ring3-user-a", process_user_program, sizeof(process_user_program));
+    asteroid_pid_t user_process_b = asteroid_process_create_user(
+        "ring3-user-b", process_user_program, sizeof(process_user_program));
+    if (user_process_a < 2U || user_process_b <= user_process_a ||
+        asteroid_process_address_space_root(user_process_a) ==
+            asteroid_process_address_space_root(user_process_b)) {
+        asteroid_serial_write("ASTEROID OS: RING3_PROCESS_CREATE_FAILED\r\n");
+        halt_forever();
+    }
+    asteroid_serial_write("ASTEROID OS: RING3_PROCESS_SPACES_READY_OK\r\n");
+
+    asteroid_process_info_t user_info_a, user_info_b;
+    uint64_t user_process_deadline = asteroid_timer_ticks() + 200U;
+    __asm__ volatile ("sti" : : : "memory");
+    for (;;) {
+        bool have_a = asteroid_process_get_info(user_process_a, &user_info_a);
+        bool have_b = asteroid_process_get_info(user_process_b, &user_info_b);
+        if (!have_a || !have_b) break;
+        if (user_info_a.state == ASTEROID_PROCESS_EXITED &&
+            user_info_b.state == ASTEROID_PROCESS_EXITED) break;
+        if (asteroid_timer_ticks() >= user_process_deadline) break;
+        __asm__ volatile ("hlt" : : : "memory");
+    }
+    __asm__ volatile ("cli" : : : "memory");
+    if (!asteroid_process_get_info(user_process_a, &user_info_a) ||
+        !asteroid_process_get_info(user_process_b, &user_info_b) ||
+        user_info_a.state != ASTEROID_PROCESS_EXITED ||
+        user_info_b.state != ASTEROID_PROCESS_EXITED ||
+        user_info_a.exit_code != 0 || user_info_b.exit_code != 0 ||
+        asteroid_process_current_pid() != 1U) {
+        asteroid_serial_write("ASTEROID OS: RING3_PROCESS_EXECUTION_FAILED\r\n");
+        halt_forever();
+    }
+    asteroid_serial_write("ASTEROID OS: RING3_PROCESS_EXECUTION_OK\r\n");
+
+    /* Reap only after the scheduler has marked both tasks TERMINATED. */
+    if (!asteroid_process_reap(user_process_a) ||
+        !asteroid_process_reap(user_process_b) ||
+        asteroid_process_count() != 1U ||
+        asteroid_process_get_info(user_process_a, &user_info_a) ||
+        asteroid_process_get_info(user_process_b, &user_info_b) ||
+        asteroid_pmm_free_pages() != pages_before_user_create) {
+        asteroid_serial_write("ASTEROID OS: RING3_PROCESS_REAP_FAILED\r\n");
+        halt_forever();
+    }
+    asteroid_serial_write("ASTEROID OS: RING3_PROCESS_REAP_OK\r\n");
+
+    /* Repeated create/execute/exit/reap cycles exercise process-record and
+       scheduler-slot reuse while checking physical-page reclamation. */
+    for (uint32_t cycle = 0; cycle < 12U; cycle++) {
+        uint64_t pages_before_cycle = asteroid_pmm_free_pages();
+        asteroid_pid_t pid = asteroid_process_create_user(
+            "ring3-reuse", process_user_program, sizeof(process_user_program));
+        if (pid < 2U) {
+            asteroid_serial_write("ASTEROID OS: PROCESS_REUSE_CREATE_FAILED\r\n");
+            halt_forever();
+        }
+        asteroid_process_info_t reuse_info;
+        uint64_t deadline = asteroid_timer_ticks() + 200U;
+        __asm__ volatile ("sti" : : : "memory");
+        while (asteroid_process_get_info(pid, &reuse_info) &&
+               reuse_info.state != ASTEROID_PROCESS_EXITED &&
+               asteroid_timer_ticks() < deadline)
+            __asm__ volatile ("hlt" : : : "memory");
+        __asm__ volatile ("cli" : : : "memory");
+        if (!asteroid_process_get_info(pid, &reuse_info) ||
+            reuse_info.state != ASTEROID_PROCESS_EXITED ||
+            reuse_info.exit_code != 0 ||
+            !asteroid_process_reap(pid) ||
+            asteroid_process_get_info(pid, &reuse_info) ||
+            asteroid_process_count() != 1U ||
+            asteroid_pmm_free_pages() != pages_before_cycle) {
+            asteroid_serial_write("ASTEROID OS: PROCESS_REUSE_CYCLE_FAILED\r\n");
+            halt_forever();
+        }
+    }
+    asteroid_serial_write("ASTEROID OS: PROCESS_REUSE_STRESS_OK\r\n");
+
+    /* A user-mode invalid-opcode fault must retire only that process. */
+    static const uint8_t faulting_user_program[] = { 0x0F, 0x0B }; /* ud2 */
+    asteroid_pid_t fault_pid = asteroid_process_create_user(
+        "ring3-fault-test", faulting_user_program, sizeof(faulting_user_program));
+    if (fault_pid < 2U) {
+        asteroid_serial_write("ASTEROID OS: RING3_FAULT_CREATE_FAILED\r\n");
+        halt_forever();
+    }
+    asteroid_process_info_t fault_info;
+    uint64_t fault_deadline = asteroid_timer_ticks() + 200U;
+    __asm__ volatile ("sti" : : : "memory");
+    while (asteroid_timer_ticks() < fault_deadline &&
+           (!asteroid_process_get_info(fault_pid, &fault_info) ||
+            fault_info.state != ASTEROID_PROCESS_EXITED))
+        __asm__ volatile ("hlt" : : : "memory");
+    __asm__ volatile ("cli" : : : "memory");
+    if (!asteroid_process_get_info(fault_pid, &fault_info) ||
+        fault_info.state != ASTEROID_PROCESS_EXITED || fault_info.exit_code != -7 ||
+        asteroid_process_current_pid() != 1U) {
+        asteroid_serial_write("ASTEROID OS: RING3_FAULT_ISOLATION_FAILED\r\n");
+        halt_forever();
+    }
+    /* Allow the faulting task's trampoline to finish and become reapable. */
+    uint64_t reap_deadline = asteroid_timer_ticks() + 20U;
+    __asm__ volatile ("sti" : : : "memory");
+    while (asteroid_timer_ticks() < reap_deadline) __asm__ volatile ("hlt" : : : "memory");
+    __asm__ volatile ("cli" : : : "memory");
+    if (!asteroid_process_reap(fault_pid) || asteroid_process_count() != 1U) {
+        asteroid_serial_write("ASTEROID OS: RING3_FAULT_REAP_FAILED\r\n");
+        halt_forever();
+    }
+    asteroid_serial_write("ASTEROID OS: RING3_FAULT_ISOLATION_OK\r\n");
+
+    /* Invalid user image sizes must be rejected before allocating any resources. */
+    uint64_t pages_before_invalid_image = asteroid_pmm_free_pages();
+    if (asteroid_process_create_user("oversized-image", process_user_program,
+                                     ASTEROID_PAGE_SIZE + 1U) != 0U ||
+        asteroid_pmm_free_pages() != pages_before_invalid_image ||
+        asteroid_process_count() != 1U) {
+        asteroid_serial_write("ASTEROID OS: PROCESS_CREATE_ROLLBACK_FAILED\r\n");
+        halt_forever();
+    }
+    asteroid_serial_write("ASTEROID OS: PROCESS_CREATE_ROLLBACK_OK\r\n");
+
+    /* Fill every non-boot scheduler/process slot, then verify clean rejection. */
+    uint64_t pages_before_capacity = asteroid_pmm_free_pages();
+    asteroid_pid_t capacity_pids[ASTEROID_PROCESS_MAX - 1U];
+    asteroid_process_info_t capacity_info;
+    for (uint32_t i = 0; i < ASTEROID_PROCESS_MAX - 1U; i++) {
+        capacity_pids[i] = asteroid_process_create_user(
+            "capacity-test", process_user_program, sizeof(process_user_program));
+        if (capacity_pids[i] < 2U) {
+            asteroid_serial_write("ASTEROID OS: PROCESS_CAPACITY_CREATE_FAILED\r\n");
+            halt_forever();
+        }
+    }
+    if (asteroid_process_create_user("capacity-overflow", process_user_program,
+                                     sizeof(process_user_program)) != 0U ||
+        asteroid_process_count() != ASTEROID_PROCESS_MAX ||
+        asteroid_scheduler_active_count() != ASTEROID_SCHEDULER_MAX_TASKS) {
+        asteroid_serial_write("ASTEROID OS: PROCESS_CAPACITY_LIMIT_FAILED\r\n");
+        halt_forever();
+    }
+    uint64_t capacity_deadline = asteroid_timer_ticks() + 400U;
+    __asm__ volatile ("sti" : : : "memory");
+    bool capacity_done = false;
+    while (asteroid_timer_ticks() < capacity_deadline) {
+        capacity_done = true;
+        for (uint32_t i = 0; i < ASTEROID_PROCESS_MAX - 1U; i++) {
+            if (!asteroid_process_get_info(capacity_pids[i], &capacity_info) ||
+                capacity_info.state != ASTEROID_PROCESS_EXITED) {
+                capacity_done = false;
+                break;
+            }
+        }
+        if (capacity_done) break;
+        __asm__ volatile ("hlt" : : : "memory");
+    }
+    __asm__ volatile ("cli" : : : "memory");
+    if (!capacity_done) {
+        asteroid_serial_write("ASTEROID OS: PROCESS_CAPACITY_TIMEOUT\r\n");
+        halt_forever();
+    }
+    uint64_t capacity_reap_deadline = asteroid_timer_ticks() + 20U;
+    __asm__ volatile ("sti" : : : "memory");
+    while (asteroid_timer_ticks() < capacity_reap_deadline)
+        __asm__ volatile ("hlt" : : : "memory");
+    __asm__ volatile ("cli" : : : "memory");
+    for (uint32_t i = 0; i < ASTEROID_PROCESS_MAX - 1U; i++) {
+        if (!asteroid_process_reap(capacity_pids[i])) {
+            asteroid_serial_write("ASTEROID OS: PROCESS_CAPACITY_REAP_FAILED\r\n");
+            halt_forever();
+        }
+    }
+    if (asteroid_process_count() != 1U ||
+        asteroid_scheduler_active_count() != 1U ||
+        asteroid_pmm_free_pages() != pages_before_capacity) {
+        asteroid_serial_write("ASTEROID OS: PROCESS_CAPACITY_RECOVERY_FAILED\r\n");
+        halt_forever();
+    }
+    asteroid_serial_write("ASTEROID OS: PROCESS_CAPACITY_STRESS_OK\r\n");
+
+    if (asteroid_scheduler_task_count() < 3U ||
+        asteroid_scheduler_active_count() != 1U) {
+        asteroid_serial_write("ASTEROID OS: SCHEDULER_ACCOUNTING_FAILED\r\n");
+        halt_forever();
+    }
+    asteroid_serial_write("ASTEROID OS: SCHEDULER_ACCOUNTING_OK\r\n");
+    /* Build a minimal in-memory ELF64 executable and launch it as Ring 3. */
+    typedef struct {
+        uint8_t ident[16]; uint16_t type, machine; uint32_t version;
+        uint64_t entry, phoff, shoff; uint32_t flags;
+        uint16_t ehsize, phentsize, phnum, shentsize, shnum, shstrndx;
+    } test_elf_header_t;
+    typedef struct {
+        uint32_t type, flags; uint64_t offset, vaddr, paddr, filesz, memsz, align;
+    } test_elf_program_t;
+    static const uint8_t elf_user_code[] = {
+        0xB8,0,0,0,0,0xCD,0x80, 0xB8,2,0,0,0,0x31,0xFF,0xCD,0x80,0x0F,0x0B
+    };
+    static uint8_t elf_image[0x1000 + sizeof(elf_user_code)];
+    for (uint32_t i = 0; i < sizeof(elf_image); i++) elf_image[i] = 0;
+    test_elf_header_t *elf_header = (test_elf_header_t *)elf_image;
+    elf_header->ident[0]=0x7f; elf_header->ident[1]='E';
+    elf_header->ident[2]='L'; elf_header->ident[3]='F';
+    elf_header->ident[4]=2; elf_header->ident[5]=1; elf_header->ident[6]=1;
+    elf_header->type=2; elf_header->machine=62; elf_header->version=1;
+    elf_header->entry=0x00400000ULL; elf_header->phoff=sizeof(*elf_header);
+    elf_header->ehsize=sizeof(*elf_header);
+    elf_header->phentsize=sizeof(test_elf_program_t); elf_header->phnum=1;
+    test_elf_program_t *elf_program=(test_elf_program_t *)(elf_image+elf_header->phoff);
+    elf_program->type=1; elf_program->flags=5; elf_program->offset=0x1000;
+    elf_program->vaddr=0x00400000ULL; elf_program->filesz=sizeof(elf_user_code);
+    elf_program->memsz=ASTEROID_PAGE_SIZE; elf_program->align=0x1000;
+    for(uint32_t i=0;i<sizeof(elf_user_code);i++)elf_image[0x1000+i]=elf_user_code[i];
+    uint64_t pages_before_elf=asteroid_pmm_free_pages();
+    asteroid_pid_t elf_pid=asteroid_process_create_elf("elf-smoke",elf_image,sizeof(elf_image));
+    if(elf_pid<2U){asteroid_serial_write("ASTEROID OS: ELF_LOAD_CREATE_FAILED\r\n");halt_forever();}
+    asteroid_process_info_t elf_info;
+    uint64_t elf_deadline=asteroid_timer_ticks()+200U;
+    __asm__ volatile("sti" : : : "memory");
+    while(asteroid_timer_ticks()<elf_deadline &&
+          (!asteroid_process_get_info(elf_pid,&elf_info) ||
+           elf_info.state!=ASTEROID_PROCESS_EXITED))
+        __asm__ volatile("hlt" : : : "memory");
+    __asm__ volatile("cli" : : : "memory");
+    if(!asteroid_process_get_info(elf_pid,&elf_info) ||
+       elf_info.state!=ASTEROID_PROCESS_EXITED || elf_info.exit_code!=0 ||
+       !asteroid_process_reap(elf_pid) ||
+       asteroid_pmm_free_pages()!=pages_before_elf){
+        asteroid_serial_write("ASTEROID OS: ELF_LOAD_EXECUTION_FAILED\r\n");halt_forever();
+    }
+    asteroid_serial_write("ASTEROID OS: ELF64_LOAD_EXECUTION_OK\r\n");
+
+    const char *vfs_argv[] = {"fs-smoke", NULL};
+    const char *vfs_envp[] = {"ASTEROID_FS=mounted", NULL};
+    asteroid_pid_t vfs_pid = asteroid_process_create_elf_from_vfs(
+        "filesystem-smoke", "/bin/fs-smoke.elf", vfs_argv, vfs_envp);
+    if (vfs_pid < 2U) {
+        asteroid_serial_write("ASTEROID OS: VFS_ELF_CREATE_FAILED\r\n");
+        halt_forever();
+    }
+    asteroid_process_info_t vfs_info;
+    uint64_t vfs_deadline = asteroid_timer_ticks() + 300U;
+    __asm__ volatile("sti" : : : "memory");
+    while (asteroid_timer_ticks() < vfs_deadline) {
+        if (asteroid_process_get_info(vfs_pid, &vfs_info) &&
+            vfs_info.state == ASTEROID_PROCESS_EXITED) break;
+        __asm__ volatile("hlt" : : : "memory");
+    }
+    __asm__ volatile("cli" : : : "memory");
+    int32_t vfs_exit_status = -999;
+    if (!asteroid_process_get_info(vfs_pid, &vfs_info) ||
+        vfs_info.state != ASTEROID_PROCESS_EXITED ||
+        asteroid_process_wait(vfs_pid, &vfs_exit_status) != 0 ||
+        vfs_exit_status != 0) {
+        asteroid_serial_write("ASTEROID OS: VFS_ELF_EXECUTION_FAILED\r\n");
+        halt_forever();
+    }
+    if (asteroid_vfs_stat("/etc/../etc/asteroid-release", &release_stat) ||
+        asteroid_vfs_stat("/missing-file", &release_stat)) {
+        asteroid_serial_write("ASTEROID OS: VFS_PATH_REJECTION_FAILED\r\n");
+        halt_forever();
+    }
+    asteroid_serial_write("ASTEROID OS: VFS_ELF_EXECUTION_OK\r\n");
+
+
+    /* Two ELF children share virtual layout but receive independent CR3 roots.
+       Their entry code validates argc and envp before reporting success. */
+    static const uint8_t argv_user_code[] = {
+        0x48,0x8B,0x04,0x24,0x48,0x83,0xF8,0x02,0x75,0x27,
+        0x48,0x8B,0x7C,0x24,0x20,0x80,0x3F,0x54,0x75,0x1D,
+        0xB8,0x03,0x00,0x00,0x00,0xBF,0x01,0x00,0x00,0x00,0xCD,0x80,
+        0x48,0x83,0xF8,0xF6,0x75,0x0B,
+        0xB8,0x02,0x00,0x00,0x00,0x31,0xFF,0xCD,0x80,0x0F,0x0B,
+        0xB8,0x02,0x00,0x00,0x00,0xBF,0x09,0x00,0x00,0x00,0xCD,0x80,0x0F,0x0B
+    };
+    static uint8_t argv_elf_image[0x1000 + sizeof(argv_user_code)];
+    for (uint32_t i = 0; i < sizeof(argv_elf_image); i++) argv_elf_image[i] = 0;
+    test_elf_header_t *argv_header = (test_elf_header_t *)argv_elf_image;
+    argv_header->ident[0]=0x7f; argv_header->ident[1]='E';
+    argv_header->ident[2]='L'; argv_header->ident[3]='F';
+    argv_header->ident[4]=2; argv_header->ident[5]=1; argv_header->ident[6]=1;
+    argv_header->type=2; argv_header->machine=62; argv_header->version=1;
+    argv_header->entry=0x00400000ULL; argv_header->phoff=sizeof(*argv_header);
+    argv_header->ehsize=sizeof(*argv_header);
+    argv_header->phentsize=sizeof(test_elf_program_t); argv_header->phnum=1;
+    test_elf_program_t *argv_program =
+        (test_elf_program_t *)(argv_elf_image + argv_header->phoff);
+    argv_program->type=1; argv_program->flags=5; argv_program->offset=0x1000;
+    argv_program->vaddr=0x00400000ULL; argv_program->filesz=sizeof(argv_user_code);
+    argv_program->memsz=ASTEROID_PAGE_SIZE; argv_program->align=0x1000;
+    for (uint32_t i=0;i<sizeof(argv_user_code);i++) argv_elf_image[0x1000+i]=argv_user_code[i];
+
+    const char *child_argv[] = {"program", "hello", NULL};
+    const char *child_envp[] = {"TEST=enabled", NULL};
+    uint64_t pages_before_multi_elf = asteroid_pmm_free_pages();
+    asteroid_pid_t child_a = asteroid_process_create_elf_with_args(
+        "argv-child-a", argv_elf_image, sizeof(argv_elf_image), child_argv, child_envp);
+    asteroid_pid_t child_b = asteroid_process_create_elf_with_args(
+        "argv-child-b", argv_elf_image, sizeof(argv_elf_image), child_argv, child_envp);
+    if (child_a < 2U || child_b <= child_a ||
+        asteroid_process_address_space_root(child_a) == 0 ||
+        asteroid_process_address_space_root(child_b) == 0 ||
+        asteroid_process_address_space_root(child_a) ==
+            asteroid_process_address_space_root(child_b)) {
+        asteroid_serial_write("ASTEROID OS: ELF_MULTI_CREATE_FAILED\r\n"); halt_forever();
+    }
+    asteroid_process_info_t child_info_a, child_info_b;
+    uint64_t multi_deadline = asteroid_timer_ticks() + 300U;
+    __asm__ volatile("sti" : : : "memory");
+    while (asteroid_timer_ticks() < multi_deadline) {
+        bool done_a = asteroid_process_get_info(child_a, &child_info_a) &&
+                      child_info_a.state == ASTEROID_PROCESS_EXITED;
+        bool done_b = asteroid_process_get_info(child_b, &child_info_b) &&
+                      child_info_b.state == ASTEROID_PROCESS_EXITED;
+        if (done_a && done_b) break;
+        __asm__ volatile("hlt" : : : "memory");
+    }
+    __asm__ volatile("cli" : : : "memory");
+    int32_t child_status_a = -999, child_status_b = -999;
+    if (!asteroid_process_get_info(child_a, &child_info_a) ||
+        !asteroid_process_get_info(child_b, &child_info_b) ||
+        child_info_a.state != ASTEROID_PROCESS_EXITED ||
+        child_info_b.state != ASTEROID_PROCESS_EXITED ||
+        asteroid_process_wait(child_a, &child_status_a) != 0 ||
+        asteroid_process_wait(child_b, &child_status_b) != 0 ||
+        child_status_a != 0 || child_status_b != 0 ||
+        asteroid_process_count() != 1U ||
+        asteroid_pmm_free_pages() != pages_before_multi_elf) {
+        asteroid_serial_write("ASTEROID OS: ELF_MULTI_WAIT_FAILED\r\n"); halt_forever();
+    }
+    asteroid_serial_write("ASTEROID OS: ELF_ARGV_ENVP_OK\r\n");
+    asteroid_serial_write("ASTEROID OS: WAITPID_SYSCALL_ABI_OK\r\n");
+    asteroid_serial_write("ASTEROID OS: ELF_MULTI_PROCESS_ISOLATION_OK\r\n");
+    asteroid_serial_write("ASTEROID OS: WAITPID_REAP_OK\r\n");
+
+    /* Malformed images must be rejected without leaking pages or process slots. */
+    uint64_t pages_before_bad_elf = asteroid_pmm_free_pages();
+    uint32_t processes_before_bad_elf = asteroid_process_count();
+    elf_image[0] = 0;
+    bool bad_magic_rejected = asteroid_process_create_elf(
+        "bad-elf", elf_image, sizeof(elf_image)) == 0U;
+    elf_image[0] = 0x7f;
+    uint16_t saved_phnum = elf_header->phnum;
+    uint64_t saved_phoff = elf_header->phoff;
+    uint32_t saved_flags = elf_program->flags;
+    uint64_t saved_entry = elf_header->entry;
+    elf_header->phoff = sizeof(elf_image) - 1U;
+    bool bad_table_rejected = asteroid_process_create_elf(
+        "bad-phdr", elf_image, sizeof(elf_image)) == 0U;
+    elf_header->phoff = saved_phoff;
+    elf_program->flags = 7U;
+    bool wx_rejected = asteroid_process_create_elf(
+        "wx-elf", elf_image, sizeof(elf_image)) == 0U;
+    elf_program->flags = saved_flags;
+    elf_header->entry = 0x70000000ULL;
+    bool bad_entry_rejected = asteroid_process_create_elf(
+        "bad-entry", elf_image, sizeof(elf_image)) == 0U;
+    elf_header->entry = saved_entry;
+    elf_header->phnum = 2U;
+    test_elf_program_t *second_program = elf_program + 1;
+    *second_program = *elf_program;
+    bool overlap_rejected = asteroid_process_create_elf(
+        "overlap-elf", elf_image, sizeof(elf_image)) == 0U;
+    elf_header->phnum = saved_phnum;
+    if (!bad_magic_rejected || !bad_table_rejected || !wx_rejected ||
+        !bad_entry_rejected || !overlap_rejected ||
+        asteroid_pmm_free_pages() != pages_before_bad_elf ||
+        asteroid_process_count() != processes_before_bad_elf) {
+        asteroid_serial_write("ASTEROID OS: ELF_REJECTION_ROLLBACK_FAILED\r\n"); halt_forever();
+    }
+    asteroid_serial_write("ASTEROID OS: ELF_REJECTION_ROLLBACK_OK\r\n");
+    asteroid_serial_write("ASTEROID OS: ELF_MALFORMED_MATRIX_OK\r\n");
+
 #if defined(ASTEROID_TEST_DIVIDE)
     asteroid_serial_write("ASTEROID OS: triggering divide-by-zero test.\r\n");
     __asm__ volatile ("xorq %%rcx, %%rcx; movq $1, %%rax; xorq %%rdx, %%rdx; divq %%rcx"
@@ -446,6 +1090,42 @@ void kmain(void) {
         }
     }
 
+    const char *shell_test_argv[] = {"/bin/asteroid-sh", "--self-test", NULL};
+    const char *shell_envp[] = {"PATH=/bin", "OS=ASTEROID", NULL};
+    asteroid_pid_t shell_test_pid = asteroid_process_create_elf_from_vfs(
+        "shell-self-test", "/bin/asteroid-sh.elf", shell_test_argv, shell_envp);
+    if (shell_test_pid < 2U) {
+        asteroid_serial_write("ASTEROID OS: USER_SHELL_TEST_CREATE_FAILED\r\n");
+        halt_forever();
+    }
+    asteroid_process_info_t shell_info;
+    uint64_t shell_test_deadline = asteroid_timer_ticks() + 300U;
+    __asm__ volatile("sti" : : : "memory");
+    while (asteroid_timer_ticks() < shell_test_deadline) {
+        if (asteroid_process_get_info(shell_test_pid, &shell_info) &&
+            shell_info.state == ASTEROID_PROCESS_EXITED) break;
+        __asm__ volatile("hlt" : : : "memory");
+    }
+    __asm__ volatile("cli" : : : "memory");
+    int32_t shell_test_status = -999;
+    if (!asteroid_process_get_info(shell_test_pid, &shell_info) ||
+        shell_info.state != ASTEROID_PROCESS_EXITED || shell_info.exit_code != 0 ||
+        asteroid_process_wait(shell_test_pid, &shell_test_status) != 0 ||
+        shell_test_status != 0) {
+        asteroid_serial_write("ASTEROID OS: USER_SHELL_TEST_FAILED\r\n");
+        halt_forever();
+    }
+    asteroid_serial_write("ASTEROID OS: USER_SHELL_SELF_TEST_OK\r\n");
+
+    const char *shell_argv[] = {"/bin/asteroid-sh", NULL};
+    asteroid_pid_t shell_pid = asteroid_process_create_elf_from_vfs(
+        "asteroid-shell", "/bin/asteroid-sh.elf", shell_argv, shell_envp);
+    if (shell_pid < 2U) {
+        asteroid_serial_write("ASTEROID OS: USER_SHELL_CREATE_FAILED\r\n");
+        halt_forever();
+    }
+    asteroid_serial_write("ASTEROID OS: USER_SHELL_READY_OK\r\n");
     asteroid_serial_write("ASTEROID OS: BOOT_OK\r\n");
-    halt_forever();
+    __asm__ volatile("sti" : : : "memory");
+    for (;;) __asm__ volatile("hlt" : : : "memory");
 }

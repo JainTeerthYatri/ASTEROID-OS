@@ -16,7 +16,7 @@ asteroid_gdt_load:
     movw %ax, %ss
     movw %ax, %fs
     movw %ax, %gs
-    movw $0x28, %ax
+    movw $0x30, %ax
     ltr %ax
     ret
 .size asteroid_gdt_load, . - asteroid_gdt_load
@@ -156,5 +156,32 @@ asteroid_isr_stub_table:
     .quad asteroid_isr31
     .quad asteroid_isr32
     .quad asteroid_isr33
+
+.section .text
+.code64
+
+.global asteroid_enter_user_mode
+.type asteroid_enter_user_mode, @function
+asteroid_enter_user_mode:
+    movq %rsp, (%rdx)
+    pushq $0x1B
+    pushq %rsi
+    pushfq
+    popq %rax
+    orq $0x202, %rax
+    pushq %rax
+    pushq $0x23
+    pushq %rdi
+    iretq
+.size asteroid_enter_user_mode, . - asteroid_enter_user_mode
+
+.global asteroid_user_return_trampoline
+.type asteroid_user_return_trampoline, @function
+asteroid_user_return_trampoline:
+    /* The rewritten IRETQ frame includes the saved kernel RSP/SS.
+       In 64-bit mode QEMU restores that stack while completing this return.
+       The original call return address is therefore already at (%rsp). */
+    ret
+.size asteroid_user_return_trampoline, . - asteroid_user_return_trampoline
 
 .section .note.GNU-stack,"",@progbits

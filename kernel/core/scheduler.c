@@ -4,6 +4,8 @@
 #include <asteroid/scheduler.h>
 #include <asteroid/arch.h>
 
+#define CR3_ADDRESS_MASK 0x000FFFFFFFFFF000ULL
+
 typedef enum {
     TASK_UNUSED = 0,
     TASK_READY,
@@ -14,6 +16,7 @@ typedef enum {
 typedef struct {
     uintptr_t stack_pointer;
     uintptr_t kernel_stack_top;
+    uint64_t address_space_root;
     asteroid_task_entry_t entry;
     void *argument;
     task_state_t state;
@@ -25,6 +28,17 @@ static uint8_t task_stacks[ASTEROID_SCHEDULER_MAX_TASKS - 1U][ASTEROID_TASK_STAC
 static task_t *current_task;
 static uint32_t task_count;
 static bool initialized;
+static uint64_t kernel_address_space_root;
+
+static inline uint64_t read_cr3_root(void) {
+    uint64_t value;
+    __asm__ volatile ("mov %%cr3, %0" : "=r"(value));
+    return value & CR3_ADDRESS_MASK;
+}
+
+static inline void write_cr3_root(uint64_t root) {
+    __asm__ volatile ("mov %0, %%cr3" : : "r"(root) : "memory");
+}
 
 extern void asteroid_context_switch(uintptr_t *old_stack_pointer,
                                     uintptr_t new_stack_pointer);
@@ -60,12 +74,15 @@ bool asteroid_scheduler_init(void) {
     for (uint32_t i = 0; i < ASTEROID_SCHEDULER_MAX_TASKS; i++) {
         tasks[i].stack_pointer = 0;
         tasks[i].kernel_stack_top = 0;
+        tasks[i].address_space_root = 0;
         tasks[i].entry = NULL;
         tasks[i].argument = NULL;
         tasks[i].state = TASK_UNUSED;
     }
     /* Slot zero represents the boot thread and its live kernel stack. */
     tasks[0].state = TASK_RUNNING;
+    kernel_address_space_root = read_cr3_root();
+    tasks[0].address_space_root = kernel_address_space_root;
     tasks[0].kernel_stack_top = asteroid_tss_get_kernel_stack();
     current_task = &tasks[0];
     task_count = 1;
@@ -73,8 +90,13 @@ bool asteroid_scheduler_init(void) {
     return true;
 }
 
-int asteroid_scheduler_create(asteroid_task_entry_t entry, void *argument) {
-    if (!initialized || entry == NULL) return -1;
+int asteroid_scheduler_create_configured(asteroid_task_entry_t entry, void *argument,
+                                         uintptr_t kernel_stack_top,
+                                         uint64_t address_space_root,
+                                         uint32_t *out_task_id) {
+    if (!initialized || entry == NULL || out_task_id == NULL || kernel_stack_top == 0 ||
+        (kernel_stack_top & 0xFULL) != 0 || address_space_root == 0 ||
+        (address_space_root & 0xFFFULL) != 0) return -1;
     for (uint32_t i = 1; i < ASTEROID_SCHEDULER_MAX_TASKS; i++) {
         if (tasks[i].state != TASK_UNUSED && tasks[i].state != TASK_TERMINATED) continue;
 
@@ -82,20 +104,35 @@ int asteroid_scheduler_create(asteroid_task_entry_t entry, void *argument) {
         top = (top & ~(uintptr_t)0xFULL) - sizeof(uintptr_t);
         uintptr_t *stack = (uintptr_t *)top;
         stack -= 7;
-
-        /* Matches context.S: r15,r14,r13,r12,rbx,rbp,return address. */
         for (uint32_t reg = 0; reg < 6U; reg++) stack[reg] = 0;
         stack[6] = (uintptr_t)task_trampoline;
 
+        /* Publish TASK_READY last: all execution context fields are now valid. */
         tasks[i].stack_pointer = (uintptr_t)stack;
-        tasks[i].kernel_stack_top = top;
+        tasks[i].kernel_stack_top = kernel_stack_top;
+        tasks[i].address_space_root = address_space_root;
         tasks[i].entry = entry;
         tasks[i].argument = argument;
+        *out_task_id = i;
         tasks[i].state = TASK_READY;
         task_count++;
         return (int)i;
     }
     return -1;
+}
+
+int asteroid_scheduler_create(asteroid_task_entry_t entry, void *argument) {
+    uintptr_t top = (uintptr_t)asteroid_tss_get_kernel_stack();
+    uint32_t task_id;
+    return asteroid_scheduler_create_configured(entry, argument, top,
+                                                  kernel_address_space_root,
+                                                  &task_id);
+}
+
+bool asteroid_scheduler_task_is_terminated(uint32_t task_id) {
+    return initialized && task_id > 0 &&
+           task_id < ASTEROID_SCHEDULER_MAX_TASKS &&
+           tasks[task_id].state == TASK_TERMINATED;
 }
 
 void asteroid_scheduler_yield(void) {
@@ -114,6 +151,13 @@ void asteroid_scheduler_yield(void) {
         return;
     }
 
+    if (next->address_space_root == 0) {
+        previous->state = TASK_RUNNING;
+        return;
+    }
+    if (read_cr3_root() != next->address_space_root)
+        write_cr3_root(next->address_space_root);
+
     next->state = TASK_RUNNING;
     current_task = next;
     asteroid_tss_set_kernel_stack(next->kernel_stack_top);
@@ -130,6 +174,27 @@ bool asteroid_scheduler_set_kernel_stack(uint32_t task_id, uintptr_t stack_top) 
     return true;
 }
 
+bool asteroid_scheduler_set_address_space(uint32_t task_id, uint64_t root_physical) {
+    if (!initialized || task_id >= ASTEROID_SCHEDULER_MAX_TASKS ||
+        root_physical == 0 || (root_physical & 0xFFFULL) != 0 ||
+        tasks[task_id].state == TASK_UNUSED ||
+        tasks[task_id].state == TASK_TERMINATED) return false;
+    tasks[task_id].address_space_root = root_physical;
+    if (&tasks[task_id] == current_task && read_cr3_root() != root_physical)
+        write_cr3_root(root_physical);
+    return true;
+}
+
+uint64_t asteroid_scheduler_current_address_space_root(void) {
+    if (!initialized || current_task == NULL) return 0;
+    return current_task->address_space_root;
+}
+
+uint64_t asteroid_scheduler_hardware_address_space_root(void) {
+    if (!initialized) return 0;
+    return read_cr3_root();
+}
+
 uintptr_t asteroid_scheduler_current_kernel_stack_top(void) {
     if (!initialized || current_task == NULL) return 0;
     return current_task->kernel_stack_top;
@@ -141,6 +206,14 @@ void asteroid_scheduler_on_timer(void) {
 
 uint32_t asteroid_scheduler_task_count(void) {
     return task_count;
+}
+
+uint32_t asteroid_scheduler_active_count(void) {
+    uint32_t count = 0;
+    for (uint32_t i = 0; i < ASTEROID_SCHEDULER_MAX_TASKS; i++) {
+        if (tasks[i].state == TASK_READY || tasks[i].state == TASK_RUNNING) count++;
+    }
+    return count;
 }
 
 uint32_t asteroid_scheduler_terminated_count(void) {

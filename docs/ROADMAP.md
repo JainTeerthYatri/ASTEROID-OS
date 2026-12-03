@@ -25,9 +25,15 @@
 - [x] Initial system-call ABI, DPL-3 interrupt gate, and kernel-side dispatch tests
 - [x] Dedicated per-process kernel stacks and TSS RSP0 switching
 - [x] User-accessible page mapping and effective U/S permission verification
-- [ ] User-mode process entry, isolation, and return path
-- [ ] Filesystem and storage layer
-- [ ] User-mode foundation and shell
+- [x] Address-space creation, shared supervisor kernel mappings, CR3 switching, and same-VA isolation self-test
+- [x] User-mode process entry, isolation, and return path
+- [x] Initial static ELF64 x86-64 loader and isolated user executable launch
+- [x] Initial argc/argv/envp and auxiliary-vector stack ABI; nonblocking parent WAITPID/reap semantics
+- [x] Read-only ustar initramfs mounted through a sector-based RAM block device
+- [x] VFS path lookup, metadata, directory listing, and file reads
+- [x] Filesystem-backed static ELF64 executable launch
+- [ ] Persistent disk controller and writable on-disk filesystem
+- [x] Initial serial-console user-mode shell with bounded console/VFS syscalls and boot self-test
 
 ## Stage 4 — Hardware and graphics
 - [ ] Input, USB, audio, and display drivers
