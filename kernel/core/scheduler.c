@@ -208,6 +208,14 @@ uint32_t asteroid_scheduler_task_count(void) {
     return task_count;
 }
 
+uint32_t asteroid_scheduler_active_count(void) {
+    uint32_t count = 0;
+    for (uint32_t i = 0; i < ASTEROID_SCHEDULER_MAX_TASKS; i++) {
+        if (tasks[i].state == TASK_READY || tasks[i].state == TASK_RUNNING) count++;
+    }
+    return count;
+}
+
 uint32_t asteroid_scheduler_terminated_count(void) {
     uint32_t count = 0;
     for (uint32_t i = 1; i < ASTEROID_SCHEDULER_MAX_TASKS; i++) {
