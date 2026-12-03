@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - main
+      - audit/backup-branch-verification-v2
       - ring3-cleanroom
       - ring3-address-space
       - ring3-experiment-backup
