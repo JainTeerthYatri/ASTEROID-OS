@@ -4,6 +4,8 @@
 #include <asteroid/scheduler.h>
 #include <asteroid/arch.h>
 
+#define CR3_ADDRESS_MASK 0x000FFFFFFFFFF000ULL
+
 typedef enum {
     TASK_UNUSED = 0,
     TASK_READY,
@@ -14,6 +16,7 @@ typedef enum {
 typedef struct {
     uintptr_t stack_pointer;
     uintptr_t kernel_stack_top;
+    uint64_t address_space_root;
     asteroid_task_entry_t entry;
     void *argument;
     task_state_t state;
@@ -25,6 +28,17 @@ static uint8_t task_stacks[ASTEROID_SCHEDULER_MAX_TASKS - 1U][ASTEROID_TASK_STAC
 static task_t *current_task;
 static uint32_t task_count;
 static bool initialized;
+static uint64_t kernel_address_space_root;
+
+static inline uint64_t read_cr3_root(void) {
+    uint64_t value;
+    __asm__ volatile ("mov %%cr3, %0" : "=r"(value));
+    return value & CR3_ADDRESS_MASK;
+}
+
+static inline void write_cr3_root(uint64_t root) {
+    __asm__ volatile ("mov %0, %%cr3" : : "r"(root) : "memory");
+}
 
 extern void asteroid_context_switch(uintptr_t *old_stack_pointer,
                                     uintptr_t new_stack_pointer);
@@ -60,12 +74,15 @@ bool asteroid_scheduler_init(void) {
     for (uint32_t i = 0; i < ASTEROID_SCHEDULER_MAX_TASKS; i++) {
         tasks[i].stack_pointer = 0;
         tasks[i].kernel_stack_top = 0;
+        tasks[i].address_space_root = 0;
         tasks[i].entry = NULL;
         tasks[i].argument = NULL;
         tasks[i].state = TASK_UNUSED;
     }
     /* Slot zero represents the boot thread and its live kernel stack. */
     tasks[0].state = TASK_RUNNING;
+    kernel_address_space_root = read_cr3_root();
+    tasks[0].address_space_root = kernel_address_space_root;
     tasks[0].kernel_stack_top = asteroid_tss_get_kernel_stack();
     current_task = &tasks[0];
     task_count = 1;
@@ -89,6 +106,7 @@ int asteroid_scheduler_create(asteroid_task_entry_t entry, void *argument) {
 
         tasks[i].stack_pointer = (uintptr_t)stack;
         tasks[i].kernel_stack_top = top;
+        tasks[i].address_space_root = kernel_address_space_root;
         tasks[i].entry = entry;
         tasks[i].argument = argument;
         tasks[i].state = TASK_READY;
@@ -114,6 +132,13 @@ void asteroid_scheduler_yield(void) {
         return;
     }
 
+    if (next->address_space_root == 0) {
+        previous->state = TASK_RUNNING;
+        return;
+    }
+    if (read_cr3_root() != next->address_space_root)
+        write_cr3_root(next->address_space_root);
+
     next->state = TASK_RUNNING;
     current_task = next;
     asteroid_tss_set_kernel_stack(next->kernel_stack_top);
@@ -128,6 +153,27 @@ bool asteroid_scheduler_set_kernel_stack(uint32_t task_id, uintptr_t stack_top) 
     tasks[task_id].kernel_stack_top = stack_top;
     if (&tasks[task_id] == current_task) asteroid_tss_set_kernel_stack(stack_top);
     return true;
+}
+
+bool asteroid_scheduler_set_address_space(uint32_t task_id, uint64_t root_physical) {
+    if (!initialized || task_id >= ASTEROID_SCHEDULER_MAX_TASKS ||
+        root_physical == 0 || (root_physical & 0xFFFULL) != 0 ||
+        tasks[task_id].state == TASK_UNUSED ||
+        tasks[task_id].state == TASK_TERMINATED) return false;
+    tasks[task_id].address_space_root = root_physical;
+    if (&tasks[task_id] == current_task && read_cr3_root() != root_physical)
+        write_cr3_root(root_physical);
+    return true;
+}
+
+uint64_t asteroid_scheduler_current_address_space_root(void) {
+    if (!initialized || current_task == NULL) return 0;
+    return current_task->address_space_root;
+}
+
+uint64_t asteroid_scheduler_hardware_address_space_root(void) {
+    if (!initialized) return 0;
+    return read_cr3_root();
 }
 
 uintptr_t asteroid_scheduler_current_kernel_stack_top(void) {

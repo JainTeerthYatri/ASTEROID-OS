@@ -4,6 +4,7 @@
 #include <asteroid/process.h>
 #include <asteroid/heap.h>
 #include <asteroid/scheduler.h>
+#include <asteroid/address_space.h>
 
 typedef struct {
     asteroid_process_info_t info;
@@ -13,6 +14,7 @@ typedef struct {
     void *kernel_stack;
     uintptr_t kernel_stack_top;
     uintptr_t user_return_rsp;
+    asteroid_address_space_t address_space;
 } process_t;
 
 static process_t processes[ASTEROID_PROCESS_MAX];
@@ -62,6 +64,9 @@ bool asteroid_process_init(void) {
         processes[i].kernel_stack = NULL;
         processes[i].kernel_stack_top = 0;
         processes[i].user_return_rsp = 0;
+        processes[i].address_space.root = NULL;
+        processes[i].address_space.root_physical = 0;
+        processes[i].address_space.initialized = false;
     }
 
     process_t *kernel = &processes[0];
@@ -93,14 +98,26 @@ asteroid_pid_t asteroid_process_create(const char *name,
     void *kernel_stack = asteroid_kmalloc(ASTEROID_PROCESS_KERNEL_STACK_SIZE);
     if (kernel_stack == NULL) return 0;
 
+    process->address_space.root = NULL;
+    process->address_space.root_physical = 0;
+    process->address_space.initialized = false;
+    if (!asteroid_address_space_create(&process->address_space)) {
+        (void)asteroid_kfree(kernel_stack);
+        return 0;
+    }
+
     uintptr_t kernel_stack_top =
         ((uintptr_t)kernel_stack + ASTEROID_PROCESS_KERNEL_STACK_SIZE) & ~(uintptr_t)0xFULL;
     int slot = asteroid_scheduler_create(process_trampoline, process);
     if (slot < 1) {
+        (void)asteroid_address_space_destroy(&process->address_space, true);
         (void)asteroid_kfree(kernel_stack);
         return 0;
     }
-    if (!asteroid_scheduler_set_kernel_stack((uint32_t)slot, kernel_stack_top)) {
+    if (!asteroid_scheduler_set_kernel_stack((uint32_t)slot, kernel_stack_top) ||
+        !asteroid_scheduler_set_address_space((uint32_t)slot,
+            asteroid_address_space_root_physical(&process->address_space))) {
+        (void)asteroid_address_space_destroy(&process->address_space, true);
         (void)asteroid_kfree(kernel_stack);
         return 0;
     }
@@ -132,6 +149,12 @@ asteroid_pid_t asteroid_process_current_pid(void) {
 uintptr_t asteroid_process_kernel_stack_top(asteroid_pid_t pid) {
     process_t *process = find_by_pid(pid);
     return process == NULL ? 0 : process->kernel_stack_top;
+}
+
+uint64_t asteroid_process_address_space_root(asteroid_pid_t pid) {
+    process_t *process = find_by_pid(pid);
+    return process == NULL ? 0 :
+        asteroid_address_space_root_physical(&process->address_space);
 }
 
 uintptr_t *asteroid_process_user_return_rsp_slot(void) {

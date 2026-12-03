@@ -24,6 +24,7 @@ uint64_t asteroid_address_space_translate(const asteroid_address_space_t *space,
                                           uint64_t virtual_address);
 bool asteroid_address_space_is_user_accessible(
     const asteroid_address_space_t *space, uint64_t virtual_address);
+uint64_t asteroid_address_space_root_physical(const asteroid_address_space_t *space);
 bool asteroid_address_space_switch(asteroid_address_space_t *space);
 bool asteroid_address_space_switch_kernel(void);
 bool asteroid_address_space_destroy(asteroid_address_space_t *space,

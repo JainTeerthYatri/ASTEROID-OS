@@ -33,6 +33,7 @@ asteroid_pid_t asteroid_process_create(const char *name,
                                        void *argument);
 asteroid_pid_t asteroid_process_current_pid(void);
 uintptr_t asteroid_process_kernel_stack_top(asteroid_pid_t pid);
+uint64_t asteroid_process_address_space_root(asteroid_pid_t pid);
 uintptr_t *asteroid_process_user_return_rsp_slot(void);
 uint32_t asteroid_process_count(void);
 bool asteroid_process_get_info(asteroid_pid_t pid,
