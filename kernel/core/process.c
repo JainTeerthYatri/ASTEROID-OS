@@ -10,7 +10,6 @@
 #include <asteroid/arch.h>
 #include <asteroid/elf.h>
 #include <asteroid/vfs.h>
-#include <asteroid/serial.h>
 
 typedef struct {
     asteroid_process_info_t info;
