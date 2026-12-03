@@ -130,18 +130,30 @@ static bool header_checksum_valid(const tar_header_t *header) {
     return sum == expected;
 }
 
+static void clear_mount_nodes(void) {
+    for (size_t i = 0; i < node_count; i++) {
+        if (nodes[i].type == ASTEROID_VFS_REGULAR && nodes[i].data != NULL)
+            (void)asteroid_kfree((void *)nodes[i].data);
+        nodes[i].data = NULL;
+        nodes[i].size = 0;
+        nodes[i].path[0] = '\0';
+    }
+    node_count = 0;
+    mounted = false;
+}
+
 bool asteroid_vfs_mount_tar(asteroid_block_device_t *device) {
     if (mounted || device == NULL || device->read_sectors == NULL ||
         device->sector_size != TAR_BLOCK || device->sector_count == 0) return false;
     static uint8_t sector[TAR_BLOCK];
-    node_count = 0;
+    clear_mount_nodes();
     if (!add_node("/", ASTEROID_VFS_DIRECTORY, NULL, 0)) return false;
 
     uint64_t sector = 0;
     uint8_t sector_buffer[TAR_BLOCK];
     bool terminated = false;
     while (sector < device->sector_count) {
-        if (!device->read_sectors(device, sector, 1, sector_buffer)) return false;
+        if (!device->read_sectors(device, sector, 1, sector_buffer)) goto fail;
         if (zero_block(sector_buffer)) { terminated = true; break; }
         tar_header_t header;
         for (size_t i = 0; i < sizeof(header); i++)
@@ -149,10 +161,10 @@ bool asteroid_vfs_mount_tar(asteroid_block_device_t *device) {
         if (!header_checksum_valid(&header) ||
             !(header.magic[0] == 'u' && header.magic[1] == 's' &&
               header.magic[2] == 't' && header.magic[3] == 'a' &&
-              header.magic[4] == 'r')) return false;
+              header.magic[4] == 'r')) goto fail;
         uint64_t file_size = 0;
         if (!parse_octal(header.size, sizeof(header.size), &file_size) ||
-            file_size > TAR_MAX_FILE_SIZE) return false;
+            file_size > TAR_MAX_FILE_SIZE) goto fail;
 
         char path[ASTEROID_VFS_PATH_MAX];
         char combined[ASTEROID_VFS_PATH_MAX];
@@ -160,10 +172,10 @@ bool asteroid_vfs_mount_tar(asteroid_block_device_t *device) {
         while (prefix_len < sizeof(header.prefix) && header.prefix[prefix_len]) prefix_len++;
         size_t name_len = 0;
         while (name_len < sizeof(header.name) && header.name[name_len]) name_len++;
-        if (name_len == 0) return false;
+        if (name_len == 0) goto fail;
         size_t out = 0;
         if (prefix_len) {
-            if (prefix_len + 1U + name_len >= sizeof(combined)) return false;
+            if (prefix_len + 1U + name_len >= sizeof(combined)) goto fail;
             for (size_t i = 0; i < prefix_len; i++) combined[out++] = header.prefix[i];
             combined[out++] = '/';
         }
@@ -171,32 +183,32 @@ bool asteroid_vfs_mount_tar(asteroid_block_device_t *device) {
         combined[out] = '\0';
         size_t start = 0;
         while (start < out && combined[start] == '/') start++;
-        if (start == out) return false;
+        if (start == out) goto fail;
         path[0] = '/';
         size_t path_len = 1;
         for (size_t i = start; i < out; i++) path[path_len++] = combined[i];
         if (path_len > 1 && path[path_len - 1U] == '/') path_len--;
         path[path_len] = '\0';
-        if (!valid_path(path)) return false;
+        if (!valid_path(path)) goto fail;
 
         uint64_t data_sector = sector + 1U;
         uint64_t data_sectors = (file_size + TAR_BLOCK - 1U) / TAR_BLOCK;
         if (data_sector > device->sector_count ||
-            data_sectors > device->sector_count - data_sector) return false;
+            data_sectors > device->sector_count - data_sector) goto fail;
         asteroid_vfs_type_t type;
         if (header.typeflag == '5') type = ASTEROID_VFS_DIRECTORY;
         else if (header.typeflag == '\0' || header.typeflag == '0') type = ASTEROID_VFS_REGULAR;
-        else return false;
+        else goto fail;
         uint8_t *data = NULL;
         if (type == ASTEROID_VFS_REGULAR && file_size != 0) {
             data = (uint8_t *)asteroid_kmalloc((size_t)file_size);
-            if (data == NULL) return false;
+            if (data == NULL) goto fail;
             uint64_t remaining = file_size;
             size_t copied = 0;
             for (uint64_t s = 0; s < data_sectors; s++) {
                 if (!device->read_sectors(device, data_sector + s, 1, sector_buffer)) {
                     (void)asteroid_kfree(data);
-                    return false;
+                    goto fail;
                 }
                 size_t chunk = remaining < TAR_BLOCK ? (size_t)remaining : TAR_BLOCK;
                 for (size_t b = 0; b < chunk; b++) data[copied + b] = sector_buffer[b];
@@ -207,13 +219,17 @@ bool asteroid_vfs_mount_tar(asteroid_block_device_t *device) {
         if (!add_parent_directories(path) ||
             !add_node(path, type, data, file_size)) {
             if (data != NULL) (void)asteroid_kfree(data);
-            return false;
+            goto fail;
         }
         sector = data_sector + data_sectors;
     }
-    if (!terminated) return false;
+    if (!terminated) goto fail;
     mounted = true;
     return true;
+
+fail:
+    clear_mount_nodes();
+    return false;
 }
 
 bool asteroid_vfs_is_mounted(void) { return mounted; }
