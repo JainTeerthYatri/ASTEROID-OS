@@ -163,6 +163,15 @@ asteroid_isr_stub_table:
 .global asteroid_enter_user_mode
 .type asteroid_enter_user_mode, @function
 asteroid_enter_user_mode:
+    /* The user task can change every general-purpose register. Preserve the
+       kernel caller's callee-saved set on its saved return stack so the
+       trampoline resumes the C caller with the SysV ABI intact. */
+    pushq %rbp
+    pushq %rbx
+    pushq %r12
+    pushq %r13
+    pushq %r14
+    pushq %r15
     movq %rsp, (%rdx)
     pushq $0x1B
     pushq %rsi
@@ -178,9 +187,16 @@ asteroid_enter_user_mode:
 .global asteroid_user_return_trampoline
 .type asteroid_user_return_trampoline, @function
 asteroid_user_return_trampoline:
-    /* The rewritten IRETQ frame includes the saved kernel RSP/SS.
-       In 64-bit mode QEMU restores that stack while completing this return.
-       The original call return address is therefore already at (%rsp). */
+    /* SYS_EXIT passes the saved kernel-RSP slot in RDI. The syscall arrived
+       on the TSS interrupt stack, so restore the suspended scheduler/C stack
+       explicitly before popping the caller's callee-saved registers. */
+    movq (%rdi), %rsp
+    popq %r15
+    popq %r14
+    popq %r13
+    popq %r12
+    popq %rbx
+    popq %rbp
     ret
 .size asteroid_user_return_trampoline, . - asteroid_user_return_trampoline
 

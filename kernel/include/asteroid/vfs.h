@@ -33,6 +33,8 @@ bool asteroid_vfs_is_mounted(void);
 bool asteroid_vfs_stat(const char *path, asteroid_vfs_stat_t *status);
 bool asteroid_vfs_read(const char *path, uint64_t offset,
                        void *buffer, size_t length, size_t *read_out);
+bool asteroid_vfs_write(const char *path, const void *buffer, size_t length);
+bool asteroid_vfs_delete(const char *path);
 bool asteroid_vfs_read_all(const char *path, void *buffer,
                            size_t capacity, size_t *read_out);
 size_t asteroid_vfs_list(const char *path, asteroid_vfs_dirent_t *entries,

@@ -2,6 +2,8 @@
 #define ASTEROID_SYSCALL_H
 #include <stdint.h>
 #include <stdbool.h>
+
+#define ASTEROID_SYSCALL_WRITEFILE_MAX 4000U
 typedef enum {
     ASTEROID_SYS_GETPID = 0,
     ASTEROID_SYS_TICKS = 1,
@@ -11,7 +13,9 @@ typedef enum {
     ASTEROID_SYS_READ = 5,
     ASTEROID_SYS_LS = 6,
     ASTEROID_SYS_CAT = 7,
-    ASTEROID_SYS_COUNT = 8
+    ASTEROID_SYS_WRITEFILE = 8,
+    ASTEROID_SYS_DELETEFILE = 9,
+    ASTEROID_SYS_COUNT = 10
 } asteroid_syscall_number_t;
 void asteroid_syscall_init(void);
 void asteroid_syscall_dispatch(void *interrupt_frame);

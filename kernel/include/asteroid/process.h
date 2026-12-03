@@ -6,7 +6,7 @@
 #include <asteroid/scheduler.h>
 #define ASTEROID_PROCESS_MAX ASTEROID_SCHEDULER_MAX_TASKS
 #define ASTEROID_PROCESS_NAME_MAX 24U
-#define ASTEROID_PROCESS_KERNEL_STACK_SIZE 2048U
+#define ASTEROID_PROCESS_KERNEL_STACK_SIZE 4096U
 typedef uint32_t asteroid_pid_t;
 typedef void (*asteroid_process_entry_t)(void *argument);
 typedef enum { ASTEROID_PROCESS_UNUSED=0, ASTEROID_PROCESS_READY, ASTEROID_PROCESS_RUNNING, ASTEROID_PROCESS_EXITED } asteroid_process_state_t;

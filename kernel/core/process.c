@@ -11,6 +11,9 @@
 #include <asteroid/elf.h>
 #include <asteroid/vfs.h>
 
+#define PROCESS_STACK_GUARD_SIZE 64U
+#define PROCESS_STACK_GUARD_BYTE 0xA5U
+
 typedef struct {
     asteroid_process_info_t info;
     uint32_t scheduler_slot;
@@ -29,6 +32,21 @@ static process_t processes[ASTEROID_PROCESS_MAX];
 static uint32_t process_total;
 static asteroid_pid_t next_pid;
 static bool initialized;
+
+static void initialize_process_kernel_stack(void *stack) {
+    uint8_t *bytes = (uint8_t *)stack;
+    for (size_t i = 0; i < ASTEROID_PROCESS_KERNEL_STACK_SIZE; i++) bytes[i] = 0;
+    for (size_t i = 0; i < PROCESS_STACK_GUARD_SIZE; i++)
+        bytes[i] = PROCESS_STACK_GUARD_BYTE;
+}
+
+static bool process_kernel_stack_guard_intact(const void *stack) {
+    const uint8_t *bytes = (const uint8_t *)stack;
+    if (stack == NULL) return false;
+    for (size_t i = 0; i < PROCESS_STACK_GUARD_SIZE; i++)
+        if (bytes[i] != PROCESS_STACK_GUARD_BYTE) return false;
+    return true;
+}
 
 static void copy_name(char *destination, const char *source) {
     uint32_t i = 0;
@@ -142,10 +160,11 @@ static asteroid_pid_t create_process_internal(const char *name,
     process_t *process = find_unused_process();
     if (process == NULL) return 0;
 
-    void *kernel_stack = asteroid_kmalloc(ASTEROID_PROCESS_KERNEL_STACK_SIZE);
+    void *kernel_stack = asteroid_pmm_alloc_page();
     if (kernel_stack == NULL) return 0;
+    initialize_process_kernel_stack(kernel_stack);
     if (!asteroid_address_space_create(&process->address_space)) {
-        (void)asteroid_kfree(kernel_stack);
+        (void)asteroid_pmm_free_page(kernel_stack);
         return 0;
     }
 
@@ -194,7 +213,7 @@ static asteroid_pid_t create_process_internal(const char *name,
         &process->scheduler_slot);
     if (slot < 1) {
         (void)asteroid_address_space_destroy(&process->address_space, true);
-        (void)asteroid_kfree(kernel_stack);
+        (void)asteroid_pmm_free_page(kernel_stack);
         reset_process_record(process);
         return 0;
     }
@@ -213,7 +232,7 @@ user_setup_failed:
         if (stack_page != NULL) (void)asteroid_pmm_free_page(stack_page);
         (void)asteroid_address_space_destroy(&process->address_space, true);
     }
-    (void)asteroid_kfree(kernel_stack);
+    (void)asteroid_pmm_free_page(kernel_stack);
     reset_process_record(process);
     return 0;
 }
@@ -242,17 +261,18 @@ asteroid_pid_t asteroid_process_create_elf_with_args(const char *name,
     if (!initialized || image == NULL || image_size == 0 || next_pid == 0) return 0;
     process_t *process = find_unused_process();
     if (process == NULL) return 0;
-    void *kernel_stack = asteroid_kmalloc(ASTEROID_PROCESS_KERNEL_STACK_SIZE);
+    void *kernel_stack = asteroid_pmm_alloc_page();
     if (kernel_stack == NULL) return 0;
+    initialize_process_kernel_stack(kernel_stack);
     if (!asteroid_address_space_create(&process->address_space)) {
-        (void)asteroid_kfree(kernel_stack);
+        (void)asteroid_pmm_free_page(kernel_stack);
         return 0;
     }
     uintptr_t entry = 0, user_stack = 0;
     if (!asteroid_elf64_load_with_args(&process->address_space, image, image_size,
                                       argv, envp, &entry, &user_stack)) {
         (void)asteroid_address_space_destroy(&process->address_space, true);
-        (void)asteroid_kfree(kernel_stack);
+        (void)asteroid_pmm_free_page(kernel_stack);
         reset_process_record(process);
         return 0;
     }
@@ -273,7 +293,7 @@ asteroid_pid_t asteroid_process_create_elf_with_args(const char *name,
         !asteroid_address_space_write(&process->address_space, stack_probe,
                                       &stack_original, 1U)) {
         (void)asteroid_address_space_destroy(&process->address_space, true);
-        (void)asteroid_kfree(kernel_stack);
+        (void)asteroid_pmm_free_page(kernel_stack);
         reset_process_record(process);
         return 0;
     }
@@ -298,7 +318,7 @@ asteroid_pid_t asteroid_process_create_elf_with_args(const char *name,
         &process->scheduler_slot);
     if (slot < 1) {
         (void)asteroid_address_space_destroy(&process->address_space, true);
-        (void)asteroid_kfree(kernel_stack);
+        (void)asteroid_pmm_free_page(kernel_stack);
         reset_process_record(process);
         return 0;
     }
@@ -328,10 +348,13 @@ int32_t asteroid_process_wait(asteroid_pid_t pid, int32_t *exit_code) {
     process_t *process = find_by_pid(pid);
     asteroid_pid_t parent = asteroid_process_current_pid();
     if (process == NULL || process->info.parent_pid != parent) return -10;
-    if (process->info.state != ASTEROID_PROCESS_EXITED ||
-        process->scheduler_slot == UINT32_MAX ||
-        !asteroid_scheduler_task_is_terminated(process->scheduler_slot))
+    if (process->info.state != ASTEROID_PROCESS_EXITED) return -11;
+    if (process->scheduler_slot == UINT32_MAX) {
         return -11;
+    }
+    if (!asteroid_scheduler_task_is_terminated(process->scheduler_slot)) {
+        return -11;
+    }
     *exit_code = process->info.exit_code;
     if (!asteroid_process_reap(pid)) return -11;
     return 0;
@@ -401,23 +424,29 @@ bool asteroid_process_reap(asteroid_pid_t pid) {
     process_t *process = find_by_pid(pid);
     if (process == NULL || process->info.state != ASTEROID_PROCESS_EXITED ||
         process->scheduler_slot == UINT32_MAX ||
-        !asteroid_scheduler_task_is_terminated(process->scheduler_slot))
+        !asteroid_scheduler_task_is_terminated(process->scheduler_slot)) {
         return false;
+    }
 
     uint64_t root = asteroid_address_space_root_physical(&process->address_space);
     if (root == 0 || asteroid_scheduler_hardware_address_space_root() == root ||
-        asteroid_scheduler_current_address_space_root() == root)
+        asteroid_scheduler_current_address_space_root() == root) {
         return false;
+    }
 
     /* The scheduler has switched away from this task; its private CR3 and
        privilege-transition stack are no longer active on this CPU. */
     if (process->kernel_stack != NULL) {
-        if (!asteroid_kfree(process->kernel_stack))
+        if (!process_kernel_stack_guard_intact(process->kernel_stack)) {
+            asteroid_serial_write("ASTEROID OS: PROCESS_KERNEL_STACK_OVERFLOW_DETECTED\\r\\n");
             return false;
+        }
+        if (!asteroid_pmm_free_page(process->kernel_stack)) return false;
         process->kernel_stack = NULL;
     }
-    if (!asteroid_address_space_destroy(&process->address_space, true))
+    if (!asteroid_address_space_destroy(&process->address_space, true)) {
         return false;
+    }
 
     reset_process_record(process);
     if (process_total > 1U) process_total--;

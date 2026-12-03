@@ -561,6 +561,46 @@ void kmain(void) {
         halt_forever();
     }
     asteroid_serial_write("ASTEROID OS: PERSISTFS_BOUNDS_REPLACE_DELETE_OK\r\n");
+    static const char vfs_payload[] = "persistent-vfs-ok";
+    static char vfs_readback[sizeof(vfs_payload)];
+    size_t vfs_read = 0;
+    asteroid_vfs_stat_t vfs_status;
+    static asteroid_vfs_dirent_t data_entries[8];
+    bool found_vfs_file = false;
+    if (!asteroid_vfs_write("/data/vfs-smoke.txt", vfs_payload,
+                            sizeof(vfs_payload) - 1U) ||
+        !asteroid_vfs_stat("/data/vfs-smoke.txt", &vfs_status) ||
+        vfs_status.type != ASTEROID_VFS_REGULAR ||
+        vfs_status.size != sizeof(vfs_payload) - 1U ||
+        !asteroid_vfs_read_all("/data/vfs-smoke.txt", vfs_readback,
+                               sizeof(vfs_readback), &vfs_read) ||
+        vfs_read != sizeof(vfs_payload) - 1U) {
+        asteroid_serial_write("ASTEROID OS: PERSISTFS_VFS_WRITE_READ_FAILED\r\n");
+        halt_forever();
+    }
+    for (size_t i = 0; i < sizeof(vfs_payload) - 1U; i++) {
+        if (vfs_readback[i] != vfs_payload[i]) {
+            asteroid_serial_write("ASTEROID OS: PERSISTFS_VFS_CONTENT_FAILED\r\n");
+            halt_forever();
+        }
+    }
+    size_t data_count = asteroid_vfs_list("/data", data_entries, 8U);
+    if (data_count == 0) {
+        asteroid_serial_write("ASTEROID OS: PERSISTFS_VFS_LIST_FAILED\r\n");
+        halt_forever();
+    }
+    for (size_t i = 0; i < data_count; i++) {
+        if (data_entries[i].name[0] == 'v' &&
+            data_entries[i].name[1] == 'f' &&
+            data_entries[i].name[2] == 's' &&
+            data_entries[i].name[3] == '-') found_vfs_file = true;
+    }
+    if (!found_vfs_file || !asteroid_vfs_delete("/data/vfs-smoke.txt") ||
+        asteroid_vfs_stat("/data/vfs-smoke.txt", &vfs_status)) {
+        asteroid_serial_write("ASTEROID OS: PERSISTFS_VFS_DELETE_FAILED\r\n");
+        halt_forever();
+    }
+    asteroid_serial_write("ASTEROID OS: PERSISTFS_VFS_INTEGRATION_OK\r\n");
     } /* persistent_storage_available */
 
 
@@ -594,15 +634,16 @@ void kmain(void) {
     }
     asteroid_serial_write("ASTEROID OS: HEAP_FREE_COALESCE_OK\r\n");
 
+    uint64_t heap_baseline_arenas = asteroid_heap_arena_count();
     void *large_a = asteroid_kmalloc(3000);
     void *large_b = asteroid_kmalloc(3000);
     if (large_a == NULL || large_b == NULL ||
-        asteroid_heap_arena_count() < 2) {
+        asteroid_heap_arena_count() <= heap_baseline_arenas) {
         asteroid_serial_write("ASTEROID OS: HEAP_MULTI_ARENA_FAILED\r\n");
         halt_forever();
     }
     if (!asteroid_kfree(large_a) || !asteroid_kfree(large_b) ||
-        asteroid_heap_arena_count() != 1) {
+        asteroid_heap_arena_count() != heap_baseline_arenas) {
         asteroid_serial_write("ASTEROID OS: HEAP_ARENA_RECLAIM_FAILED\r\n");
         halt_forever();
     }
@@ -1253,20 +1294,36 @@ void kmain(void) {
         halt_forever();
     }
     asteroid_process_info_t shell_info;
+    int32_t shell_test_status = -999;
+    int wait_result = -999;
+    bool shell_test_reaped = false;
     uint64_t shell_test_deadline = asteroid_timer_ticks() + 300U;
     __asm__ volatile("sti" : : : "memory");
     while (asteroid_timer_ticks() < shell_test_deadline) {
         if (asteroid_process_get_info(shell_test_pid, &shell_info) &&
-            shell_info.state == ASTEROID_PROCESS_EXITED) break;
+            shell_info.state == ASTEROID_PROCESS_EXITED) {
+            /* EXITED is published before the scheduler task has completed its
+               trampoline. Wait/reap only after the scheduler reports it dead. */
+            wait_result = asteroid_process_wait(shell_test_pid, &shell_test_status);
+            if (wait_result == 0) {
+                shell_test_reaped = true;
+                break;
+            }
+        }
         __asm__ volatile("hlt" : : : "memory");
     }
     __asm__ volatile("cli" : : : "memory");
-    int32_t shell_test_status = -999;
-    if (!asteroid_process_get_info(shell_test_pid, &shell_info) ||
-        shell_info.state != ASTEROID_PROCESS_EXITED || shell_info.exit_code != 0 ||
-        asteroid_process_wait(shell_test_pid, &shell_test_status) != 0 ||
-        shell_test_status != 0) {
-        asteroid_serial_write("ASTEROID OS: USER_SHELL_TEST_FAILED\r\n");
+    if (!shell_test_reaped) {
+        if (wait_result == -10)
+            asteroid_serial_write("ASTEROID OS: USER_SHELL_WAIT_PARENT_FAILED\r\n");
+        else if (wait_result == -11)
+            asteroid_serial_write("ASTEROID OS: USER_SHELL_WAIT_TASK_NOT_TERMINATED\r\n");
+        else
+            asteroid_serial_write("ASTEROID OS: USER_SHELL_WAIT_TIMEOUT\r\n");
+        halt_forever();
+    }
+    if (shell_test_status != 0) {
+        asteroid_serial_write("ASTEROID OS: USER_SHELL_EXIT_CODE_FAILED\r\n");
         halt_forever();
     }
     asteroid_serial_write("ASTEROID OS: USER_SHELL_SELF_TEST_OK\r\n");
