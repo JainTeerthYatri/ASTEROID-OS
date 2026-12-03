@@ -2,18 +2,32 @@ name: ASTEROID OS Boot Pipeline
 
 on:
   push:
-    branches: [main, ring3-cleanroom]
+    branches:
+      - main
+      - ring3-cleanroom
+      - ring3-address-space
+      - ring3-experiment-backup
+      - stage3b-process-address-spaces
+      - stage3c-ring3-process-execution
+      - stage3d-user-runtime
+      - stage3e-filesystem-storage
+      - stage3f-user-shell
+      - backup/ring3-cleanroom-stable-2026-12-03
+      - integration/stage3c-3f-mainline
   pull_request:
-    branches: [main]
+    branches: [main, ring3-cleanroom, stage3c-ring3-process-execution, stage3d-user-runtime, stage3e-filesystem-storage, stage3f-user-shell]
   workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
   build-and-boot:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
       - name: Check out ASTEROID OS
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
 
       - name: Install cloud build and test tools
         run: |
@@ -22,7 +36,20 @@ jobs:
 
       - name: Fetch official Limine protocol headers
         run: |
-          git clone --depth 1 https://github.com/Limine-Bootloader/limine-protocol.git kernel/limine-protocol
+          git init kernel/limine-protocol
+          git -C kernel/limine-protocol remote add origin https://github.com/Limine-Bootloader/limine-protocol.git
+          git -C kernel/limine-protocol fetch --depth 1 origin 877c2d4c50e170575f8b8e7fbf7b8fa89b1dc157
+          git -C kernel/limine-protocol checkout --detach FETCH_HEAD
+
+      - name: Build filesystem smoke executable and initramfs
+        run: |
+          mkdir -p build rootfs/bin
+          x86_64-linux-gnu-gcc -c -m64 -ffreestanding -fno-pic -fno-pie tests/user/fs_smoke.S -o build/fs-smoke.o
+          x86_64-linux-gnu-ld -nostdlib -static -z max-page-size=0x1000 -T tests/user/fs-smoke.ld -o rootfs/bin/fs-smoke.elf build/fs-smoke.o
+          x86_64-linux-gnu-gcc -c -Os -std=gnu11 -Wall -Wextra -Werror -ffreestanding -fno-stack-protector -fno-pic -fno-pie -fno-builtin -m64 -march=x86-64 -mno-red-zone -mno-mmx -mno-sse -mno-sse2 -mcmodel=small tests/user/shell.c -o build/shell.o
+          x86_64-linux-gnu-ld -nostdlib -static -z max-page-size=0x1000 -T tests/user/shell.ld -o rootfs/bin/asteroid-sh.elf build/shell.o
+          tar --format=ustar -C rootfs -cf build/initramfs.tar etc bin
+          test -s build/initramfs.tar
 
       - name: Build production kernel
         run: make -f kernel/Makefile CC=x86_64-linux-gnu-gcc LD=x86_64-linux-gnu-ld
@@ -35,7 +62,8 @@ jobs:
       - name: Build Limine host utility
         run: |
           mkdir -p tools/limine
-          curl -fL https://github.com/Limine-Bootloader/Limine/releases/latest/download/limine-binary.tar.gz -o /tmp/limine-binary.tar.gz
+          curl -fL https://github.com/Limine-Bootloader/Limine/releases/download/v12.11.3/limine-binary.tar.gz -o /tmp/limine-binary.tar.gz
+          echo "1bd3116e73f58024abd4b288e6045aa5b2b74a3be5326820c7b06a0a9a6d30e6  /tmp/limine-binary.tar.gz" | sha256sum --check -
           tar -xzf /tmp/limine-binary.tar.gz -C tools/limine --strip-components=1
           make -C tools/limine
           find tools/limine -maxdepth 3 -type f -print
@@ -57,8 +85,12 @@ jobs:
             local root="iso_root-$label"
             local iso="build/asteroid-$label.iso"
             local log="build/$label-serial.log"
+            local log2="build/$label-reboot-serial.log"
+            local disk="build/$label-persistent.img"
+            truncate -s 16M "$disk"
 
             mkdir -p "$root/boot/limine" "$root/EFI/BOOT"
+            cp build/initramfs.tar "$root/boot/initramfs.tar"
             cp "$kernel" "$root/boot/asteroid-kernel.elf"
             cp boot/limine.conf "$root/limine.conf"
             cp tools/limine/limine-bios.sys tools/limine/limine-bios-cd.bin tools/limine/limine-uefi-cd.bin "$root/boot/limine/"
@@ -73,8 +105,10 @@ jobs:
             set +e
             timeout 10s qemu-system-x86_64 \
               -machine pc -cpu qemu64,-apic -m 512M -cdrom "$iso" -boot d \
+              -drive "file=$disk,format=raw,if=ide,index=0" \
               -display none -serial "file:$log" -monitor none \
-              -no-reboot -no-shutdown
+              -no-reboot -no-shutdown \
+              -d int,cpu_reset,guest_errors -D "build/$label-qemu-trace.log"
             qemu_status=$?
             set -e
             cat "$log"
@@ -87,6 +121,8 @@ jobs:
             grep -q "ASTEROID OS: VMM_MAP_TRANSLATE_OK" "$log"
             grep -q "ASTEROID OS: VMM_UNMAP_OK" "$log"
             grep -q "ASTEROID OS: USER_PAGE_PERMISSION_TEST_OK" "$log"
+            grep -q "ASTEROID OS: ADDRESS_SPACE_INIT_OK" "$log"
+            grep -q "ASTEROID OS: ADDRESS_SPACE_ISOLATION_OK" "$log"
             grep -q "ASTEROID OS: HEAP_INIT_OK" "$log"
             grep -q "ASTEROID OS: HEAP_BASIC_ALLOC_OK" "$log"
             grep -q "ASTEROID OS: HEAP_FREE_COALESCE_OK" "$log"
@@ -105,14 +141,66 @@ jobs:
             grep -q "ASTEROID OS: PROCESS_KERNEL_STACKS_UNIQUE_OK" "$log"
             grep -q "ASTEROID OS: PROCESS_KERNEL_STACK_SWITCH_OK" "$log"
             grep -q "ASTEROID OS: PROCESS_LIFECYCLE_OK" "$log"
+            grep -q "ASTEROID OS: PROCESS_ADDRESS_SPACES_UNIQUE_OK" "$log"
+            grep -q "ASTEROID OS: PROCESS_ADDRESS_SPACE_SWITCH_OK" "$log"
             grep -q "ASTEROID OS: RING3_ENTERED_CPL3_OK" "$log"
             grep -q "ASTEROID OS: RING3_SYSCALL_EXIT_RETURN_OK" "$log"
+            grep -q "ASTEROID OS: RING3_PROCESS_SPACES_READY_OK" "$log"
+            grep -q "ASTEROID OS: RING3_PROCESS_EXECUTION_OK" "$log"
+            grep -q "ASTEROID OS: PROCESS_REAP_KERNEL_OK" "$log"
+            grep -q "ASTEROID OS: RING3_PROCESS_REAP_OK" "$log"
+            grep -q "ASTEROID OS: PROCESS_REUSE_STRESS_OK" "$log"
+            grep -q "ASTEROID OS: RING3_FAULT_ISOLATION_OK" "$log"
+            grep -q "ASTEROID OS: SCHEDULER_ACCOUNTING_OK" "$log"
+            grep -q "ASTEROID OS: PROCESS_CAPACITY_STRESS_OK" "$log"
+            grep -q "ASTEROID OS: PROCESS_CREATE_ROLLBACK_OK" "$log"
+            grep -q "ASTEROID OS: ELF64_LOAD_EXECUTION_OK" "$log"
+            grep -q "ASTEROID OS: ELF_REJECTION_ROLLBACK_OK" "$log"
+            grep -q "ASTEROID OS: ELF_ARGV_ENVP_OK" "$log"
+            grep -q "ASTEROID OS: ELF_MULTI_PROCESS_ISOLATION_OK" "$log"
+            grep -q "ASTEROID OS: WAITPID_REAP_OK" "$log"
+            grep -q "ASTEROID OS: WAITPID_SYSCALL_ABI_OK" "$log"
+            grep -q "ASTEROID OS: ELF_MALFORMED_MATRIX_OK" "$log"
+            grep -q "ASTEROID OS: USER_WRITE_PERMISSION_GUARD_OK" "$log"
+            grep -q "ASTEROID OS: RAMDISK_BLOCK_DEVICE_OK" "$log"
+            grep -q "ASTEROID OS: VFS_MOUNT_READ_STAT_OK" "$log"
+            grep -q "ASTEROID OS: VFS_DIRECTORY_LIST_OK" "$log"
+            grep -q "ASTEROID OS: RAMDISK_BOUNDS_OK" "$log"
+            grep -q "ASTEROID OS: VFS_PATH_REJECTION_OK" "$log"
+            grep -q "ASTEROID OS: VFS_ROOT_LIST_OK" "$log"
+            grep -q "ASTEROID OS: VFS_ELF_EXECUTION_OK" "$log"
+            if [ "$label" = "production" ]; then
+              grep -q "ASTEROID OS: USER_SHELL_SELF_TEST_OK" "$log"
+              grep -q "ASTEROID OS: USER_SHELL_READY_OK" "$log"
+              grep -q "ASTEROID OS: USER_SHELL_PROMPT_READY_OK" "$log"
+            fi
             if [ "$qemu_status" -ne 124 ] && [ "$qemu_status" -ne 0 ]; then
               echo "$label QEMU exited unexpectedly with status $qemu_status"
               exit 1
             fi
             grep -q "$expected" "$log"
-            echo "SELF_TEST_PASSED: $label"
+            grep -q "ASTEROID OS: PERSISTFS_FORMAT_WRITE_OK" "$log"
+
+            # Reboot the same virtual machine disk: this must mount the existing
+            # filesystem and read bytes written during the previous boot.
+            set +e
+            timeout 10s qemu-system-x86_64 \
+              -machine pc -cpu qemu64,-apic -m 512M -cdrom "$iso" -boot d \
+              -drive "file=$disk,format=raw,if=ide,index=0" \
+              -display none -serial "file:$log2" -monitor none \
+              -no-reboot -no-shutdown \
+              -d int,cpu_reset,guest_errors -D "build/$label-reboot-qemu-trace.log"
+            reboot_status=$?
+            set -e
+            cat "$log2"
+            if [ "$reboot_status" -ne 124 ] && [ "$reboot_status" -ne 0 ]; then
+              echo "$label reboot QEMU exited unexpectedly with status $reboot_status"
+              exit 1
+            fi
+            grep -q "$expected" "$log2"
+            grep -q "ASTEROID OS: PERSISTFS_REBOOT_READ_OK" "$log2"
+            grep -q "ASTEROID OS: PERSISTFS_BOUNDS_REPLACE_DELETE_OK" "$log2"
+            echo "SELF_TEST_PASSED: $label (fresh format + persistent reboot)"
           }
 
           build_iso_and_test production build/asteroid-kernel.elf "ASTEROID OS: BOOT_OK"
@@ -120,7 +208,7 @@ jobs:
           build_iso_and_test invalid build-invalid/asteroid-kernel.elf "ASTEROID OS: TEST_INVALID_OPCODE_EXCEPTION_OK"
 
       - name: Upload kernels, ISOs, and serial logs
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
           name: asteroid-os-kernel-self-tests
@@ -132,5 +220,18 @@ jobs:
             build/production-serial.log
             build/divide-serial.log
             build/invalid-serial.log
+            build/production-qemu-trace.log
+            build/divide-qemu-trace.log
+            build/invalid-qemu-trace.log
+            build/production-reboot-serial.log
+            build/divide-reboot-serial.log
+            build/invalid-reboot-serial.log
+            build/production-reboot-qemu-trace.log
+            build/divide-reboot-qemu-trace.log
+            build/invalid-reboot-qemu-trace.log
+            build/*-persistent.img
+            build/initramfs.tar
+            rootfs/bin/fs-smoke.elf
+            rootfs/bin/asteroid-sh.elf
           if-no-files-found: error
           retention-days: 7
