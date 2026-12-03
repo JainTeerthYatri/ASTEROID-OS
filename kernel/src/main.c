@@ -777,6 +777,60 @@ void kmain(void) {
         halt_forever();
     }
     asteroid_serial_write("ASTEROID OS: SCHEDULER_ACCOUNTING_OK\r\n");
+    /* Build a minimal in-memory ELF64 executable and launch it as Ring 3. */
+    typedef struct {
+        uint8_t ident[16]; uint16_t type, machine; uint32_t version;
+        uint64_t entry, phoff, shoff; uint32_t flags;
+        uint16_t ehsize, phentsize, phnum, shentsize, shnum, shstrndx;
+    } test_elf_header_t;
+    typedef struct {
+        uint32_t type, flags; uint64_t offset, vaddr, paddr, filesz, memsz, align;
+    } test_elf_program_t;
+    static const uint8_t elf_user_code[] = {
+        0xB8,0,0,0,0,0xCD,0x80, 0xB8,2,0,0,0,0x31,0xFF,0xCD,0x80,0x0F,0x0B
+    };
+    static uint8_t elf_image[0x1000 + sizeof(elf_user_code)];
+    for (uint32_t i = 0; i < sizeof(elf_image); i++) elf_image[i] = 0;
+    test_elf_header_t *elf_header = (test_elf_header_t *)elf_image;
+    elf_header->ident[0]=0x7f; elf_header->ident[1]='E';
+    elf_header->ident[2]='L'; elf_header->ident[3]='F';
+    elf_header->ident[4]=2; elf_header->ident[5]=1; elf_header->ident[6]=1;
+    elf_header->type=2; elf_header->machine=62; elf_header->version=1;
+    elf_header->entry=0x00400000ULL; elf_header->phoff=sizeof(*elf_header);
+    elf_header->ehsize=sizeof(*elf_header);
+    elf_header->phentsize=sizeof(test_elf_program_t); elf_header->phnum=1;
+    test_elf_program_t *elf_program=(test_elf_program_t *)(elf_image+elf_header->phoff);
+    elf_program->type=1; elf_program->flags=5; elf_program->offset=0x1000;
+    elf_program->vaddr=0x00400000ULL; elf_program->filesz=sizeof(elf_user_code);
+    elf_program->memsz=ASTEROID_PAGE_SIZE; elf_program->align=0x1000;
+    for(uint32_t i=0;i<sizeof(elf_user_code);i++)elf_image[0x1000+i]=elf_user_code[i];
+    uint64_t pages_before_elf=asteroid_pmm_free_pages();
+    asteroid_pid_t elf_pid=asteroid_process_create_elf("elf-smoke",elf_image,sizeof(elf_image));
+    if(elf_pid<2U){asteroid_serial_write("ASTEROID OS: ELF_LOAD_CREATE_FAILED\r\n");halt_forever();}
+    asteroid_process_info_t elf_info;
+    uint64_t elf_deadline=asteroid_timer_ticks()+200U;
+    __asm__ volatile("sti" : : : "memory");
+    while(asteroid_timer_ticks()<elf_deadline &&
+          (!asteroid_process_get_info(elf_pid,&elf_info) ||
+           elf_info.state!=ASTEROID_PROCESS_EXITED))
+        __asm__ volatile("hlt" : : : "memory");
+    __asm__ volatile("cli" : : : "memory");
+    if(!asteroid_process_get_info(elf_pid,&elf_info) ||
+       elf_info.state!=ASTEROID_PROCESS_EXITED || elf_info.exit_code!=0 ||
+       !asteroid_process_reap(elf_pid) ||
+       asteroid_pmm_free_pages()!=pages_before_elf){
+        asteroid_serial_write("ASTEROID OS: ELF_LOAD_EXECUTION_FAILED\r\n");halt_forever();
+    }
+    asteroid_serial_write("ASTEROID OS: ELF64_LOAD_EXECUTION_OK\r\n");
+    uint64_t pages_before_bad_elf=asteroid_pmm_free_pages();
+    elf_image[0]=0;
+    if(asteroid_process_create_elf("bad-elf",elf_image,sizeof(elf_image))!=0U ||
+       asteroid_pmm_free_pages()!=pages_before_bad_elf ||
+       asteroid_process_count()!=1U){
+        asteroid_serial_write("ASTEROID OS: ELF_REJECTION_ROLLBACK_FAILED\r\n");halt_forever();
+    }
+    asteroid_serial_write("ASTEROID OS: ELF_REJECTION_ROLLBACK_OK\r\n");
+
 #if defined(ASTEROID_TEST_DIVIDE)
     asteroid_serial_write("ASTEROID OS: triggering divide-by-zero test.\r\n");
     __asm__ volatile ("xorq %%rcx, %%rcx; movq $1, %%rax; xorq %%rdx, %%rdx; divq %%rcx"
