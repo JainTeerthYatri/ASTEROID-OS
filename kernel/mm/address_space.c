@@ -157,6 +157,28 @@ uint64_t asteroid_address_space_translate(const asteroid_address_space_t *space,
     return (*leaf & ENTRY_ADDRESS) | (virtual_address & PAGE_MASK);
 }
 
+bool asteroid_address_space_write(const asteroid_address_space_t *space,
+                                  uint64_t virtual_address,
+                                  const void *source, size_t length) {
+    if (space == NULL || source == NULL || !space->initialized ||
+        virtual_address >= USER_TOP || length > USER_TOP - virtual_address)
+        return false;
+    const uint8_t *input = (const uint8_t *)source;
+    size_t copied = 0;
+    while (copied < length) {
+        uint64_t current = virtual_address + copied;
+        uint64_t physical = asteroid_address_space_translate(space, current);
+        if (physical == 0) return false;
+        size_t offset = (size_t)(current & PAGE_MASK);
+        size_t chunk = ASTEROID_PAGE_SIZE - offset;
+        if (chunk > length - copied) chunk = length - copied;
+        uint8_t *output = (uint8_t *)(uintptr_t)(physical + hhdm_offset);
+        for (size_t i = 0; i < chunk; i++) output[offset + i] = input[copied + i];
+        copied += chunk;
+    }
+    return true;
+}
+
 bool asteroid_address_space_is_user_accessible(
     const asteroid_address_space_t *space, uint64_t virtual_address) {
     uint64_t *leaf = find_leaf(space, virtual_address);
