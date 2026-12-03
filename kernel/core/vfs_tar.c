@@ -14,7 +14,10 @@ typedef struct {
     char linkname[100];
     char magic[6], version[2], uname[32], gname[32], devmajor[8], devminor[8];
     char prefix[155];
+    char padding[12];
 } tar_header_t;
+
+_Static_assert(sizeof(tar_header_t) == TAR_BLOCK, "ustar header must be 512 bytes");
 
 typedef struct {
     char path[ASTEROID_VFS_PATH_MAX];
@@ -178,6 +181,7 @@ bool asteroid_vfs_mount_tar(asteroid_block_device_t *device) {
         size_t path_len = 1;
         for (size_t i = start; i < out; i++) path[path_len++] = combined[i];
         if (path_len > 1 && path[path_len - 1U] == '/') path_len--;
+        if (path_len >= sizeof(path)) goto fail;
         path[path_len] = '\0';
         if (!valid_path(path)) goto fail;
 
