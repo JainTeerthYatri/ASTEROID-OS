@@ -328,10 +328,20 @@ int32_t asteroid_process_wait(asteroid_pid_t pid, int32_t *exit_code) {
     process_t *process = find_by_pid(pid);
     asteroid_pid_t parent = asteroid_process_current_pid();
     if (process == NULL || process->info.parent_pid != parent) return -10;
-    if (process->info.state != ASTEROID_PROCESS_EXITED ||
-        process->scheduler_slot == UINT32_MAX ||
-        !asteroid_scheduler_task_is_terminated(process->scheduler_slot))
+    if (process->info.state != ASTEROID_PROCESS_EXITED) return -11;
+    if (process->scheduler_slot == UINT32_MAX) {
+        asteroid_serial_write("ASTEROID OS: PROCESS_WAIT_INVALID_SLOT\\r\\n");
         return -11;
+    }
+    if (!asteroid_scheduler_task_is_terminated(process->scheduler_slot)) {
+        if (process->scheduler_slot == 0U)
+            asteroid_serial_write("ASTEROID OS: PROCESS_WAIT_SLOT_ZERO\\r\\n");
+        else if (process->scheduler_slot == 1U)
+            asteroid_serial_write("ASTEROID OS: PROCESS_WAIT_SLOT_ONE_ACTIVE\\r\\n");
+        else
+            asteroid_serial_write("ASTEROID OS: PROCESS_WAIT_SLOT_OTHER_ACTIVE\\r\\n");
+        return -11;
+    }
     *exit_code = process->info.exit_code;
     if (!asteroid_process_reap(pid)) return -11;
     return 0;
