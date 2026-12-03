@@ -68,3 +68,24 @@ The test starts two processes with identical virtual code/stack addresses, disti
 ### Current limits
 
 This first loader supports static ET_EXEC x86-64 images only. It does not support ET_DYN/PIE, dynamic linking, relocations, shared libraries, interpreters, TLS, command-line arguments, environment variables, auxv, filesystem reads, or a general-purpose user runtime. The ELF image must be provided as a complete in-memory buffer.
+
+
+## Stage 3D.4–3D.6 — Initial process ABI, wait, and multi-image validation
+
+- ELF launch now accepts bounded argument and environment arrays (up to 16 entries each; strings up to 127 bytes plus NUL).
+- The initial x86-64 stack contains argc, argv pointers and terminator, envp pointers and terminator, and a minimal auxiliary vector with AT_PAGESZ, AT_ENTRY, and AT_NULL. The initial stack pointer is 16-byte aligned.
+- User-memory initialization uses the address-space HHDM alias writer; it does not treat a physical address as a kernel virtual pointer.
+- Added WAITPID syscall number 3. This first implementation is deliberately nonblocking: returns 0 when the owned child has exited and has been safely reaped, -11 while it is not yet waitable, and -10 for a non-child/invalid PID. On success, the exit status is returned in RDX. Blocking sleep/wakeup is deferred until scheduler wait queues exist.
+- QEMU launches two ELF images with identical virtual layouts into distinct CR3 roots, checks argc and envp from Ring 3, waits for both, verifies exit status and page reclamation.
+- Malformed-image coverage includes bad ELF magic, out-of-bounds program-header table, W+X segment, invalid entry point, and overlapping PT_LOAD pages. Each rejection must restore PMM pages and process count.
+
+### Stage 3D.4–3D.6 validation markers
+
+- `ELF_ARGV_ENVP_OK`
+- `ELF_MULTI_PROCESS_ISOLATION_OK`
+- `WAITPID_REAP_OK`
+- `ELF_MALFORMED_MATRIX_OK`
+
+### Remaining limitations
+
+This remains an early kernel-managed runtime. WAITPID is polling/nonblocking; there is no scheduler sleep/wakeup, filesystem-backed executable loading, ET_DYN/PIE, dynamic linker, relocations, shared libraries, TLS, signals, or libc/POSIX compatibility. User pointers passed to future syscalls will require explicit validation and copying.
