@@ -32,6 +32,7 @@
 - [x] Read-only ustar initramfs mounted through a sector-based RAM block device
 - [x] VFS path lookup, metadata, directory listing, and file reads
 - [x] Filesystem-backed static ELF64 executable launch
+- [ ] Persistent disk controller and writable on-disk filesystem
 - [ ] User-mode shell
 
 ## Stage 4 — Hardware and graphics
