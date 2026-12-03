@@ -179,6 +179,8 @@ asteroid_enter_user_mode:
 .global asteroid_user_return_trampoline
 .type asteroid_user_return_trampoline, @function
 asteroid_user_return_trampoline:
+    /* After same-CPL IRET, RSP points at the saved kernel RSP field. */
+    movq (%rsp), %rsp
     ret
 .size asteroid_user_return_trampoline, . - asteroid_user_return_trampoline
 
