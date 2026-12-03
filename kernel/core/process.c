@@ -209,7 +209,10 @@ bool asteroid_process_exit_current(int32_t exit_code) {
     uint32_t slot = asteroid_scheduler_current_task_id();
     for (uint32_t i = 0; i < ASTEROID_PROCESS_MAX; i++) {
         process_t *process = &processes[i];
-        if (process->info.state != ASTEROID_PROCESS_UNUSED &&
+        /* Scheduler slots are reusable. Ignore exited process records so an
+         * old PID cannot shadow the new process assigned to the same slot. */
+        if ((process->info.state == ASTEROID_PROCESS_READY ||
+             process->info.state == ASTEROID_PROCESS_RUNNING) &&
             process->scheduler_slot == slot) {
             uintptr_t *saved_rsp = &process->user_return_rsp;
             if (*saved_rsp == 0) return false;
@@ -225,7 +228,8 @@ asteroid_pid_t asteroid_process_current_pid(void) {
     if (!initialized) return 0;
     uint32_t slot = asteroid_scheduler_current_task_id();
     for (uint32_t i = 0; i < ASTEROID_PROCESS_MAX; i++) {
-        if (processes[i].info.state != ASTEROID_PROCESS_UNUSED &&
+        if ((processes[i].info.state == ASTEROID_PROCESS_READY ||
+             processes[i].info.state == ASTEROID_PROCESS_RUNNING) &&
             processes[i].scheduler_slot == slot) return processes[i].info.pid;
     }
     return 0;
@@ -246,7 +250,8 @@ uintptr_t *asteroid_process_user_return_rsp_slot(void) {
     if (!initialized) return NULL;
     uint32_t slot = asteroid_scheduler_current_task_id();
     for (uint32_t i = 0; i < ASTEROID_PROCESS_MAX; i++) {
-        if (processes[i].info.state != ASTEROID_PROCESS_UNUSED &&
+        if ((processes[i].info.state == ASTEROID_PROCESS_READY ||
+             processes[i].info.state == ASTEROID_PROCESS_RUNNING) &&
             processes[i].scheduler_slot == slot) {
             return &processes[i].user_return_rsp;
         }
