@@ -59,6 +59,7 @@ static void process_trampoline(void *argument) {
     if (process->user_mode) {
         asteroid_enter_user_mode(process->user_entry, process->user_stack_top,
                                  &process->user_return_rsp);
+        asteroid_serial_write("ASTEROID OS: PROCESS_USER_RETURNED_TO_TRAMPOLINE\\r\\n");
         /* A valid user process returns here only through ASTEROID_SYS_EXIT. */
         if (process->info.state != ASTEROID_PROCESS_EXITED) {
             process->info.exit_code = -1;
