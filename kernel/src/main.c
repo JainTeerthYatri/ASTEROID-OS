@@ -877,6 +877,39 @@ void kmain(void) {
     }
     asteroid_serial_write("ASTEROID OS: ELF64_LOAD_EXECUTION_OK\r\n");
 
+    const char *vfs_argv[] = {"fs-smoke", NULL};
+    const char *vfs_envp[] = {"ASTEROID_FS=mounted", NULL};
+    asteroid_pid_t vfs_pid = asteroid_process_create_elf_from_vfs(
+        "filesystem-smoke", "/bin/fs-smoke.elf", vfs_argv, vfs_envp);
+    if (vfs_pid < 2U) {
+        asteroid_serial_write("ASTEROID OS: VFS_ELF_CREATE_FAILED\\r\\n");
+        halt_forever();
+    }
+    asteroid_process_info_t vfs_info;
+    uint64_t vfs_deadline = asteroid_timer_ticks() + 300U;
+    __asm__ volatile("sti" : : : "memory");
+    while (asteroid_timer_ticks() < vfs_deadline) {
+        if (asteroid_process_get_info(vfs_pid, &vfs_info) &&
+            vfs_info.state == ASTEROID_PROCESS_EXITED) break;
+        __asm__ volatile("hlt" : : : "memory");
+    }
+    __asm__ volatile("cli" : : : "memory");
+    int32_t vfs_exit_status = -999;
+    if (!asteroid_process_get_info(vfs_pid, &vfs_info) ||
+        vfs_info.state != ASTEROID_PROCESS_EXITED ||
+        asteroid_process_wait(vfs_pid, &vfs_exit_status) != 0 ||
+        vfs_exit_status != 0) {
+        asteroid_serial_write("ASTEROID OS: VFS_ELF_EXECUTION_FAILED\\r\\n");
+        halt_forever();
+    }
+    if (asteroid_vfs_stat("/etc/../etc/asteroid-release", &release_stat) ||
+        asteroid_vfs_stat("/missing-file", &release_stat)) {
+        asteroid_serial_write("ASTEROID OS: VFS_PATH_REJECTION_FAILED\\r\\n");
+        halt_forever();
+    }
+    asteroid_serial_write("ASTEROID OS: VFS_ELF_EXECUTION_OK\\r\\n");
+
+
     /* Two ELF children share virtual layout but receive independent CR3 roots.
        Their entry code validates argc and envp before reporting success. */
     static const uint8_t argv_user_code[] = {
