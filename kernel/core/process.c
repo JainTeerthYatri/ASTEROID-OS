@@ -12,6 +12,7 @@ typedef struct {
     void *argument;
     void *kernel_stack;
     uintptr_t kernel_stack_top;
+    uintptr_t user_return_rsp;
 } process_t;
 
 static process_t processes[ASTEROID_PROCESS_MAX];
@@ -60,6 +61,7 @@ bool asteroid_process_init(void) {
         processes[i].argument = NULL;
         processes[i].kernel_stack = NULL;
         processes[i].kernel_stack_top = 0;
+        processes[i].user_return_rsp = 0;
     }
 
     process_t *kernel = &processes[0];
@@ -130,6 +132,18 @@ asteroid_pid_t asteroid_process_current_pid(void) {
 uintptr_t asteroid_process_kernel_stack_top(asteroid_pid_t pid) {
     process_t *process = find_by_pid(pid);
     return process == NULL ? 0 : process->kernel_stack_top;
+}
+
+uintptr_t *asteroid_process_user_return_rsp_slot(void) {
+    if (!initialized) return NULL;
+    uint32_t slot = asteroid_scheduler_current_task_id();
+    for (uint32_t i = 0; i < ASTEROID_PROCESS_MAX; i++) {
+        if (processes[i].info.state != ASTEROID_PROCESS_UNUSED &&
+            processes[i].scheduler_slot == slot) {
+            return &processes[i].user_return_rsp;
+        }
+    }
+    return NULL;
 }
 
 uint32_t asteroid_process_count(void) {
