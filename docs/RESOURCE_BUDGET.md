@@ -8,7 +8,7 @@ The cap applies to the complete installed operating-system experience: boot file
 
 ## Minimum hardware and memory targets
 
-- Minimum supported system memory: **12 GB RAM**.
+- Minimum supported system memory: **8 GB RAM**.
 - Minimum supported system storage: **64 GB**.
 - The baseline must support integrated graphics; dedicated GPUs are optional accelerators, not a requirement to boot or use the core OS.
 - Support both local and cloud AI workflows. Local model weights and datasets remain optional user-managed downloads and are not included in the base installation.
