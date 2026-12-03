@@ -106,7 +106,7 @@ static bool data_path_to_persistfs(const char *path, char out[ASTEROID_PERSISTFS
     for (size_t i = 6U; i < n; i++) if (path[i] == '/') return false;
     out[0] = '/';
     for (size_t i = 6U; i < n; i++) out[i - 5U] = path[i];
-    out[n - 5U] = '\\0';
+    out[n - 5U] = '\0';
     return true;
 }
 
@@ -325,7 +325,7 @@ size_t asteroid_vfs_list(const char *path, asteroid_vfs_dirent_t *entries,
             const char *name = stored[i].path;
             if (name[0] != '/') continue;
             name++;
-            if (*name == '\\0') continue;
+            if (*name == '\0') continue;
             bool nested = false;
             for (size_t j = 0; name[j]; j++) if (name[j] == '/') nested = true;
             if (nested) continue;
