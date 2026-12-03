@@ -168,8 +168,7 @@ asteroid_enter_user_mode:
     pushq %rsi
     pushfq
     popq %rax
-    andq $-513, %rax
-    orq $2, %rax
+    orq $0x202, %rax
     pushq %rax
     pushq $0x23
     pushq %rdi
