@@ -164,7 +164,7 @@ void asteroid_exception_dispatch(struct interrupt_frame *frame) {
             frame->rip = (uint64_t)(uintptr_t)asteroid_user_return_trampoline;
             frame->cs = ASTEROID_KERNEL_CODE_SELECTOR;
             frame->rflags = 0x2U;
-            frame->rsp = *saved_rsp;
+            frame->rdi = (uint64_t)(uintptr_t)saved_rsp;
             frame->ss = ASTEROID_KERNEL_DATA_SELECTOR;
             return;
         }
