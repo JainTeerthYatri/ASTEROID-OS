@@ -143,6 +143,8 @@ void asteroid_scheduler_yield(void) {
 
     task_t *next = next_ready_task();
     if (next == NULL) {
+        if (previous->state == TASK_TERMINATED)
+            asteroid_serial_write("ASTEROID OS: SCHEDULER_TERMINATED_NO_READY_TASK\\r\\n");
         previous->state = TASK_RUNNING;
         return;
     }
