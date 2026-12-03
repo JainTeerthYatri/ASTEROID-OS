@@ -508,20 +508,20 @@ void kmain(void) {
     fault_disk.write_sectors = persistfs_test_write;
     fault_disk.flush = persistfs_test_flush;
     if (!asteroid_persistfs_mount(&fault_disk)) {
-        asteroid_serial_write("ASTEROID OS: PERSISTFS_FAULT_TEST_MOUNT_FAILED\\r\\n");
+        asteroid_serial_write("ASTEROID OS: PERSISTFS_FAULT_TEST_MOUNT_FAILED\r\n");
         halt_forever();
     }
     persistfs_test_fail_metadata_write = true;
     if (asteroid_persistfs_write("/replace.txt", "bad", 3U) ||
         persistfs_test_fail_metadata_write) {
-        asteroid_serial_write("ASTEROID OS: PERSISTFS_FAULT_INJECTION_FAILED\\r\\n");
+        asteroid_serial_write("ASTEROID OS: PERSISTFS_FAULT_INJECTION_FAILED\r\n");
         halt_forever();
     }
     if (!asteroid_persistfs_read("/replace.txt", 0, persistence_readback,
                                  sizeof(persistence_readback), &persistence_bytes) ||
         persistence_bytes != 3U || persistence_readback[0] != 'o' ||
         persistence_readback[1] != 'l' || persistence_readback[2] != 'd') {
-        asteroid_serial_write("ASTEROID OS: PERSISTFS_ROLLBACK_MEMORY_FAILED\\r\\n");
+        asteroid_serial_write("ASTEROID OS: PERSISTFS_ROLLBACK_MEMORY_FAILED\r\n");
         halt_forever();
     }
     if (!asteroid_persistfs_mount(&persistent_disk) ||
@@ -529,10 +529,10 @@ void kmain(void) {
                                  sizeof(persistence_readback), &persistence_bytes) ||
         persistence_bytes != 3U || persistence_readback[0] != 'o' ||
         persistence_readback[1] != 'l' || persistence_readback[2] != 'd') {
-        asteroid_serial_write("ASTEROID OS: PERSISTFS_ROLLBACK_DISK_FAILED\\r\\n");
+        asteroid_serial_write("ASTEROID OS: PERSISTFS_ROLLBACK_DISK_FAILED\r\n");
         halt_forever();
     }
-    asteroid_serial_write("ASTEROID OS: PERSISTFS_FAILED_REPLACE_ROLLBACK_OK\\r\\n");
+    asteroid_serial_write("ASTEROID OS: PERSISTFS_FAILED_REPLACE_ROLLBACK_OK\r\n");
 
     if (!asteroid_persistfs_write("/replace.txt", "replacement", 11U)) {
         asteroid_serial_write("ASTEROID OS: PERSISTFS_REPLACE_FAILED\r\n");
