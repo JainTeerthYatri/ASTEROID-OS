@@ -23,8 +23,23 @@ CI checks production, divide-by-zero, and invalid-opcode QEMU boots and requires
 The final push run and pull-request run both passed on commit
 `cfcfc1665b385556d567b13a188f6e09caa4e5a5`. Each run passed all three QEMU variants, and each marker above appeared in all four matching serial-log checks (including the workflow's marker scan). The production kernel and the two exception-test kernels all built and linked successfully.
 
+## Stage 3E.2 — Persistent writable storage
+
+- Added a bounded ATA PIO LBA28 block driver for the primary-master disk (512-byte sectors, polling I/O, IDENTIFY capacity checks, read/write, and cache flush).
+- Kept the Limine initramfs RAM block device explicitly read-only.
+- Added ASTFS, a small raw-disk file store with 64 metadata entries, absolute paths up to 47 characters, and files up to 64 KiB.
+- Added bounded file read, write, replacement, and delete operations.
+- Metadata uses two independently checksummed table/superblock copies with monotonically increasing generations. Updates publish the inactive metadata copy only after its table is flushed.
+- File replacement uses copy-on-write extents so a failed write does not overwrite the previously committed file.
+- CI attaches a dedicated 16 MiB raw IDE disk, formats/writes on the first boot, then reboots the same disk and verifies the exact payload on the second boot for production, divide-exception, and invalid-opcode variants.
+- Verified markers include `ATA_PIO_BLOCK_DEVICE_OK`, `PERSISTFS_FORMAT_WRITE_OK`, `PERSISTFS_REBOOT_READ_OK`, and `PERSISTFS_BOUNDS_REPLACE_DELETE_OK`.
+
+### Stage 3E.2 limitations
+
+This is a deliberately small first persistent-storage implementation, not a mature desktop filesystem. The current driver supports only the primary-master ATA PIO LBA28 path. It does not yet provide AHCI, NVMe, USB mass storage, partition discovery, DMA, or hot-plug. ASTFS currently has a flat file namespace, fixed metadata capacity, no directories, permissions, concurrent mounts, journal, or general-purpose POSIX file-handle API. Its 64 KiB per-file limit and 64-entry table are prototype bounds. Physical-disk support must not be considered production-safe until tested on identified hardware and protected against selecting the wrong disk.
+
 ## Current limitations
 
-This is the first read-only storage milestone, not a general-purpose disk stack. The current backend is a boot-time RAM disk supplied by Limine. There is no ATA/AHCI/NVMe driver, persistent writable filesystem, journaling, permissions/ownership model, symlinks, mount namespace, concurrent file handles, or filesystem cache. The archive parser accepts ustar regular files and directories; unsupported tar entry types are rejected. The VFS has fixed node/path limits and is intended as a small kernel foundation.
+This is the first read-only storage milestone, not a general-purpose disk stack. The current backend is a boot-time RAM disk supplied by Limine. AHCI/NVMe drivers, partition discovery, journaling, permissions/ownership, symlinks, mount namespaces, concurrent file handles, and filesystem caching remain out of scope. The archive parser accepts ustar regular files and directories; unsupported tar entry types are rejected. The VFS has fixed node/path limits and is intended as a small kernel foundation.
 
 The executable loader currently accepts the existing static ELF64 ET_EXEC format only. Dynamic linking, PIE/ET_DYN, relocations, shared libraries, TLS, and libc/POSIX compatibility remain out of scope.
