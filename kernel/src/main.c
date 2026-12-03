@@ -103,13 +103,8 @@ static void scheduler_test_task_b(void *argument) {
 static void process_test_task_a(void *argument) {
     (void)argument;
     uint64_t expected_root = asteroid_process_address_space_root(asteroid_process_current_pid());
-    uint64_t expected_root = asteroid_process_address_space_root(asteroid_process_current_pid());
     if (asteroid_tss_get_kernel_stack() != asteroid_scheduler_current_kernel_stack_top())
         process_kernel_stack_errors++;
-    if (expected_root == 0 ||
-        asteroid_scheduler_current_address_space_root() != expected_root ||
-        asteroid_scheduler_hardware_address_space_root() != expected_root)
-        process_address_space_errors++;
     if (expected_root == 0 ||
         asteroid_scheduler_current_address_space_root() != expected_root ||
         asteroid_scheduler_hardware_address_space_root() != expected_root)
@@ -123,8 +118,13 @@ static void process_test_task_a(void *argument) {
 
 static void process_test_task_b(void *argument) {
     (void)argument;
+    uint64_t expected_root = asteroid_process_address_space_root(asteroid_process_current_pid());
     if (asteroid_tss_get_kernel_stack() != asteroid_scheduler_current_kernel_stack_top())
         process_kernel_stack_errors++;
+    if (expected_root == 0 ||
+        asteroid_scheduler_current_address_space_root() != expected_root ||
+        asteroid_scheduler_hardware_address_space_root() != expected_root)
+        process_address_space_errors++;
     for (uint32_t i = 0; i < 2; i++) {
         uint64_t start = asteroid_timer_ticks();
         while (asteroid_timer_ticks() < start + 2U) __asm__ volatile ("pause");
