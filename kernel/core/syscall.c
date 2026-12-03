@@ -190,17 +190,12 @@ void asteroid_syscall_dispatch(void *raw_frame) {
 
             /* Each process owns its saved kernel return stack. Build a complete
              * ring-0 IRET frame before returning through the trampoline. */
-            /*
-             * The syscall arrived from CPL3, so the CPU built its interrupt
-             * frame on the TSS ring-0 stack. Rewriting CS to CPL0 makes IRETQ
-             * restore only RIP/CS/RFLAGS; it does NOT load the frame's RSP/SS.
-             * Pass the saved kernel-stack slot in RDI so the trampoline can
-             * explicitly switch back to the suspended C call stack.
-             */
-            frame->rdi = (uint64_t)(uintptr_t)saved_rsp_slot;
+            /* Restore the suspended kernel continuation after leaving Ring 3. */
             frame->rip = (uint64_t)(uintptr_t)asteroid_user_return_trampoline;
             frame->cs = ASTEROID_KERNEL_CODE_SELECTOR;
             frame->rflags = 0x2U;
+            frame->rsp = *saved_rsp_slot;
+            frame->ss = ASTEROID_KERNEL_DATA_SELECTOR;
             break;
         default:
             /* Linux-compatible ENOSYS value; returned as a negative result. */
