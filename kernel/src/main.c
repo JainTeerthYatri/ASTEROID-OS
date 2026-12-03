@@ -1303,11 +1303,26 @@ void kmain(void) {
     }
     __asm__ volatile("cli" : : : "memory");
     int32_t shell_test_status = -999;
-    if (!asteroid_process_get_info(shell_test_pid, &shell_info) ||
-        shell_info.state != ASTEROID_PROCESS_EXITED || shell_info.exit_code != 0 ||
-        asteroid_process_wait(shell_test_pid, &shell_test_status) != 0 ||
-        shell_test_status != 0) {
-        asteroid_serial_write("ASTEROID OS: USER_SHELL_TEST_FAILED\r\n");
+    bool shell_info_ok = asteroid_process_get_info(shell_test_pid, &shell_info);
+    if (!shell_info_ok) {
+        asteroid_serial_write("ASTEROID OS: USER_SHELL_TEST_INFO_FAILED\r\n");
+        halt_forever();
+    }
+    if (shell_info.state != ASTEROID_PROCESS_EXITED) {
+        asteroid_serial_write("ASTEROID OS: USER_SHELL_TEST_STATE_FAILED\r\n");
+        halt_forever();
+    }
+    if (shell_info.exit_code != 0) {
+        asteroid_serial_write("ASTEROID OS: USER_SHELL_TEST_EXIT_CODE_FAILED\r\n");
+        halt_forever();
+    }
+    int wait_result = asteroid_process_wait(shell_test_pid, &shell_test_status);
+    if (wait_result != 0) {
+        asteroid_serial_write("ASTEROID OS: USER_SHELL_TEST_WAIT_FAILED\r\n");
+        halt_forever();
+    }
+    if (shell_test_status != 0) {
+        asteroid_serial_write("ASTEROID OS: USER_SHELL_TEST_WAIT_STATUS_FAILED\r\n");
         halt_forever();
     }
     asteroid_serial_write("ASTEROID OS: USER_SHELL_SELF_TEST_OK\r\n");
