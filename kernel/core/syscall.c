@@ -52,7 +52,7 @@ void asteroid_syscall_dispatch(void *raw_frame) {
             frame->rflags = 0x2ULL;
             frame->rsp = asteroid_user_saved_rsp;
             frame->ss = ASTEROID_KERNEL_DATA_SELECTOR;
-            asteroid_serial_write("ASTEROID OS: RING3_KERNEL_RETURN_FRAME_OK\\r\\n");
+            asteroid_serial_write("ASTEROID OS: RING3_KERNEL_RETURN_FRAME_OK\r\n");
             break;
         default:
             /* Linux-compatible ENOSYS value; returned as a negative result. */
