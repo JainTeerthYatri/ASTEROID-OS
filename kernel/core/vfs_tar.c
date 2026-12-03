@@ -38,15 +38,6 @@ static size_t text_length(const char *s) {
     return n;
 }
 
-static bool copy_text(char *dst, size_t cap, const char *src, size_t max) {
-    size_t n = 0;
-    while (n < max && src[n]) n++;
-    if (n == 0 || n >= cap) return false;
-    for (size_t i = 0; i < n; i++) dst[i] = src[i];
-    dst[n] = '\0';
-    return true;
-}
-
 static bool parse_octal(const char *field, size_t length, uint64_t *value) {
     uint64_t result = 0;
     bool any = false;
@@ -145,7 +136,6 @@ static void clear_mount_nodes(void) {
 bool asteroid_vfs_mount_tar(asteroid_block_device_t *device) {
     if (mounted || device == NULL || device->read_sectors == NULL ||
         device->sector_size != TAR_BLOCK || device->sector_count == 0) return false;
-    static uint8_t sector[TAR_BLOCK];
     clear_mount_nodes();
     if (!add_node("/", ASTEROID_VFS_DIRECTORY, NULL, 0)) return false;
 
