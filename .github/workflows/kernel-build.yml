@@ -183,7 +183,7 @@ jobs:
           build_iso_and_test invalid build-invalid/asteroid-kernel.elf "ASTEROID OS: TEST_INVALID_OPCODE_EXCEPTION_OK"
 
       - name: Upload kernels, ISOs, and serial logs
-        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
           name: asteroid-os-kernel-self-tests
