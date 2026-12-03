@@ -456,17 +456,39 @@ void kmain(void) {
         }
     }
     if (asteroid_persistfs_write("/../escape", persistence_payload,
-                                 sizeof(persistence_payload)) ||
-        asteroid_persistfs_read("/system-smoke.txt", UINT64_MAX,
+                                 sizeof(persistence_payload))) {
+        asteroid_serial_write("ASTEROID OS: PERSISTFS_PATH_GUARD_FAILED\\r\\n");
+        halt_forever();
+    }
+    if (asteroid_persistfs_read("/system-smoke.txt", UINT64_MAX,
                                 persistence_readback, sizeof(persistence_readback),
-                                &persistence_bytes) ||
-        !asteroid_persistfs_write("/replace.txt", "old", 3U) ||
-        !asteroid_persistfs_write("/replace.txt", "replacement", 11U) ||
-        !asteroid_persistfs_read("/replace.txt", 0, persistence_readback,
+                                &persistence_bytes)) {
+        asteroid_serial_write("ASTEROID OS: PERSISTFS_OFFSET_GUARD_FAILED\\r\\n");
+        halt_forever();
+    }
+    if (!asteroid_persistfs_write("/replace.txt", "old", 3U)) {
+        asteroid_serial_write("ASTEROID OS: PERSISTFS_CREATE_FAILED\\r\\n");
+        halt_forever();
+    }
+    if (!asteroid_persistfs_write("/replace.txt", "replacement", 11U)) {
+        asteroid_serial_write("ASTEROID OS: PERSISTFS_REPLACE_FAILED\\r\\n");
+        halt_forever();
+    }
+    if (!asteroid_persistfs_read("/replace.txt", 0, persistence_readback,
                                  sizeof(persistence_readback), &persistence_bytes) ||
-        persistence_bytes != 11U ||
-        !asteroid_persistfs_delete("/replace.txt")) {
-        asteroid_serial_write("ASTEROID OS: PERSISTFS_EDGE_CASE_FAILED\\r\\n");
+        persistence_bytes != 11U) {
+        asteroid_serial_write("ASTEROID OS: PERSISTFS_REPLACE_READ_FAILED\\r\\n");
+        halt_forever();
+    }
+    static const char replacement_payload[] = "replacement";
+    for (size_t i = 0; i < sizeof(replacement_payload) - 1U; i++) {
+        if (persistence_readback[i] != replacement_payload[i]) {
+            asteroid_serial_write("ASTEROID OS: PERSISTFS_REPLACE_DATA_FAILED\\r\\n");
+            halt_forever();
+        }
+    }
+    if (!asteroid_persistfs_delete("/replace.txt")) {
+        asteroid_serial_write("ASTEROID OS: PERSISTFS_DELETE_FAILED\\r\\n");
         halt_forever();
     }
     asteroid_serial_write("ASTEROID OS: PERSISTFS_BOUNDS_REPLACE_DELETE_OK\\r\\n");
