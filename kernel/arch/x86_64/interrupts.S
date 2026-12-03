@@ -179,10 +179,11 @@ asteroid_enter_user_mode:
 .global asteroid_user_return_trampoline
 .type asteroid_user_return_trampoline, @function
 asteroid_user_return_trampoline:
-    /* The syscall dispatcher rewrites the complete IRETQ frame with the
-       saved kernel RSP/SS. In long mode IRETQ restores that stack before
-       entering this trampoline, so the original call return address is
-       already at (%rsp). */
+    /* The dispatcher changes CS to ring 0. IRETQ therefore returns at
+       the same privilege level and does not consume the saved RSP/SS words.
+       The first word at (%rsp) is the saved kernel RSP; switch back to the
+       suspended process_trampoline stack before returning from its call. */
+    movq (%rsp), %rsp
     ret
 .size asteroid_user_return_trampoline, . - asteroid_user_return_trampoline
 
