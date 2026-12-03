@@ -11,6 +11,9 @@
 #include <asteroid/elf.h>
 #include <asteroid/vfs.h>
 
+#define PROCESS_STACK_GUARD_SIZE 64U
+#define PROCESS_STACK_GUARD_BYTE 0xA5U
+
 typedef struct {
     asteroid_process_info_t info;
     uint32_t scheduler_slot;
@@ -29,6 +32,21 @@ static process_t processes[ASTEROID_PROCESS_MAX];
 static uint32_t process_total;
 static asteroid_pid_t next_pid;
 static bool initialized;
+
+static void initialize_process_kernel_stack(void *stack) {
+    uint8_t *bytes = (uint8_t *)stack;
+    for (size_t i = 0; i < ASTEROID_PROCESS_KERNEL_STACK_SIZE; i++) bytes[i] = 0;
+    for (size_t i = 0; i < PROCESS_STACK_GUARD_SIZE; i++)
+        bytes[i] = PROCESS_STACK_GUARD_BYTE;
+}
+
+static bool process_kernel_stack_guard_intact(const void *stack) {
+    const uint8_t *bytes = (const uint8_t *)stack;
+    if (stack == NULL) return false;
+    for (size_t i = 0; i < PROCESS_STACK_GUARD_SIZE; i++)
+        if (bytes[i] != PROCESS_STACK_GUARD_BYTE) return false;
+    return true;
+}
 
 static void copy_name(char *destination, const char *source) {
     uint32_t i = 0;
@@ -59,7 +77,6 @@ static void process_trampoline(void *argument) {
     if (process->user_mode) {
         asteroid_enter_user_mode(process->user_entry, process->user_stack_top,
                                  &process->user_return_rsp);
-        asteroid_serial_write("ASTEROID OS: PROCESS_USER_RETURNED_TO_TRAMPOLINE\\r\\n");
         /* A valid user process returns here only through ASTEROID_SYS_EXIT. */
         if (process->info.state != ASTEROID_PROCESS_EXITED) {
             process->info.exit_code = -1;
@@ -145,6 +162,7 @@ static asteroid_pid_t create_process_internal(const char *name,
 
     void *kernel_stack = asteroid_pmm_alloc_page();
     if (kernel_stack == NULL) return 0;
+    initialize_process_kernel_stack(kernel_stack);
     if (!asteroid_address_space_create(&process->address_space)) {
         (void)asteroid_pmm_free_page(kernel_stack);
         return 0;
@@ -245,6 +263,7 @@ asteroid_pid_t asteroid_process_create_elf_with_args(const char *name,
     if (process == NULL) return 0;
     void *kernel_stack = asteroid_pmm_alloc_page();
     if (kernel_stack == NULL) return 0;
+    initialize_process_kernel_stack(kernel_stack);
     if (!asteroid_address_space_create(&process->address_space)) {
         (void)asteroid_pmm_free_page(kernel_stack);
         return 0;
@@ -331,16 +350,9 @@ int32_t asteroid_process_wait(asteroid_pid_t pid, int32_t *exit_code) {
     if (process == NULL || process->info.parent_pid != parent) return -10;
     if (process->info.state != ASTEROID_PROCESS_EXITED) return -11;
     if (process->scheduler_slot == UINT32_MAX) {
-        asteroid_serial_write("ASTEROID OS: PROCESS_WAIT_INVALID_SLOT\\r\\n");
         return -11;
     }
     if (!asteroid_scheduler_task_is_terminated(process->scheduler_slot)) {
-        if (process->scheduler_slot == 0U)
-            asteroid_serial_write("ASTEROID OS: PROCESS_WAIT_SLOT_ZERO\\r\\n");
-        else if (process->scheduler_slot == 1U)
-            asteroid_serial_write("ASTEROID OS: PROCESS_WAIT_SLOT_ONE_ACTIVE\\r\\n");
-        else
-            asteroid_serial_write("ASTEROID OS: PROCESS_WAIT_SLOT_OTHER_ACTIVE\\r\\n");
         return -11;
     }
     *exit_code = process->info.exit_code;
@@ -413,28 +425,26 @@ bool asteroid_process_reap(asteroid_pid_t pid) {
     if (process == NULL || process->info.state != ASTEROID_PROCESS_EXITED ||
         process->scheduler_slot == UINT32_MAX ||
         !asteroid_scheduler_task_is_terminated(process->scheduler_slot)) {
-        asteroid_serial_write("ASTEROID OS: PROCESS_REAP_PRECONDITION_FAILED\\r\\n");
         return false;
     }
 
     uint64_t root = asteroid_address_space_root_physical(&process->address_space);
     if (root == 0 || asteroid_scheduler_hardware_address_space_root() == root ||
         asteroid_scheduler_current_address_space_root() == root) {
-        asteroid_serial_write("ASTEROID OS: PROCESS_REAP_ADDRESS_SPACE_ACTIVE\\r\\n");
         return false;
     }
 
     /* The scheduler has switched away from this task; its private CR3 and
        privilege-transition stack are no longer active on this CPU. */
     if (process->kernel_stack != NULL) {
-        if (!asteroid_pmm_free_page(process->kernel_stack)) {
-            asteroid_serial_write("ASTEROID OS: PROCESS_REAP_KERNEL_STACK_FREE_FAILED\\r\\n");
+        if (!process_kernel_stack_guard_intact(process->kernel_stack)) {
+            asteroid_serial_write("ASTEROID OS: PROCESS_KERNEL_STACK_OVERFLOW_DETECTED\\r\\n");
             return false;
         }
+        if (!asteroid_pmm_free_page(process->kernel_stack)) return false;
         process->kernel_stack = NULL;
     }
     if (!asteroid_address_space_destroy(&process->address_space, true)) {
-        asteroid_serial_write("ASTEROID OS: PROCESS_REAP_ADDRESS_SPACE_DESTROY_FAILED\\r\\n");
         return false;
     }
 
