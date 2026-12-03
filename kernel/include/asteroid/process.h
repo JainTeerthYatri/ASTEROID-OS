@@ -36,6 +36,8 @@ asteroid_pid_t asteroid_process_create(const char *name,
 asteroid_pid_t asteroid_process_create_user(const char *name,
                                             const void *code,
                                             size_t code_size);
+/* Loads a validated static ELF64 x86-64 executable into a private user address space. */
+asteroid_pid_t asteroid_process_create_elf(const char *name, const void *image, size_t image_size);
 asteroid_pid_t asteroid_process_current_pid(void);
 uintptr_t asteroid_process_kernel_stack_top(asteroid_pid_t pid);
 uint64_t asteroid_process_address_space_root(asteroid_pid_t pid);
