@@ -33,7 +33,7 @@
 - [x] VFS path lookup, metadata, directory listing, and file reads
 - [x] Filesystem-backed static ELF64 executable launch
 - [ ] Persistent disk controller and writable on-disk filesystem
-- [ ] User-mode shell
+- [x] Initial serial-console user-mode shell with bounded console/VFS syscalls and boot self-test
 
 ## Stage 4 — Hardware and graphics
 - [ ] Input, USB, audio, and display drivers
