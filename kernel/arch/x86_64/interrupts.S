@@ -179,9 +179,10 @@ asteroid_enter_user_mode:
 .global asteroid_user_return_trampoline
 .type asteroid_user_return_trampoline, @function
 asteroid_user_return_trampoline:
-    /* A same-privilege IRETQ consumes only RIP/CS/RFLAGS. The next
-       stack slot is the saved kernel RSP captured before entering CPL3. */
-    movq (%rsp), %rsp
+    /* The syscall dispatcher rewrites the complete IRETQ frame with the
+       saved kernel RSP/SS. In long mode IRETQ restores that stack before
+       entering this trampoline, so the original call return address is
+       already at (%rsp). */
     ret
 .size asteroid_user_return_trampoline, . - asteroid_user_return_trampoline
 
