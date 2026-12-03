@@ -23,6 +23,14 @@ Move from a boot-time Ring 3 smoke test to user-mode execution owned by ordinary
 - Reaping releases the private address space and owned user pages, returns the process kernel stack to the heap, and makes the process-table slot reusable. PIDs remain monotonic and are not reused.
 - QEMU tests reap kernel and Ring 3 processes, then perform twelve create/execute/exit/reap cycles while checking that the process count returns to the bootstrap process and PMM free-page count is restored.
 
+## Stage 3C.2 hardening
+
+- CPU exceptions raised from CPL3 are converted into a negative process exit code (`-(vector + 1)`) and return through that process's saved kernel continuation; the same exceptions raised in CPL0 retain the kernel exception path.
+- QEMU executes an intentional user-mode `ud2` and verifies the kernel remains alive, the process exits with the expected fault code, and the process can be reaped.
+- The scheduler exposes both lifetime task creations (`asteroid_scheduler_task_count`) and current READY/RUNNING tasks (`asteroid_scheduler_active_count`); terminated reusable slots are excluded from the active count.
+- Tests fill all seven non-boot process/scheduler slots, verify an eighth process is rejected, then reap all seven and check process count, active task count, and PMM free pages recover.
+- Oversized user images are rejected before allocation; address-space teardown ownership rules are documented: `destroy(..., true)` is only for spaces whose mapped user pages are all owned by that space.
+
 ## Deliberate limits
 
 This is a small bring-up interface, not an ELF loader. User images are currently limited to one 4 KiB code page and one 4 KiB stack page. There is no filesystem-backed executable loading, general argument/environment setup, dynamic memory allocation, or full user ABI yet. Those belong to later milestones.
@@ -34,5 +42,9 @@ This is a small bring-up interface, not an ELF loader. User images are currently
 - `PROCESS_REAP_KERNEL_OK`
 - `RING3_PROCESS_REAP_OK`
 - `PROCESS_REUSE_STRESS_OK`
+- `RING3_FAULT_ISOLATION_OK`
+- `SCHEDULER_ACCOUNTING_OK`
+- `PROCESS_CAPACITY_STRESS_OK`
+- `PROCESS_CREATE_ROLLBACK_OK`
 
 The test starts two processes with identical virtual code/stack addresses, distinct private page-table roots, and verifies both terminate through the user EXIT syscall with exit code zero.
