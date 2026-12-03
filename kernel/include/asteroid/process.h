@@ -43,7 +43,9 @@ asteroid_pid_t asteroid_process_create_elf_from_vfs(const char *name,
 asteroid_pid_t asteroid_process_create_elf_with_args(const char *name,
     const void *image, size_t image_size, const char *const argv[],
     const char *const envp[]);
-asteroid_pid_t asteroid_process_current_pid(void);\nbool asteroid_process_copy_from_user(void *destination, uintptr_t source, size_t length);\nbool asteroid_process_copy_to_user(uintptr_t destination, const void *source, size_t length);
+asteroid_pid_t asteroid_process_current_pid(void);
+bool asteroid_process_copy_from_user(void *destination, uintptr_t source, size_t length);
+bool asteroid_process_copy_to_user(uintptr_t destination, const void *source, size_t length);\nbool asteroid_process_copy_from_user(void *destination, uintptr_t source, size_t length);\nbool asteroid_process_copy_to_user(uintptr_t destination, const void *source, size_t length);
 uintptr_t asteroid_process_kernel_stack_top(asteroid_pid_t pid);
 uint64_t asteroid_process_address_space_root(asteroid_pid_t pid);
 bool asteroid_process_exit_current(int32_t exit_code);
