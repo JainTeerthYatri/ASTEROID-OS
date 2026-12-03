@@ -7,12 +7,6 @@ on:
       - management-asteroid-os
   pull_request:
     branches: [main, management-asteroid-os]
-      - main
-      - ring3-cleanroom
-      - stage3c-ring3-process-execution
-      - stage3d-user-runtime
-      - stage3e-filesystem-storage
-      - stage3f-user-shell
   schedule:
     - cron: '17 4 * * 1'
 
