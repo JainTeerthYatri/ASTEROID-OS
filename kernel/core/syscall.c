@@ -188,9 +188,8 @@ void asteroid_syscall_dispatch(void *raw_frame) {
                 break;
             }
 
-            /* Each process owns its saved kernel return stack. Build a complete
-             * ring-0 IRET frame before returning through the trampoline. */
-            /* Restore the suspended kernel continuation after leaving Ring 3. */
+            /* Return through a kernel trampoline, which restores the saved
+             * scheduler stack before the suspended process C call resumes. */
             frame->rip = (uint64_t)(uintptr_t)asteroid_user_return_trampoline;
             frame->cs = ASTEROID_KERNEL_CODE_SELECTOR;
             frame->rflags = 0x2U;
