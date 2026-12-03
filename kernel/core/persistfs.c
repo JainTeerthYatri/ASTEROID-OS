@@ -5,9 +5,12 @@
 #include <asteroid/persistfs.h>
 
 #define ASTFS_VERSION 1U
-#define ASTFS_TABLE_LBA 1U
+#define ASTFS_TABLE_A_LBA 1U
+#define ASTFS_TABLE_B_LBA 9U
 #define ASTFS_TABLE_SECTORS 8U
-#define ASTFS_DATA_LBA 16U
+#define ASTFS_SUPER_A_LBA 0U
+#define ASTFS_SUPER_B_LBA 17U
+#define ASTFS_DATA_LBA 18U
 #define ASTFS_MAX_FILES 64U
 #define ASTFS_PATH_MAX 48U
 #define ASTFS_MAX_FILE_SIZE (64U * 1024U)
@@ -29,13 +32,17 @@ typedef struct {
     uint32_t total_sectors;
     uint32_t data_start;
     uint32_t table_checksum;
-    uint32_t reserved[121];
+    uint32_t generation;
+    uint32_t table_lba;
+    uint32_t reserved[119];
 } __attribute__((packed)) astfs_super_t;
 _Static_assert(sizeof(astfs_super_t) == 512U, "ASTFS superblock size");
 
 static asteroid_block_device_t *disk;
 static astfs_entry_t entries[ASTFS_MAX_FILES];
 static bool mounted;
+static uint32_t active_copy;
+static uint32_t active_generation;
 
 static void zero_bytes(void *memory, size_t size) {
     uint8_t *p = (uint8_t *)memory;
@@ -80,11 +87,16 @@ static int find_entry(const char *path) {
 }
 static bool persist_table(void) {
     astfs_super_t super;
-    if (disk == NULL || disk->write_sectors == NULL || disk->flush == NULL)
-        return false;
+    if (disk == NULL || disk->write_sectors == NULL || disk->flush == NULL ||
+        active_generation == UINT32_MAX) return false;
+    uint32_t target = active_copy ^ 1U;
+    uint32_t table_lba = target == 0U ? ASTFS_TABLE_A_LBA : ASTFS_TABLE_B_LBA;
+    uint32_t super_lba = target == 0U ? ASTFS_SUPER_A_LBA : ASTFS_SUPER_B_LBA;
     uint8_t table[ASTFS_TABLE_SECTORS * ASTEROID_BLOCK_SECTOR_SIZE];
     copy_bytes(table, entries, sizeof(entries));
-    if (!disk->write_sectors(disk, ASTFS_TABLE_LBA, ASTFS_TABLE_SECTORS, table) ||
+    /* Write and flush the inactive metadata copy before publishing its
+       superblock. The previously committed copy remains mountable on failure. */
+    if (!disk->write_sectors(disk, table_lba, ASTFS_TABLE_SECTORS, table) ||
         !disk->flush(disk)) return false;
     zero_bytes(&super, sizeof(super));
     super.magic = ASTFS_MAGIC;
@@ -93,8 +105,12 @@ static bool persist_table(void) {
     super.total_sectors = (uint32_t)disk->sector_count;
     super.data_start = ASTFS_DATA_LBA;
     super.table_checksum = checksum(table, sizeof(table));
-    if (!disk->write_sectors(disk, 0, 1, &super) || !disk->flush(disk))
+    super.generation = active_generation + 1U;
+    super.table_lba = table_lba;
+    if (!disk->write_sectors(disk, super_lba, 1, &super) || !disk->flush(disk))
         return false;
+    active_copy = target;
+    active_generation = super.generation;
     return true;
 }
 bool asteroid_persistfs_format(asteroid_block_device_t *device) {
@@ -110,8 +126,53 @@ bool asteroid_persistfs_format(asteroid_block_device_t *device) {
     for (uint64_t lba = 0; lba < ASTFS_DATA_LBA; lba++)
         if (!disk->write_sectors(disk, lba, 1, blank)) return false;
     if (!disk->flush(disk)) return false;
+    active_copy = 1U;
+    active_generation = 0U;
     mounted = true;
     if (!persist_table()) { mounted = false; return false; }
+    return true;
+}
+static bool validate_entries(const astfs_entry_t *candidate) {
+    for (size_t i = 0; i < ASTFS_MAX_FILES; i++) {
+        const astfs_entry_t *entry = &candidate[i];
+        if (!entry->used) continue;
+        if (entry->used != 1U || entry->path[ASTFS_PATH_MAX - 1U] != '\\0' ||
+            !valid_path(entry->path) || entry->size > ASTFS_MAX_FILE_SIZE ||
+            entry->sector_count != (entry->size + 511U) / 512U ||
+            entry->first_sector < ASTFS_DATA_LBA ||
+            entry->first_sector > disk->sector_count ||
+            entry->sector_count > disk->sector_count - entry->first_sector)
+            return false;
+        for (size_t j = i + 1U; j < ASTFS_MAX_FILES; j++) {
+            if (!candidate[j].used) continue;
+            if (candidate[j].path[ASTFS_PATH_MAX - 1U] != '\\0' ||
+                same_text(entry->path, candidate[j].path)) return false;
+            uint64_t a0 = entry->first_sector;
+            uint64_t a1 = a0 + entry->sector_count;
+            uint64_t b0 = candidate[j].first_sector;
+            uint64_t b1 = b0 + candidate[j].sector_count;
+            if (a0 < b1 && b0 < a1) return false;
+        }
+    }
+    return true;
+}
+static bool read_metadata_copy(uint32_t copy, astfs_super_t *super_out,
+                               astfs_entry_t *entries_out) {
+    uint32_t super_lba = copy == 0U ? ASTFS_SUPER_A_LBA : ASTFS_SUPER_B_LBA;
+    uint32_t expected_table_lba = copy == 0U ? ASTFS_TABLE_A_LBA : ASTFS_TABLE_B_LBA;
+    astfs_super_t super;
+    uint8_t table[ASTFS_TABLE_SECTORS * ASTEROID_BLOCK_SECTOR_SIZE];
+    if (!disk->read_sectors(disk, super_lba, 1, &super) ||
+        super.magic != ASTFS_MAGIC || super.version != ASTFS_VERSION ||
+        super.sector_size != ASTEROID_BLOCK_SECTOR_SIZE ||
+        super.total_sectors != disk->sector_count ||
+        super.data_start != ASTFS_DATA_LBA ||
+        super.table_lba != expected_table_lba ||
+        !disk->read_sectors(disk, expected_table_lba, ASTFS_TABLE_SECTORS, table) ||
+        checksum(table, sizeof(table)) != super.table_checksum) return false;
+    copy_bytes(entries_out, table, sizeof(*entries_out) * ASTFS_MAX_FILES);
+    if (!validate_entries(entries_out)) return false;
+    *super_out = super;
     return true;
 }
 bool asteroid_persistfs_mount(asteroid_block_device_t *device) {
@@ -121,29 +182,19 @@ bool asteroid_persistfs_mount(asteroid_block_device_t *device) {
         device->sector_count > UINT32_MAX) return false;
     disk = device;
     mounted = false;
-    astfs_super_t super;
-    uint8_t table[ASTFS_TABLE_SECTORS * ASTEROID_BLOCK_SECTOR_SIZE];
-    if (!disk->read_sectors(disk, 0, 1, &super) ||
-        super.magic != ASTFS_MAGIC || super.version != ASTFS_VERSION ||
-        super.sector_size != ASTEROID_BLOCK_SECTOR_SIZE ||
-        super.total_sectors != disk->sector_count ||
-        super.data_start != ASTFS_DATA_LBA ||
-        !disk->read_sectors(disk, ASTFS_TABLE_LBA, ASTFS_TABLE_SECTORS, table) ||
-        checksum(table, sizeof(table)) != super.table_checksum) return false;
-    copy_bytes(entries, table, sizeof(entries));
-    for (size_t i = 0; i < ASTFS_MAX_FILES; i++) {
-        astfs_entry_t *entry = &entries[i];
-        if (!entry->used) continue;
-        if (entry->used != 1U || !valid_path(entry->path) ||
-            entry->size > ASTFS_MAX_FILE_SIZE ||
-            entry->sector_count != (entry->size + 511U) / 512U ||
-            entry->first_sector < ASTFS_DATA_LBA ||
-            entry->first_sector > disk->sector_count ||
-            entry->sector_count > disk->sector_count - entry->first_sector)
-            return false;
-        for (size_t j = i + 1U; j < ASTFS_MAX_FILES; j++)
-            if (entries[j].used && same_text(entry->path, entries[j].path))
-                return false;
+    astfs_super_t super_a, super_b;
+    astfs_entry_t entries_a[ASTFS_MAX_FILES], entries_b[ASTFS_MAX_FILES];
+    bool valid_a = read_metadata_copy(0U, &super_a, entries_a);
+    bool valid_b = read_metadata_copy(1U, &super_b, entries_b);
+    if (!valid_a && !valid_b) return false;
+    if (valid_b && (!valid_a || super_b.generation > super_a.generation)) {
+        copy_bytes(entries, entries_b, sizeof(entries));
+        active_copy = 1U;
+        active_generation = super_b.generation;
+    } else {
+        copy_bytes(entries, entries_a, sizeof(entries));
+        active_copy = 0U;
+        active_generation = super_a.generation;
     }
     mounted = true;
     return true;
@@ -180,7 +231,9 @@ bool asteroid_persistfs_write(const char *path, const void *data, size_t size) {
     }
     if (slot < 0) return false;
     uint32_t sectors = (uint32_t)((size + 511U) / 512U), first = 0;
-    if (!allocate_extent(sectors, &first, existing)) return false;
+    /* Never overwrite a committed file's extents before the new metadata is
+       durable; copy-on-write keeps the old version intact on I/O failure. */
+    if (!allocate_extent(sectors, &first, -1)) return false;
     const uint8_t *source = (const uint8_t *)data;
     uint8_t sector[ASTEROID_BLOCK_SECTOR_SIZE];
     for (uint32_t i = 0; i < sectors; i++) {
