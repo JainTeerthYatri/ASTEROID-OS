@@ -52,7 +52,7 @@ void asteroid_syscall_dispatch(void *raw_frame) {
                     frame->rax = (uint64_t)(int64_t)-14; done = 0; break;
                 }
                 for (size_t i = 0; i < chunk; i++) {
-                    char one[2] = {buffer[i], '\\0'};
+                    char one[2] = {buffer[i], '\0'};
                     asteroid_serial_write(one);
                 }
                 done += chunk;
@@ -79,17 +79,17 @@ void asteroid_syscall_dispatch(void *raw_frame) {
             size_t n = 0;
             for (; n + 1U < sizeof(path); n++) {
                 if (!asteroid_process_copy_from_user(&path[n], (uintptr_t)frame->rdi + n, 1U)) break;
-                if (path[n] == '\\0') break;
+                if (path[n] == '\0') break;
             }
             if (n == 0 || n + 1U >= sizeof(path)) { frame->rax = (uint64_t)(int64_t)-14; break; }
-            path[n] = '\\0';
+            path[n] = '\0';
             if ((asteroid_syscall_number_t)frame->rax == ASTEROID_SYS_LS) {
                 asteroid_vfs_dirent_t entries[4];
                 size_t count = asteroid_vfs_list(path, entries, 4U);
                 if (count == 0) { frame->rax = (uint64_t)(int64_t)-2; break; }
                 for (size_t i = 0; i < count && i < 4U; i++) {
                     asteroid_serial_write(entries[i].name);
-                    asteroid_serial_write(entries[i].type == ASTEROID_VFS_DIRECTORY ? "/\\r\\n" : "\\r\\n");
+                    asteroid_serial_write(entries[i].type == ASTEROID_VFS_DIRECTORY ? "/\r\n" : "\r\n");
                 }
                 frame->rax = count;
             } else {
@@ -102,7 +102,7 @@ void asteroid_syscall_dispatch(void *raw_frame) {
                     }
                     if (bytes == 0) { frame->rax = total; break; }
                     for (size_t i = 0; i < bytes; i++) {
-                        char one[2] = {contents[i], '\\0'};
+                        char one[2] = {contents[i], '\0'};
                         asteroid_serial_write(one);
                     }
                     total += bytes;
