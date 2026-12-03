@@ -80,6 +80,7 @@ static volatile uint32_t scheduler_task_b_runs;
 static volatile uint32_t process_task_a_runs;
 static volatile uint32_t process_task_b_runs;
 static volatile uint32_t process_kernel_stack_errors;
+static volatile uint32_t process_address_space_errors;
 
 static void scheduler_test_task_a(void *argument) {
     (void)argument;
@@ -101,10 +102,18 @@ static void scheduler_test_task_b(void *argument) {
 
 static void process_test_task_a(void *argument) {
     (void)argument;
-    if (asteroid_tss_get_kernel_stack() != asteroid_scheduler_current_kernel_stack_top() ||
-        asteroid_scheduler_current_address_space_root() !=
-            asteroid_process_address_space_root(asteroid_process_current_pid()))
+    uint64_t expected_root = asteroid_process_address_space_root(asteroid_process_current_pid());
+    uint64_t expected_root = asteroid_process_address_space_root(asteroid_process_current_pid());
+    if (asteroid_tss_get_kernel_stack() != asteroid_scheduler_current_kernel_stack_top())
         process_kernel_stack_errors++;
+    if (expected_root == 0 ||
+        asteroid_scheduler_current_address_space_root() != expected_root ||
+        asteroid_scheduler_hardware_address_space_root() != expected_root)
+        process_address_space_errors++;
+    if (expected_root == 0 ||
+        asteroid_scheduler_current_address_space_root() != expected_root ||
+        asteroid_scheduler_hardware_address_space_root() != expected_root)
+        process_address_space_errors++;
     for (uint32_t i = 0; i < 2; i++) {
         uint64_t start = asteroid_timer_ticks();
         while (asteroid_timer_ticks() < start + 2U) __asm__ volatile ("pause");
@@ -556,6 +565,13 @@ void kmain(void) {
         halt_forever();
     }
     asteroid_serial_write("ASTEROID OS: PROCESS_KERNEL_STACK_SWITCH_OK\r\n");
+    if (process_address_space_errors != 0 ||
+        asteroid_scheduler_hardware_address_space_root() !=
+            asteroid_scheduler_current_address_space_root()) {
+        asteroid_serial_write("ASTEROID OS: PROCESS_ADDRESS_SPACE_SWITCH_FAILED\r\n");
+        halt_forever();
+    }
+    asteroid_serial_write("ASTEROID OS: PROCESS_ADDRESS_SPACE_SWITCH_OK\r\n");
     asteroid_serial_write("ASTEROID OS: PROCESS_LIFECYCLE_OK\r\n");
 #if defined(ASTEROID_TEST_DIVIDE)
     asteroid_serial_write("ASTEROID OS: triggering divide-by-zero test.\r\n");
