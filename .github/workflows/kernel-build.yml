@@ -140,6 +140,9 @@ jobs:
             grep -q "ASTEROID OS: RAMDISK_BLOCK_DEVICE_OK" "$log"
             grep -q "ASTEROID OS: VFS_MOUNT_READ_STAT_OK" "$log"
             grep -q "ASTEROID OS: VFS_DIRECTORY_LIST_OK" "$log"
+            grep -q "ASTEROID OS: RAMDISK_BOUNDS_OK" "$log"
+            grep -q "ASTEROID OS: VFS_PATH_REJECTION_OK" "$log"
+            grep -q "ASTEROID OS: VFS_ROOT_LIST_OK" "$log"
             grep -q "ASTEROID OS: VFS_ELF_EXECUTION_OK" "$log"
             if [ "$qemu_status" -ne 124 ] && [ "$qemu_status" -ne 0 ]; then
               echo "$label QEMU exited unexpectedly with status $qemu_status"
