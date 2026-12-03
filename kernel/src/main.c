@@ -414,18 +414,18 @@ void kmain(void) {
        persistent settings, saves, and installed applications. */
     asteroid_block_device_t persistent_disk;
     if (!asteroid_ata_primary_master_init(&persistent_disk)) {
-        asteroid_serial_write("ASTEROID OS: ATA_DISK_INIT_FAILED\\r\\n");
+        asteroid_serial_write("ASTEROID OS: ATA_DISK_INIT_FAILED\r\n");
         halt_forever();
     }
-    asteroid_serial_write("ASTEROID OS: ATA_PIO_BLOCK_DEVICE_OK\\r\\n");
+    asteroid_serial_write("ASTEROID OS: ATA_PIO_BLOCK_DEVICE_OK\r\n");
     bool persistent_was_formatted = !asteroid_persistfs_mount(&persistent_disk);
     if (persistent_was_formatted) {
         if (!asteroid_persistfs_format(&persistent_disk) ||
             !asteroid_persistfs_is_mounted()) {
-            asteroid_serial_write("ASTEROID OS: PERSISTFS_FORMAT_FAILED\\r\\n");
+            asteroid_serial_write("ASTEROID OS: PERSISTFS_FORMAT_FAILED\r\n");
             halt_forever();
         }
-        asteroid_serial_write("ASTEROID OS: PERSISTFS_FORMAT_OK\\r\\n");
+        asteroid_serial_write("ASTEROID OS: PERSISTFS_FORMAT_OK\r\n");
     }
     static const char persistence_payload[] = "ASTEROID-PERSISTENCE-CHECK-v1";
     char persistence_readback[sizeof(persistence_payload)];
@@ -436,62 +436,62 @@ void kmain(void) {
             !asteroid_persistfs_read("/system-smoke.txt", 0, persistence_readback,
                                      sizeof(persistence_readback), &persistence_bytes) ||
             persistence_bytes != sizeof(persistence_payload)) {
-            asteroid_serial_write("ASTEROID OS: PERSISTFS_WRITE_READ_FAILED\\r\\n");
+            asteroid_serial_write("ASTEROID OS: PERSISTFS_WRITE_READ_FAILED\r\n");
             halt_forever();
         }
-        asteroid_serial_write("ASTEROID OS: PERSISTFS_FORMAT_WRITE_OK\\r\\n");
+        asteroid_serial_write("ASTEROID OS: PERSISTFS_FORMAT_WRITE_OK\r\n");
     } else {
         if (!asteroid_persistfs_read("/system-smoke.txt", 0, persistence_readback,
                                      sizeof(persistence_readback), &persistence_bytes) ||
             persistence_bytes != sizeof(persistence_payload)) {
-            asteroid_serial_write("ASTEROID OS: PERSISTFS_PERSISTENCE_READ_FAILED\\r\\n");
+            asteroid_serial_write("ASTEROID OS: PERSISTFS_PERSISTENCE_READ_FAILED\r\n");
             halt_forever();
         }
-        asteroid_serial_write("ASTEROID OS: PERSISTFS_REBOOT_READ_OK\\r\\n");
+        asteroid_serial_write("ASTEROID OS: PERSISTFS_REBOOT_READ_OK\r\n");
     }
     for (size_t i = 0; i < sizeof(persistence_payload); i++) {
         if (persistence_readback[i] != persistence_payload[i]) {
-            asteroid_serial_write("ASTEROID OS: PERSISTFS_DATA_MISMATCH\\r\\n");
+            asteroid_serial_write("ASTEROID OS: PERSISTFS_DATA_MISMATCH\r\n");
             halt_forever();
         }
     }
     if (asteroid_persistfs_write("/../escape", persistence_payload,
                                  sizeof(persistence_payload))) {
-        asteroid_serial_write("ASTEROID OS: PERSISTFS_PATH_GUARD_FAILED\\r\\n");
+        asteroid_serial_write("ASTEROID OS: PERSISTFS_PATH_GUARD_FAILED\r\n");
         halt_forever();
     }
     if (asteroid_persistfs_read("/system-smoke.txt", UINT64_MAX,
                                 persistence_readback, sizeof(persistence_readback),
                                 &persistence_bytes)) {
-        asteroid_serial_write("ASTEROID OS: PERSISTFS_OFFSET_GUARD_FAILED\\r\\n");
+        asteroid_serial_write("ASTEROID OS: PERSISTFS_OFFSET_GUARD_FAILED\r\n");
         halt_forever();
     }
     if (!asteroid_persistfs_write("/replace.txt", "old", 3U)) {
-        asteroid_serial_write("ASTEROID OS: PERSISTFS_CREATE_FAILED\\r\\n");
+        asteroid_serial_write("ASTEROID OS: PERSISTFS_CREATE_FAILED\r\n");
         halt_forever();
     }
     if (!asteroid_persistfs_write("/replace.txt", "replacement", 11U)) {
-        asteroid_serial_write("ASTEROID OS: PERSISTFS_REPLACE_FAILED\\r\\n");
+        asteroid_serial_write("ASTEROID OS: PERSISTFS_REPLACE_FAILED\r\n");
         halt_forever();
     }
     if (!asteroid_persistfs_read("/replace.txt", 0, persistence_readback,
                                  sizeof(persistence_readback), &persistence_bytes) ||
         persistence_bytes != 11U) {
-        asteroid_serial_write("ASTEROID OS: PERSISTFS_REPLACE_READ_FAILED\\r\\n");
+        asteroid_serial_write("ASTEROID OS: PERSISTFS_REPLACE_READ_FAILED\r\n");
         halt_forever();
     }
     static const char replacement_payload[] = "replacement";
     for (size_t i = 0; i < sizeof(replacement_payload) - 1U; i++) {
         if (persistence_readback[i] != replacement_payload[i]) {
-            asteroid_serial_write("ASTEROID OS: PERSISTFS_REPLACE_DATA_FAILED\\r\\n");
+            asteroid_serial_write("ASTEROID OS: PERSISTFS_REPLACE_DATA_FAILED\r\n");
             halt_forever();
         }
     }
     if (!asteroid_persistfs_delete("/replace.txt")) {
-        asteroid_serial_write("ASTEROID OS: PERSISTFS_DELETE_FAILED\\r\\n");
+        asteroid_serial_write("ASTEROID OS: PERSISTFS_DELETE_FAILED\r\n");
         halt_forever();
     }
-    asteroid_serial_write("ASTEROID OS: PERSISTFS_BOUNDS_REPLACE_DELETE_OK\\r\\n");
+    asteroid_serial_write("ASTEROID OS: PERSISTFS_BOUNDS_REPLACE_DELETE_OK\r\n");
 
 
 
