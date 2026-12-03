@@ -28,10 +28,10 @@
 - [x] Address-space creation, shared supervisor kernel mappings, CR3 switching, and same-VA isolation self-test
 - [x] User-mode process entry, isolation, and return path
 - [x] Initial static ELF64 x86-64 loader and isolated user executable launch
-- [ ] General user-space ABI, arguments/environment, and parent wait semantics
+- [x] Initial argc/argv/envp and auxiliary-vector stack ABI; nonblocking parent WAITPID/reap semantics
 - [ ] Filesystem-backed executable loading
 - [ ] Filesystem and storage layer
-- [ ] User-mode foundation and shell
+- [ ] User-mode shell
 
 ## Stage 4 — Hardware and graphics
 - [ ] Input, USB, audio, and display drivers
