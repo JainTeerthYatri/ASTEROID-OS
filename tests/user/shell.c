@@ -46,7 +46,7 @@ static void command(char *line) {
     } else if(equal(line,"pid")) {
         char out[16]; size_t n=0; unsigned long v=(unsigned long)call1(SYS_GETPID,0);
         char rev[16]; size_t k=0; do { rev[k++]=(char)('0'+v%10); v/=10; } while(v && k<sizeof(rev));
-        while(k) out[n++]=rev[--k]; out[n++]='\r'; out[n++]='\n'; write_n(out,n);
+        while(k) { out[n++]=rev[--k]; } out[n++]='\r'; out[n++]='\n'; write_n(out,n);
     } else if(equal(line,"pwd")) {
         write_text("/\r\n");
     } else if(equal(line,"ls")) {
