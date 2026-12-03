@@ -412,23 +412,31 @@ bool asteroid_process_reap(asteroid_pid_t pid) {
     process_t *process = find_by_pid(pid);
     if (process == NULL || process->info.state != ASTEROID_PROCESS_EXITED ||
         process->scheduler_slot == UINT32_MAX ||
-        !asteroid_scheduler_task_is_terminated(process->scheduler_slot))
+        !asteroid_scheduler_task_is_terminated(process->scheduler_slot)) {
+        asteroid_serial_write("ASTEROID OS: PROCESS_REAP_PRECONDITION_FAILED\\r\\n");
         return false;
+    }
 
     uint64_t root = asteroid_address_space_root_physical(&process->address_space);
     if (root == 0 || asteroid_scheduler_hardware_address_space_root() == root ||
-        asteroid_scheduler_current_address_space_root() == root)
+        asteroid_scheduler_current_address_space_root() == root) {
+        asteroid_serial_write("ASTEROID OS: PROCESS_REAP_ADDRESS_SPACE_ACTIVE\\r\\n");
         return false;
+    }
 
     /* The scheduler has switched away from this task; its private CR3 and
        privilege-transition stack are no longer active on this CPU. */
     if (process->kernel_stack != NULL) {
-        if (!asteroid_kfree(process->kernel_stack))
+        if (!asteroid_kfree(process->kernel_stack)) {
+            asteroid_serial_write("ASTEROID OS: PROCESS_REAP_KERNEL_STACK_FREE_FAILED\\r\\n");
             return false;
+        }
         process->kernel_stack = NULL;
     }
-    if (!asteroid_address_space_destroy(&process->address_space, true))
+    if (!asteroid_address_space_destroy(&process->address_space, true)) {
+        asteroid_serial_write("ASTEROID OS: PROCESS_REAP_ADDRESS_SPACE_DESTROY_FAILED\\r\\n");
         return false;
+    }
 
     reset_process_record(process);
     if (process_total > 1U) process_total--;
