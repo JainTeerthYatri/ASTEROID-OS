@@ -69,10 +69,15 @@ jobs:
             timeout 10s qemu-system-x86_64 \
               -machine pc -cpu qemu64,-apic -m 512M -cdrom "$iso" -boot d \
               -display none -serial "file:$log" -monitor none \
-              -no-reboot -no-shutdown
+              -no-reboot -no-shutdown \
+              -d int,cpu_reset,guest_errors -D "build/$label-qemu-trace.log"
             qemu_status=$?
             set -e
             cat "$log"
+            if [ -f "build/$label-qemu-trace.log" ]; then
+              echo "QEMU diagnostic trace for $label:"
+              tail -n 240 "build/$label-qemu-trace.log"
+            fi
             grep -q "ASTEROID OS: GDT_INIT_OK" "$log"
             grep -q "ASTEROID OS: TSS_LOAD_OK" "$log"
             grep -q "ASTEROID OS: IDT_INIT_OK" "$log"
@@ -115,7 +120,8 @@ jobs:
           build_iso_and_test divide build-divide/asteroid-kernel.elf "ASTEROID OS: TEST_DIVIDE_EXCEPTION_OK"
           build_iso_and_test invalid build-invalid/asteroid-kernel.elf "ASTEROID OS: TEST_INVALID_OPCODE_EXCEPTION_OK"
 
-      - name: Upload kernels, ISOs, and serial logs
+      - name: Upload kernels, ISOs, serial logs, and QEMU traces
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: asteroid-os-kernel-self-tests
@@ -127,5 +133,8 @@ jobs:
             build/production-serial.log
             build/divide-serial.log
             build/invalid-serial.log
+            build/production-qemu-trace.log
+            build/divide-qemu-trace.log
+            build/invalid-qemu-trace.log
           if-no-files-found: error
           retention-days: 7
