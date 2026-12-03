@@ -38,7 +38,12 @@ void asteroid_syscall_dispatch(void *raw_frame) {
             }
             user_exit_code = (int32_t)frame->rdi;
             user_exit_seen = true;
-            if (!asteroid_process_exit_current(user_exit_code)) {
+            /* PID 1 is the kernel bootstrap context used by the Ring 3
+             * syscall smoke test, not a schedulable user process. Returning
+             * from that test must not retire the kernel's own process record.
+             * Real user processes (PID >= 2) are marked EXITED normally. */
+            if (asteroid_process_current_pid() != 1U &&
+                !asteroid_process_exit_current(user_exit_code)) {
                 frame->rax = (uint64_t)(int64_t)-1;
                 break;
             }
