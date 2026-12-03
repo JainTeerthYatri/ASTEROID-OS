@@ -90,8 +90,12 @@ bool asteroid_scheduler_init(void) {
     return true;
 }
 
-int asteroid_scheduler_create(asteroid_task_entry_t entry, void *argument) {
-    if (!initialized || entry == NULL) return -1;
+int asteroid_scheduler_create_configured(asteroid_task_entry_t entry, void *argument,
+                                         uintptr_t kernel_stack_top,
+                                         uint64_t address_space_root) {
+    if (!initialized || entry == NULL || kernel_stack_top == 0 ||
+        (kernel_stack_top & 0xFULL) != 0 || address_space_root == 0 ||
+        (address_space_root & 0xFFFULL) != 0) return -1;
     for (uint32_t i = 1; i < ASTEROID_SCHEDULER_MAX_TASKS; i++) {
         if (tasks[i].state != TASK_UNUSED && tasks[i].state != TASK_TERMINATED) continue;
 
@@ -99,14 +103,13 @@ int asteroid_scheduler_create(asteroid_task_entry_t entry, void *argument) {
         top = (top & ~(uintptr_t)0xFULL) - sizeof(uintptr_t);
         uintptr_t *stack = (uintptr_t *)top;
         stack -= 7;
-
-        /* Matches context.S: r15,r14,r13,r12,rbx,rbp,return address. */
         for (uint32_t reg = 0; reg < 6U; reg++) stack[reg] = 0;
         stack[6] = (uintptr_t)task_trampoline;
 
+        /* Publish TASK_READY last: all execution context fields are now valid. */
         tasks[i].stack_pointer = (uintptr_t)stack;
-        tasks[i].kernel_stack_top = top;
-        tasks[i].address_space_root = kernel_address_space_root;
+        tasks[i].kernel_stack_top = kernel_stack_top;
+        tasks[i].address_space_root = address_space_root;
         tasks[i].entry = entry;
         tasks[i].argument = argument;
         tasks[i].state = TASK_READY;
@@ -114,6 +117,18 @@ int asteroid_scheduler_create(asteroid_task_entry_t entry, void *argument) {
         return (int)i;
     }
     return -1;
+}
+
+int asteroid_scheduler_create(asteroid_task_entry_t entry, void *argument) {
+    uintptr_t top = (uintptr_t)asteroid_tss_get_kernel_stack();
+    return asteroid_scheduler_create_configured(entry, argument, top,
+                                                  kernel_address_space_root);
+}
+
+bool asteroid_scheduler_task_is_terminated(uint32_t task_id) {
+    return initialized && task_id > 0 &&
+           task_id < ASTEROID_SCHEDULER_MAX_TASKS &&
+           tasks[task_id].state == TASK_TERMINATED;
 }
 
 void asteroid_scheduler_yield(void) {
