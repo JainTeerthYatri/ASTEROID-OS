@@ -8,7 +8,7 @@
 
 bool asteroid_keyboard_init(void);
 void asteroid_keyboard_interrupt(void);
-bool asteroid_keyboard_read_scancode(uint8_t *scancode);
+bool asteroid_keyboard_read_scancode(uint8_t *scancode);\nbool asteroid_keyboard_read_char(char *character);
 uint32_t asteroid_keyboard_dropped_scancodes(void);
 
 #endif
