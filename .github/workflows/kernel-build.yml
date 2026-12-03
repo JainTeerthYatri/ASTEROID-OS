@@ -4,7 +4,7 @@ on:
   push:
     branches: [main, ring3-cleanroom, ring3-address-space]
   pull_request:
-    branches: [main]
+    branches: [main, ring3-cleanroom]
   workflow_dispatch:
 
 jobs:
@@ -107,6 +107,8 @@ jobs:
             grep -q "ASTEROID OS: PROCESS_KERNEL_STACKS_UNIQUE_OK" "$log"
             grep -q "ASTEROID OS: PROCESS_KERNEL_STACK_SWITCH_OK" "$log"
             grep -q "ASTEROID OS: PROCESS_LIFECYCLE_OK" "$log"
+            grep -q "ASTEROID OS: PROCESS_ADDRESS_SPACES_UNIQUE_OK" "$log"
+            grep -q "ASTEROID OS: PROCESS_ADDRESS_SPACE_SWITCH_OK" "$log"
             grep -q "ASTEROID OS: RING3_ENTERED_CPL3_OK" "$log"
             grep -q "ASTEROID OS: RING3_SYSCALL_EXIT_RETURN_OK" "$log"
             if [ "$qemu_status" -ne 124 ] && [ "$qemu_status" -ne 0 ]; then
