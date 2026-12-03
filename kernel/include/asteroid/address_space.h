@@ -12,6 +12,7 @@ bool asteroid_address_space_unmap_page(asteroid_address_space_t *space,uint64_t 
 uint64_t asteroid_address_space_translate(const asteroid_address_space_t *space,uint64_t virtual_address);
 bool asteroid_address_space_write(const asteroid_address_space_t *space,uint64_t virtual_address,const void *source,size_t length);
 /* User-originated output buffers must be mapped user-writable across the full range. */
+bool asteroid_address_space_is_user_writable(const asteroid_address_space_t *space, uint64_t virtual_address, size_t length);
 bool asteroid_address_space_write_user(const asteroid_address_space_t *space,uint64_t virtual_address,const void *source,size_t length);
 bool asteroid_address_space_read(const asteroid_address_space_t *space,void *destination,uint64_t virtual_address,size_t length);
 bool asteroid_address_space_is_user_accessible(const asteroid_address_space_t *space,uint64_t virtual_address);
