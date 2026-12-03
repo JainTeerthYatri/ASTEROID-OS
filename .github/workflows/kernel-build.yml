@@ -2,9 +2,9 @@ name: ASTEROID OS Boot Pipeline
 
 on:
   push:
-    branches: [main, ring3-cleanroom, ring3-address-space, stage3b-process-address-spaces, stage3c-ring3-process-execution, stage3d-user-runtime]
+    branches: [main, ring3-cleanroom, ring3-address-space, stage3b-process-address-spaces, stage3c-ring3-process-execution, stage3d-user-runtime, stage3e-filesystem-storage]
   pull_request:
-    branches: [main, ring3-cleanroom, stage3c-ring3-process-execution]
+    branches: [main, ring3-cleanroom, stage3c-ring3-process-execution, stage3d-user-runtime]
   workflow_dispatch:
 
 jobs:
@@ -23,6 +23,14 @@ jobs:
       - name: Fetch official Limine protocol headers
         run: |
           git clone --depth 1 https://github.com/Limine-Bootloader/limine-protocol.git kernel/limine-protocol
+
+      - name: Build filesystem smoke executable and initramfs
+        run: |
+          mkdir -p build rootfs/bin
+          x86_64-linux-gnu-gcc -c -m64 -ffreestanding -fno-pic -fno-pie tests/user/fs_smoke.S -o build/fs-smoke.o
+          x86_64-linux-gnu-ld -nostdlib -static -z max-page-size=0x1000 -T tests/user/fs-smoke.ld -o rootfs/bin/fs-smoke.elf build/fs-smoke.o
+          tar --format=ustar -C rootfs -cf build/initramfs.tar etc bin
+          test -s build/initramfs.tar
 
       - name: Build production kernel
         run: make -f kernel/Makefile CC=x86_64-linux-gnu-gcc LD=x86_64-linux-gnu-ld
@@ -59,6 +67,7 @@ jobs:
             local log="build/$label-serial.log"
 
             mkdir -p "$root/boot/limine" "$root/EFI/BOOT"
+            cp build/initramfs.tar "$root/boot/initramfs.tar"
             cp "$kernel" "$root/boot/asteroid-kernel.elf"
             cp boot/limine.conf "$root/limine.conf"
             cp tools/limine/limine-bios.sys tools/limine/limine-bios-cd.bin tools/limine/limine-uefi-cd.bin "$root/boot/limine/"
@@ -128,6 +137,10 @@ jobs:
             grep -q "ASTEROID OS: WAITPID_REAP_OK" "$log"
             grep -q "ASTEROID OS: WAITPID_SYSCALL_ABI_OK" "$log"
             grep -q "ASTEROID OS: ELF_MALFORMED_MATRIX_OK" "$log"
+            grep -q "ASTEROID OS: RAMDISK_BLOCK_DEVICE_OK" "$log"
+            grep -q "ASTEROID OS: VFS_MOUNT_READ_STAT_OK" "$log"
+            grep -q "ASTEROID OS: VFS_DIRECTORY_LIST_OK" "$log"
+            grep -q "ASTEROID OS: VFS_ELF_EXECUTION_OK" "$log"
             if [ "$qemu_status" -ne 124 ] && [ "$qemu_status" -ne 0 ]; then
               echo "$label QEMU exited unexpectedly with status $qemu_status"
               exit 1
@@ -156,5 +169,7 @@ jobs:
             build/production-qemu-trace.log
             build/divide-qemu-trace.log
             build/invalid-qemu-trace.log
+            build/initramfs.tar
+            rootfs/bin/fs-smoke.elf
           if-no-files-found: error
           retention-days: 7
