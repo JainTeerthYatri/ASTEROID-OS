@@ -92,8 +92,9 @@ bool asteroid_scheduler_init(void) {
 
 int asteroid_scheduler_create_configured(asteroid_task_entry_t entry, void *argument,
                                          uintptr_t kernel_stack_top,
-                                         uint64_t address_space_root) {
-    if (!initialized || entry == NULL || kernel_stack_top == 0 ||
+                                         uint64_t address_space_root,
+                                         uint32_t *out_task_id) {
+    if (!initialized || entry == NULL || out_task_id == NULL || kernel_stack_top == 0 ||
         (kernel_stack_top & 0xFULL) != 0 || address_space_root == 0 ||
         (address_space_root & 0xFFFULL) != 0) return -1;
     for (uint32_t i = 1; i < ASTEROID_SCHEDULER_MAX_TASKS; i++) {
@@ -112,6 +113,7 @@ int asteroid_scheduler_create_configured(asteroid_task_entry_t entry, void *argu
         tasks[i].address_space_root = address_space_root;
         tasks[i].entry = entry;
         tasks[i].argument = argument;
+        *out_task_id = i;
         tasks[i].state = TASK_READY;
         task_count++;
         return (int)i;
@@ -121,8 +123,10 @@ int asteroid_scheduler_create_configured(asteroid_task_entry_t entry, void *argu
 
 int asteroid_scheduler_create(asteroid_task_entry_t entry, void *argument) {
     uintptr_t top = (uintptr_t)asteroid_tss_get_kernel_stack();
+    uint32_t task_id;
     return asteroid_scheduler_create_configured(entry, argument, top,
-                                                  kernel_address_space_root);
+                                                  kernel_address_space_root,
+                                                  &task_id);
 }
 
 bool asteroid_scheduler_task_is_terminated(uint32_t task_id) {
