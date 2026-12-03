@@ -573,6 +573,48 @@ void kmain(void) {
     }
     asteroid_serial_write("ASTEROID OS: PROCESS_ADDRESS_SPACE_SWITCH_OK\r\n");
     asteroid_serial_write("ASTEROID OS: PROCESS_LIFECYCLE_OK\r\n");
+
+    /* Two independent processes execute identical code at identical user VAs. */
+    static const uint8_t process_user_program[] = {
+        0xB8,0,0,0,0,0xCD,0x80,       /* getpid */
+        0xB8,2,0,0,0,0x31,0xFF,0xCD,0x80, /* exit(0) */
+        0x0F,0x0B                    /* ud2 if exit unexpectedly returns */
+    };
+    asteroid_pid_t user_process_a = asteroid_process_create_user(
+        "ring3-user-a", process_user_program, sizeof(process_user_program));
+    asteroid_pid_t user_process_b = asteroid_process_create_user(
+        "ring3-user-b", process_user_program, sizeof(process_user_program));
+    if (user_process_a < 2U || user_process_b <= user_process_a ||
+        asteroid_process_address_space_root(user_process_a) ==
+            asteroid_process_address_space_root(user_process_b)) {
+        asteroid_serial_write("ASTEROID OS: RING3_PROCESS_CREATE_FAILED\r\n");
+        halt_forever();
+    }
+    asteroid_serial_write("ASTEROID OS: RING3_PROCESS_SPACES_READY_OK\r\n");
+
+    asteroid_process_info_t user_info_a, user_info_b;
+    uint64_t user_process_deadline = asteroid_timer_ticks() + 200U;
+    __asm__ volatile ("sti" : : : "memory");
+    for (;;) {
+        bool have_a = asteroid_process_get_info(user_process_a, &user_info_a);
+        bool have_b = asteroid_process_get_info(user_process_b, &user_info_b);
+        if (!have_a || !have_b) break;
+        if (user_info_a.state == ASTEROID_PROCESS_EXITED &&
+            user_info_b.state == ASTEROID_PROCESS_EXITED) break;
+        if (asteroid_timer_ticks() >= user_process_deadline) break;
+        __asm__ volatile ("hlt" : : : "memory");
+    }
+    __asm__ volatile ("cli" : : : "memory");
+    if (!asteroid_process_get_info(user_process_a, &user_info_a) ||
+        !asteroid_process_get_info(user_process_b, &user_info_b) ||
+        user_info_a.state != ASTEROID_PROCESS_EXITED ||
+        user_info_b.state != ASTEROID_PROCESS_EXITED ||
+        user_info_a.exit_code != 0 || user_info_b.exit_code != 0 ||
+        asteroid_process_current_pid() != 1U) {
+        asteroid_serial_write("ASTEROID OS: RING3_PROCESS_EXECUTION_FAILED\r\n");
+        halt_forever();
+    }
+    asteroid_serial_write("ASTEROID OS: RING3_PROCESS_EXECUTION_OK\r\n");
 #if defined(ASTEROID_TEST_DIVIDE)
     asteroid_serial_write("ASTEROID OS: triggering divide-by-zero test.\r\n");
     __asm__ volatile ("xorq %%rcx, %%rcx; movq $1, %%rax; xorq %%rdx, %%rdx; divq %%rcx"
