@@ -234,9 +234,10 @@ asteroid_pid_t asteroid_process_create_user(const char *name,
                                    code, code_size);
 }
 
-asteroid_pid_t asteroid_process_create_elf(const char *name,
-                                           const void *image,
-                                           size_t image_size) {
+asteroid_pid_t asteroid_process_create_elf_with_args(const char *name,
+                                           const void *image, size_t image_size,
+                                           const char *const argv[],
+                                           const char *const envp[]) {
     if (!initialized || image == NULL || image_size == 0 || next_pid == 0) return 0;
     process_t *process = find_unused_process();
     if (process == NULL) return 0;
@@ -246,8 +247,9 @@ asteroid_pid_t asteroid_process_create_elf(const char *name,
         (void)asteroid_kfree(kernel_stack);
         return 0;
     }
-    uintptr_t entry = 0;
-    if (!asteroid_elf64_load(&process->address_space, image, image_size, &entry)) {
+    uintptr_t entry = 0, user_stack = 0;
+    if (!asteroid_elf64_load_with_args(&process->address_space, image, image_size,
+                                      argv, envp, &entry, &user_stack)) {
         (void)asteroid_address_space_destroy(&process->address_space, true);
         (void)asteroid_kfree(kernel_stack);
         reset_process_record(process);
@@ -265,7 +267,7 @@ asteroid_pid_t asteroid_process_create_elf(const char *name,
         ASTEROID_PROCESS_KERNEL_STACK_SIZE) & ~(uintptr_t)0xFULL;
     process->user_mode = true;
     process->user_entry = entry;
-    process->user_stack_top = 0x00007FFFFFFFF000ULL;
+    process->user_stack_top = user_stack;
     process->user_return_rsp = 0;
     int slot = asteroid_scheduler_create_configured(process_trampoline, process,
         process->kernel_stack_top,
@@ -280,6 +282,26 @@ asteroid_pid_t asteroid_process_create_elf(const char *name,
     next_pid++;
     process_total++;
     return process->info.pid;
+}
+
+asteroid_pid_t asteroid_process_create_elf(const char *name,
+                                           const void *image,
+                                           size_t image_size) {
+    return asteroid_process_create_elf_with_args(name, image, image_size, NULL, NULL);
+}
+
+int32_t asteroid_process_wait(asteroid_pid_t pid, int32_t *exit_code) {
+    if (!initialized || exit_code == NULL || pid <= 1U) return -10;
+    process_t *process = find_by_pid(pid);
+    asteroid_pid_t parent = asteroid_process_current_pid();
+    if (process == NULL || process->info.parent_pid != parent) return -10;
+    if (process->info.state != ASTEROID_PROCESS_EXITED ||
+        process->scheduler_slot == UINT32_MAX ||
+        !asteroid_scheduler_task_is_terminated(process->scheduler_slot))
+        return -11;
+    *exit_code = process->info.exit_code;
+    if (!asteroid_process_reap(pid)) return -11;
+    return 0;
 }
 
 bool asteroid_process_exit_current(int32_t exit_code) {
