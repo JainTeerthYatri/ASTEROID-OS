@@ -4,6 +4,8 @@
 #include <asteroid/timer.h>
 #include <asteroid/syscall.h>
 #include <asteroid/arch.h>
+#include <asteroid/keyboard.h>
+#include <asteroid/vfs.h>
 
 struct asteroid_interrupt_frame {
     uint64_t r15, r14, r13, r12, r11, r10, r9, r8;
@@ -36,6 +38,72 @@ void asteroid_syscall_dispatch(void *raw_frame) {
                                                         &child_status);
             frame->rdx = (uint64_t)(int64_t)child_status;
             frame->rax = (uint64_t)(int64_t)wait_result;
+            break;
+        }
+
+        case ASTEROID_SYS_WRITE: {
+            if (!from_user || frame->rsi > 4096U) { frame->rax = (uint64_t)(int64_t)-1; break; }
+            char buffer[128];
+            size_t total = (size_t)frame->rsi, done = 0;
+            while (done < total) {
+                size_t chunk = total - done;
+                if (chunk > sizeof(buffer)) chunk = sizeof(buffer);
+                if (!asteroid_process_copy_from_user(buffer, (uintptr_t)frame->rdi + done, chunk)) {
+                    frame->rax = (uint64_t)(int64_t)-14; done = 0; break;
+                }
+                for (size_t i = 0; i < chunk; i++) {
+                    char one[2] = {buffer[i], '\\0'};
+                    asteroid_serial_write(one);
+                }
+                done += chunk;
+            }
+            if (done != 0 || total == 0) frame->rax = done;
+            break;
+        }
+        case ASTEROID_SYS_READ: {
+            if (!from_user || frame->rsi != 1U) { frame->rax = (uint64_t)(int64_t)-1; break; }
+            char character;
+            if (!asteroid_keyboard_read_char(&character)) {
+                frame->rax = (uint64_t)(int64_t)-11; break;
+            }
+            if (!asteroid_process_copy_to_user((uintptr_t)frame->rdi, &character, 1U)) {
+                frame->rax = (uint64_t)(int64_t)-14; break;
+            }
+            frame->rax = 1U;
+            break;
+        }
+        case ASTEROID_SYS_LS:
+        case ASTEROID_SYS_CAT: {
+            if (!from_user) { frame->rax = (uint64_t)(int64_t)-1; break; }
+            char path[ASTEROID_VFS_PATH_MAX];
+            size_t n = 0;
+            for (; n + 1U < sizeof(path); n++) {
+                if (!asteroid_process_copy_from_user(&path[n], (uintptr_t)frame->rdi + n, 1U)) break;
+                if (path[n] == '\\0') break;
+            }
+            if (n == 0 || n + 1U >= sizeof(path)) { frame->rax = (uint64_t)(int64_t)-14; break; }
+            path[n] = '\\0';
+            if ((asteroid_syscall_number_t)frame->rax == ASTEROID_SYS_LS) {
+                asteroid_vfs_dirent_t entries[ASTEROID_VFS_MAX_NODES];
+                size_t count = asteroid_vfs_list(path, entries, ASTEROID_VFS_MAX_NODES);
+                if (count == 0) { frame->rax = (uint64_t)(int64_t)-2; break; }
+                for (size_t i = 0; i < count && i < ASTEROID_VFS_MAX_NODES; i++) {
+                    asteroid_serial_write(entries[i].name);
+                    asteroid_serial_write(entries[i].type == ASTEROID_VFS_DIRECTORY ? "/\\r\\n" : "\\r\\n");
+                }
+                frame->rax = count;
+            } else {
+                char contents[4000];
+                size_t bytes = 0;
+                if (!asteroid_vfs_read_all(path, contents, sizeof(contents), &bytes)) {
+                    frame->rax = (uint64_t)(int64_t)-2; break;
+                }
+                for (size_t i = 0; i < bytes; i++) {
+                    char one[2] = {contents[i], '\\0'};
+                    asteroid_serial_write(one);
+                }
+                frame->rax = bytes;
+            }
             break;
         }
         case ASTEROID_SYS_EXIT:
