@@ -163,7 +163,7 @@ asteroid_isr_stub_table:
 .global asteroid_enter_user_mode
 .type asteroid_enter_user_mode, @function
 asteroid_enter_user_mode:
-    movq %rsp, asteroid_user_saved_rsp(%rip)
+    movq %rsp, (%rdx)
     pushq $0x1B
     pushq %rsi
     pushfq
@@ -179,7 +179,6 @@ asteroid_enter_user_mode:
 .global asteroid_user_return_trampoline
 .type asteroid_user_return_trampoline, @function
 asteroid_user_return_trampoline:
-    movq asteroid_user_saved_rsp(%rip), %rsp
     ret
 .size asteroid_user_return_trampoline, . - asteroid_user_return_trampoline
 
