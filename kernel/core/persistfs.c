@@ -170,7 +170,7 @@ static bool read_metadata_copy(uint32_t copy, astfs_super_t *super_out,
         super.data_start != ASTFS_DATA_LBA ||
         super.table_lba != expected_table_lba ||
         !disk->read_sectors(disk, expected_table_lba, ASTFS_TABLE_SECTORS, metadata_table) ||
-        checksum(table, sizeof(table)) != super.table_checksum) return false;
+        checksum(metadata_table, sizeof(metadata_table)) != super.table_checksum) return false;
     copy_bytes(entries_out, metadata_table, sizeof(*entries_out) * ASTFS_MAX_FILES);
     if (!validate_entries(entries_out)) return false;
     *super_out = super;
