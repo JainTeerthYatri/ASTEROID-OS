@@ -2,6 +2,7 @@
 #define ASTEROID_ADDRESS_SPACE_H
 
 #include <stdbool.h>
+#include <stddef.h>
 #include <stdint.h>
 
 /* Owns a PML4 and its lower-half page tables; upper-half kernel mappings are shared.
