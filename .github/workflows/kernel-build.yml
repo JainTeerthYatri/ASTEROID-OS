@@ -172,6 +172,7 @@ jobs:
             if [ "$label" = "production" ]; then
               grep -q "ASTEROID OS: USER_SHELL_SELF_TEST_OK" "$log"
               grep -q "ASTEROID OS: USER_SHELL_READY_OK" "$log"
+              grep -q "ASTEROID OS: USER_SHELL_PERSISTENT_STORAGE_OK" "$log"
               grep -q "ASTEROID OS: USER_SHELL_PROMPT_READY_OK" "$log"
             fi
             if [ "$qemu_status" -ne 124 ] && [ "$qemu_status" -ne 0 ]; then
@@ -199,6 +200,7 @@ jobs:
             fi
             grep -q "$expected" "$log2"
             grep -q "ASTEROID OS: PERSISTFS_REBOOT_READ_OK" "$log2"
+            grep -q "ASTEROID OS: PERSISTFS_VFS_INTEGRATION_OK" "$log"
             grep -q "ASTEROID OS: PERSISTFS_FAILED_REPLACE_ROLLBACK_OK" "$log"
             grep -q "ASTEROID OS: PERSISTFS_BOUNDS_REPLACE_DELETE_OK" "$log2"
             if [ "$label" = "production" ]; then
@@ -216,6 +218,7 @@ jobs:
                 echo "No-disk QEMU boot exited unexpectedly with status $nodisk_status"
                 exit 1
               fi
+              grep -q "ASTEROID OS: USER_SHELL_PERSISTENT_STORAGE_UNAVAILABLE_OK" "$nodisk_log"
               grep -q "ASTEROID OS: PERSISTFS_UNAVAILABLE_READ_ONLY_BOOT_OK" "$nodisk_log"
               grep -q "ASTEROID OS: BOOT_OK" "$nodisk_log"
             fi
