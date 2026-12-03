@@ -25,7 +25,10 @@ uint64_t asteroid_scheduler_hardware_address_space_root(void);
 uintptr_t asteroid_scheduler_current_kernel_stack_top(void);
 void asteroid_scheduler_yield(void);
 void asteroid_scheduler_on_timer(void);
+/* Lifetime number of task slots successfully created; includes terminated tasks. */
 uint32_t asteroid_scheduler_task_count(void);
+/* Current runnable/running tasks, including the boot task. */
+uint32_t asteroid_scheduler_active_count(void);
 uint32_t asteroid_scheduler_terminated_count(void);
 
 #endif
