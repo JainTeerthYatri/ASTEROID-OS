@@ -31,6 +31,8 @@ static vfs_node_t nodes[ASTEROID_VFS_MAX_NODES];
 static size_t node_count;
 static bool mounted;
 static uint32_t mount_error;
+/* Bounded scratch storage for the single-CPU, interrupt-gated VFS list path. */
+static asteroid_persistfs_dirent_t persistent_list_scratch[ASTEROID_PERSISTFS_MAX_FILES];
 
 static bool text_equal(const char *a, const char *b) {
     while (*a && *b && *a == *b) { a++; b++; }
@@ -318,11 +320,11 @@ size_t asteroid_vfs_list(const char *path, asteroid_vfs_dirent_t *entries,
                          size_t capacity) {
     if (!mounted || entries == NULL || capacity == 0 || !valid_path(path)) return 0;
     if (text_equal(path, "/data")) {
-        asteroid_persistfs_dirent_t stored[ASTEROID_PERSISTFS_MAX_FILES];
-        size_t stored_count = asteroid_persistfs_list(stored, ASTEROID_PERSISTFS_MAX_FILES);
+        size_t stored_count = asteroid_persistfs_list(
+            persistent_list_scratch, ASTEROID_PERSISTFS_MAX_FILES);
         size_t count = 0;
         for (size_t i = 0; i < stored_count && count < capacity; i++) {
-            const char *name = stored[i].path;
+            const char *name = persistent_list_scratch[i].path;
             if (name[0] != '/') continue;
             name++;
             if (*name == '\0') continue;
@@ -333,7 +335,7 @@ size_t asteroid_vfs_list(const char *path, asteroid_vfs_dirent_t *entries,
             if (n >= sizeof(entries[count].name)) continue;
             for (size_t j = 0; j <= n; j++) entries[count].name[j] = name[j];
             entries[count].type = ASTEROID_VFS_REGULAR;
-            entries[count].size = stored[i].size;
+            entries[count].size = persistent_list_scratch[i].size;
             entries[count].data = NULL;
             count++;
         }
