@@ -9,6 +9,7 @@
 #include <asteroid/vmm.h>
 #include <asteroid/arch.h>
 #include <asteroid/elf.h>
+#include <asteroid/vfs.h>
 
 typedef struct {
     asteroid_process_info_t info;
@@ -288,6 +289,16 @@ asteroid_pid_t asteroid_process_create_elf(const char *name,
                                            const void *image,
                                            size_t image_size) {
     return asteroid_process_create_elf_with_args(name, image, image_size, NULL, NULL);
+}
+
+asteroid_pid_t asteroid_process_create_elf_from_vfs(const char *name,
+    const char *path, const char *const argv[], const char *const envp[]) {
+    const void *image = NULL;
+    size_t image_size = 0;
+    if (!asteroid_vfs_open_executable(path, &image, &image_size)) return 0;
+    asteroid_pid_t pid = asteroid_process_create_elf_with_args(
+        name, image, image_size, argv, envp);
+    return pid;
 }
 
 int32_t asteroid_process_wait(asteroid_pid_t pid, int32_t *exit_code) {
