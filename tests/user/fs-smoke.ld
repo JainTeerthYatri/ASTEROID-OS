@@ -5,7 +5,7 @@ PHDRS
 }
 SECTIONS
 {
-    . = 0x00400000;
-    .text : ALIGN(0x1000) { *(.text*) } :text
+    . = 0x00400200;
+    .text : ALIGN(16) { *(.text*) } :text
     /DISCARD/ : { *(.comment*) *(.note*) *(.eh_frame*) }
 }
