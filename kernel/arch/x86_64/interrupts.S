@@ -187,7 +187,10 @@ asteroid_enter_user_mode:
 .global asteroid_user_return_trampoline
 .type asteroid_user_return_trampoline, @function
 asteroid_user_return_trampoline:
-    /* IRETQ resumes the saved kernel stack and restores the caller's ABI state. */
+    /* SYS_EXIT passes the saved kernel-RSP slot in RDI. The syscall arrived
+       on the TSS interrupt stack, so restore the suspended scheduler/C stack
+       explicitly before popping the caller's callee-saved registers. */
+    movq (%rdi), %rsp
     popq %r15
     popq %r14
     popq %r13
