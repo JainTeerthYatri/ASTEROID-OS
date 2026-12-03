@@ -129,6 +129,10 @@ void shell_main(long argc,const char **argv) {
             long oversized=call3(SYS_WRITEFILE,(long)storage_path,
                                  (long)storage_payload,4001);
             long traversal=call1(SYS_DELETEFILE,(long)traversal_path);
+            if(bad_path!=-14) write_text("ASTEROID OS: GUARD_BAD_PATH_RESULT\\r\\n");
+            if(bad_data!=-14) write_text("ASTEROID OS: GUARD_BAD_DATA_RESULT\\r\\n");
+            if(oversized!=-22) write_text("ASTEROID OS: GUARD_OVERSIZE_RESULT\\r\\n");
+            if(traversal!=-2) write_text("ASTEROID OS: GUARD_TRAVERSAL_RESULT\\r\\n");
             if(bad_path!=-14 || bad_data!=-14 || oversized!=-22 || traversal!=-2) {
                 write_text("ASTEROID OS: USER_SHELL_PERSISTENT_STORAGE_GUARDS_FAILED\r\n");
                 (void)call1(SYS_EXIT,1);
