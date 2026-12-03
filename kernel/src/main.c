@@ -206,7 +206,20 @@ static bool framebuffer_self_test(void) {
         return false;
     }
 
+    uint8_t storage24[48] = {0};
+    fake.address = storage24;
+    fake.bpp = 24;
+    fake.pitch = 12;
+    if (!asteroid_framebuffer_init(&test_fb, &fake) ||
+        !asteroid_framebuffer_put_pixel(&test_fb, 1, 1, 255, 0, 0) ||
+        storage24[15] != 0 || storage24[16] != 0 ||
+        storage24[17] != 255) {
+        return false;
+    }
+
+    fake.address = storage;
     fake.bpp = 16;
+    fake.pitch = 16;
     if (asteroid_framebuffer_init(&test_fb, &fake)) return false;
     fake.bpp = 32;
     fake.pitch = 15;
