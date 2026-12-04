@@ -26,6 +26,8 @@ static bool controller_data(uint8_t value){if(!wait_input_clear())return false;o
 static bool mouse_write(uint8_t value){if(!controller_command(0xD4U)||!controller_data(value)||!wait_output_full())return false;return inb(PS2_DATA)==PS2_ACK;}
 bool asteroid_mouse_decode_byte(asteroid_mouse_decoder_t *state,uint8_t byte,uint32_t width,uint32_t height,asteroid_pointer_event_t *event){
  if(state==NULL||event==NULL||width==0U||height==0U||width>INT32_MAX||height>INT32_MAX)return false;
+ /* Reject corrupted decoder state before indexing the fixed three-byte packet. */
+ if(state->packet_index>=sizeof(state->packet))state->packet_index=0U;
  if(state->packet_index==0U&&(byte&0x08U)==0U)return false;
  state->packet[state->packet_index++]=byte;
  if(state->packet_index<3U)return false;
