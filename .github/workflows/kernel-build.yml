@@ -153,6 +153,7 @@ jobs:
             grep -q "ASTEROID OS: HEAP_ARENA_RECLAIM_OK" "$log"
             grep -q "ASTEROID OS: PIT_TIMER_INIT_OK" "$log"
             grep -q "ASTEROID OS: KEYBOARD_INIT_OK" "$log"
+            grep -q "ASTEROID OS: DRIVER_MANAGER_BUILTINS_OK" "$log"
             grep -q "ASTEROID OS: SOFTWARE_INTERRUPT_DISPATCH_OK" "$log"
             grep -q "ASTEROID OS: PIT_TIMER_TICK_OK" "$log"
             grep -q "ASTEROID OS: SCHEDULER_INIT_OK" "$log"
