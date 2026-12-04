@@ -1153,7 +1153,9 @@ void kmain(void) {
             asteroid_serial_write("ASTEROID OS: PROCESS_REUSE_CREATE_FAILED\r\n");
             halt_forever();
         }
-        asteroid_process_info_t reuse_info;
+        /* Keep the metadata buffer at a stable kernel address while the
+           boot thread is preempted by the user process under test. */
+        static asteroid_process_info_t reuse_info;
         uint64_t deadline = asteroid_timer_ticks() + 200U;
         __asm__ volatile ("sti" : : : "memory");
         while (asteroid_process_get_info(pid, &reuse_info) &&
