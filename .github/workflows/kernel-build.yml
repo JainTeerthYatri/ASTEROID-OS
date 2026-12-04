@@ -201,6 +201,7 @@ jobs:
             grep -q "ASTEROID OS: RAMDISK_BOUNDS_OK" "$log"
             grep -q "ASTEROID OS: VFS_PATH_REJECTION_OK" "$log"
             grep -q "ASTEROID OS: VFS_ROOT_LIST_OK" "$log"
+            grep -q "ASTEROID OS: PCI_BUS_SCAN_OK" "$log"
             grep -q "ASTEROID OS: VFS_ELF_EXECUTION_OK" "$log"
             if [ "$label" = "production" ]; then
               grep -q "ASTEROID OS: FRAMEBUFFER_SELF_TEST_OK" "$log"
