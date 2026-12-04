@@ -87,8 +87,57 @@ bool asteroid_compositor_blit(asteroid_framebuffer_t *destination,
 bool asteroid_compositor_init(asteroid_compositor_t *compositor) {
     if (compositor == NULL) return false;
     compositor->count = 0;
+    compositor->damage_count = 0;
+    compositor->full_damage = true;
     compositor->initialized = true;
     return true;
+}
+
+static bool damage_touches(const asteroid_compositor_damage_t *a,
+                           const asteroid_compositor_damage_t *b) {
+    int64_t ar = a->x + (int64_t)a->width;
+    int64_t ab = a->y + (int64_t)a->height;
+    int64_t br = b->x + (int64_t)b->width;
+    int64_t bb = b->y + (int64_t)b->height;
+    return a->x <= br && b->x <= ar && a->y <= bb && b->y <= ab;
+}
+
+static void damage_add(asteroid_compositor_t *compositor,
+                       int32_t x, int32_t y,
+                       uint64_t width, uint64_t height) {
+    if (width == 0U || height == 0U || compositor->full_damage) return;
+    asteroid_compositor_damage_t next = {x, y, width, height};
+    for (uint32_t i = 0; i < compositor->damage_count; ) {
+        asteroid_compositor_damage_t *current = &compositor->damage[i];
+        if (!damage_touches(current, &next)) { ++i; continue; }
+        int64_t left = current->x < next.x ? current->x : next.x;
+        int64_t top = current->y < next.y ? current->y : next.y;
+        int64_t right_a = current->x + (int64_t)current->width;
+        int64_t right_b = next.x + (int64_t)next.width;
+        int64_t bottom_a = current->y + (int64_t)current->height;
+        int64_t bottom_b = next.y + (int64_t)next.height;
+        int64_t right = right_a > right_b ? right_a : right_b;
+        int64_t bottom = bottom_a > bottom_b ? bottom_a : bottom_b;
+        next.x = left;
+        next.y = top;
+        next.width = (uint64_t)(right - left);
+        next.height = (uint64_t)(bottom - top);
+        compositor->damage[i] = compositor->damage[--compositor->damage_count];
+        i = 0U;
+    }
+    if (compositor->damage_count == ASTEROID_COMPOSITOR_MAX_DAMAGE) {
+        compositor->damage_count = 0U;
+        compositor->full_damage = true;
+        return;
+    }
+    compositor->damage[compositor->damage_count++] = next;
+}
+
+static void damage_layer(asteroid_compositor_t *compositor,
+                         const asteroid_compositor_layer_t *layer) {
+    if (layer->visible)
+        damage_add(compositor, layer->x, layer->y,
+                   layer->surface.width, layer->surface.height);
 }
 
 static int32_t find_layer(const asteroid_compositor_t *compositor,
@@ -113,6 +162,7 @@ bool asteroid_compositor_add_layer(asteroid_compositor_t *compositor,
     layer->x = x;
     layer->y = y;
     layer->visible = true;
+    damage_layer(compositor, layer);
     return true;
 }
 
@@ -121,6 +171,7 @@ bool asteroid_compositor_remove_layer(asteroid_compositor_t *compositor,
     if (compositor == NULL || !compositor->initialized) return false;
     int32_t index = find_layer(compositor, id);
     if (index < 0) return false;
+    damage_layer(compositor, &compositor->layers[index]);
     for (uint32_t i = (uint32_t)index; i + 1U < compositor->count; ++i)
         compositor->layers[i] = compositor->layers[i + 1U];
     --compositor->count;
@@ -132,8 +183,10 @@ bool asteroid_compositor_move_layer(asteroid_compositor_t *compositor,
     if (compositor == NULL || !compositor->initialized) return false;
     int32_t index = find_layer(compositor, id);
     if (index < 0) return false;
+    damage_layer(compositor, &compositor->layers[index]);
     compositor->layers[index].x = x;
     compositor->layers[index].y = y;
+    damage_layer(compositor, &compositor->layers[index]);
     return true;
 }
 
@@ -142,7 +195,9 @@ bool asteroid_compositor_set_layer_visible(asteroid_compositor_t *compositor,
     if (compositor == NULL || !compositor->initialized) return false;
     int32_t index = find_layer(compositor, id);
     if (index < 0) return false;
+    damage_layer(compositor, &compositor->layers[index]);
     compositor->layers[index].visible = visible;
+    damage_layer(compositor, &compositor->layers[index]);
     return true;
 }
 
@@ -154,9 +209,31 @@ bool asteroid_compositor_raise_layer(asteroid_compositor_t *compositor,
     uint32_t position = (uint32_t)index;
     if (position + 1U == compositor->count) return true;
     asteroid_compositor_layer_t selected = compositor->layers[position];
+    damage_layer(compositor, &selected);
+    for (uint32_t i = position + 1U; i < compositor->count; ++i)
+        damage_layer(compositor, &compositor->layers[i]);
     for (uint32_t i = position; i + 1U < compositor->count; ++i)
         compositor->layers[i] = compositor->layers[i + 1U];
     compositor->layers[compositor->count - 1U] = selected;
+    return true;
+}
+
+bool asteroid_compositor_take_damage(asteroid_compositor_t *compositor,
+                                     asteroid_compositor_damage_t *damage,
+                                     bool *full_redraw) {
+    if (compositor == NULL || !compositor->initialized ||
+        damage == NULL || full_redraw == NULL) return false;
+    *full_redraw = compositor->full_damage;
+    if (compositor->full_damage) {
+        compositor->full_damage = false;
+        compositor->damage_count = 0U;
+        return true;
+    }
+    if (compositor->damage_count == 0U) return false;
+    *damage = compositor->damage[0];
+    for (uint32_t i = 0; i + 1U < compositor->damage_count; ++i)
+        compositor->damage[i] = compositor->damage[i + 1U];
+    --compositor->damage_count;
     return true;
 }
 

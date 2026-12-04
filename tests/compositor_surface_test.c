@@ -46,8 +46,14 @@ int main(void) {
 
     asteroid_compositor_t compositor;
     assert(asteroid_compositor_init(&compositor));
+    asteroid_compositor_damage_t damage;
+    bool full_redraw = false;
+    assert(asteroid_compositor_take_damage(&compositor, &damage, &full_redraw));
+    assert(full_redraw);
     assert(!asteroid_compositor_add_layer(&compositor, 0, &red_surface, 0, 0));
     assert(asteroid_compositor_add_layer(&compositor, 1, &red_surface, 1, 1));
+    assert(asteroid_compositor_take_damage(&compositor, &damage, &full_redraw));
+    assert(!full_redraw && damage.x == 1 && damage.y == 1 && damage.width == 1 && damage.height == 1);
     assert(asteroid_compositor_add_layer(&compositor, 2, &blue_surface, 1, 1));
     assert(!asteroid_compositor_add_layer(&compositor, 2, &red_surface, 0, 0));
     assert(asteroid_compositor_render(&compositor, &fb));
@@ -64,6 +70,13 @@ int main(void) {
     assert(read_pixel(pixels + (1U * 4U + 1U) * 4U) == 0x00FF0000U);
 
     assert(asteroid_compositor_move_layer(&compositor, 1, 3, 3));
+    bool saw_old = false, saw_new = false;
+    while (asteroid_compositor_take_damage(&compositor, &damage, &full_redraw)) {
+        assert(!full_redraw);
+        if (damage.x == 1 && damage.y == 1) saw_old = true;
+        if (damage.x == 3 && damage.y == 3) saw_new = true;
+    }
+    assert(saw_old && saw_new);
     assert(asteroid_framebuffer_clear(&fb, 0, 0, 0));
     assert(asteroid_compositor_render(&compositor, &fb));
     assert(read_pixel(pixels + (3U * 4U + 3U) * 4U) == 0x00FF0000U);

@@ -6,6 +6,7 @@
 #include <asteroid/framebuffer.h>
 
 #define ASTEROID_COMPOSITOR_MAX_LAYERS 16U
+#define ASTEROID_COMPOSITOR_MAX_DAMAGE 32U
 
 /* Caller-owned, tightly or loosely packed 0xAARRGGBB source surface. */
 typedef struct {
@@ -23,10 +24,20 @@ typedef struct {
     bool visible;
 } asteroid_compositor_layer_t;
 
+typedef struct {
+    int64_t x;
+    int64_t y;
+    uint64_t width;
+    uint64_t height;
+} asteroid_compositor_damage_t;
+
 /* Layers are stored back-to-front; the last layer is visually on top. */
 typedef struct {
     asteroid_compositor_layer_t layers[ASTEROID_COMPOSITOR_MAX_LAYERS];
     uint32_t count;
+    asteroid_compositor_damage_t damage[ASTEROID_COMPOSITOR_MAX_DAMAGE];
+    uint32_t damage_count;
+    bool full_damage;
     bool initialized;
 } asteroid_compositor_t;
 
@@ -49,6 +60,9 @@ bool asteroid_compositor_set_layer_visible(asteroid_compositor_t *compositor,
                                            uint32_t id, bool visible);
 bool asteroid_compositor_raise_layer(asteroid_compositor_t *compositor,
                                      uint32_t id);
+bool asteroid_compositor_take_damage(asteroid_compositor_t *compositor,
+                                     asteroid_compositor_damage_t *damage,
+                                     bool *full_redraw);
 bool asteroid_compositor_render(asteroid_compositor_t *compositor,
                                 asteroid_framebuffer_t *destination);
 
