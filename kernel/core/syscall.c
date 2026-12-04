@@ -8,6 +8,7 @@
 #include <asteroid/vfs.h>
 #include <asteroid/heap.h>
 #include <asteroid/persistfs.h>
+#include <asteroid/user_range.h>
 
 struct asteroid_interrupt_frame {
     uint64_t r15, r14, r13, r12, r11, r10, r9, r8;
@@ -19,23 +20,11 @@ extern void asteroid_user_return_trampoline(void);
 static bool user_getpid_ok, user_exit_seen;
 static int32_t user_exit_code;
 
-#define ASTEROID_USER_ADDRESS_LIMIT 0x0000800000000000ULL
-
-/* Add an offset to an untrusted user address without allowing wraparound or
- * crossing the lower canonical user-address boundary. */
-static bool user_address_at(uintptr_t base, size_t offset, uintptr_t *result) {
-    if (result == NULL || base >= ASTEROID_USER_ADDRESS_LIMIT ||
-        (uint64_t)offset >= ASTEROID_USER_ADDRESS_LIMIT - (uint64_t)base)
-        return false;
-    *result = base + (uintptr_t)offset;
-    return true;
-}
-
 static bool copy_user_path(uintptr_t address, char *path, size_t capacity) {
     if (address == 0 || path == NULL || capacity < 2U) return false;
     for (size_t i = 0; i < capacity; i++) {
         uintptr_t current;
-        if (!user_address_at(address, i, &current) ||
+        if (!asteroid_user_address_add(address, i, &current) ||
             !asteroid_process_copy_from_user(&path[i], current, 1U))
             return false;
         if (path[i] == '\0') return i != 0;
@@ -75,7 +64,7 @@ void asteroid_syscall_dispatch(void *raw_frame) {
                 size_t chunk = total - done;
                 if (chunk > sizeof(buffer)) chunk = sizeof(buffer);
                 uintptr_t source;
-                if (!user_address_at((uintptr_t)frame->rdi, done, &source) ||
+                if (!asteroid_user_address_add((uintptr_t)frame->rdi, done, &source) ||
                     !asteroid_process_copy_from_user(buffer, source, chunk)) {
                     frame->rax = (uint64_t)(int64_t)-14; done = 0; break;
                 }
@@ -112,7 +101,7 @@ void asteroid_syscall_dispatch(void *raw_frame) {
             size_t n = 0;
             for (; n + 1U < sizeof(path); n++) {
                 uintptr_t source;
-                if (!user_address_at((uintptr_t)frame->rdi, n, &source) ||
+                if (!asteroid_user_address_add((uintptr_t)frame->rdi, n, &source) ||
                     !asteroid_process_copy_from_user(&path[n], source, 1U)) break;
                 if (path[n] == '\0') break;
             }
