@@ -10,6 +10,7 @@
 #include <asteroid/timer.h>
 #include <asteroid/keyboard.h>
 #include <asteroid/mouse.h>
+#include <asteroid/compositor.h>
 #include <asteroid/scheduler.h>
 #include <asteroid/process.h>
 #include <asteroid/syscall.h>
@@ -281,6 +282,58 @@ static bool graphics_math_self_test(void) {
 
     translated.m[3][3] = 0;
     return !asteroid_gfx_mat4_transform_point(&translated, &a, &result);
+}
+
+typedef struct {
+    uint32_t calls;
+    uint32_t layer_id;
+    asteroid_pointer_event_t event;
+} compositor_pointer_test_capture_t;
+
+static void compositor_pointer_test_handler(uint32_t layer_id,
+                                             const asteroid_pointer_event_t *event,
+                                             void *context) {
+    compositor_pointer_test_capture_t *capture = context;
+    if (capture == NULL || event == NULL) return;
+    ++capture->calls;
+    capture->layer_id = layer_id;
+    capture->event = *event;
+}
+
+static bool compositor_pointer_self_test(void) {
+    static const uint32_t base_pixels[16] = {0};
+    static const uint32_t overlay_pixel[1] = {0xFFFFFFFFU};
+    asteroid_ui_surface_t base = {base_pixels, 4U, 4U, 4U};
+    asteroid_ui_surface_t overlay = {overlay_pixel, 1U, 1U, 1U};
+    asteroid_compositor_t compositor;
+    compositor_pointer_test_capture_t capture = {0};
+    asteroid_pointer_event_t event = {1, 1, 0, 0, 1};
+
+    if (!asteroid_compositor_init(&compositor) ||
+        !asteroid_compositor_add_layer(&compositor, 1U, &base, 0, 0) ||
+        !asteroid_compositor_add_layer(&compositor, 2U, &overlay, 1, 1) ||
+        !asteroid_compositor_set_pointer_handler(
+            &compositor, 2U, compositor_pointer_test_handler, &capture) ||
+        asteroid_compositor_hit_test(&compositor, 1, 1) != 2U ||
+        !asteroid_compositor_dispatch_pointer(&compositor, &event) ||
+        capture.calls != 1U || capture.layer_id != 2U ||
+        capture.event.x != 0 || capture.event.y != 0 ||
+        asteroid_compositor_focused_layer(&compositor) != 2U)
+        return false;
+
+    if (!asteroid_compositor_set_layer_visible(&compositor, 2U, false) ||
+        asteroid_compositor_focused_layer(&compositor) != 0U ||
+        asteroid_compositor_hit_test(&compositor, 1, 1) != 1U)
+        return false;
+
+    if (asteroid_compositor_dispatch_pointer(&compositor, &event) ||
+        asteroid_compositor_focused_layer(&compositor) != 1U ||
+        capture.calls != 1U)
+        return false;
+
+    return asteroid_compositor_remove_layer(&compositor, 2U) &&
+           asteroid_compositor_remove_layer(&compositor, 1U) &&
+           asteroid_compositor_focused_layer(&compositor) == 0U;
 }
 
 static asteroid_framebuffer_t boot_framebuffer;
@@ -771,6 +824,12 @@ void kmain(void) {
         asteroid_serial_write("ASTEROID OS: PS2_MOUSE_INIT_OK\r\n");
     else
         asteroid_serial_write("ASTEROID OS: PS2_MOUSE_UNAVAILABLE_OK\r\n");
+
+    if (!compositor_pointer_self_test()) {
+        asteroid_serial_write("ASTEROID OS: COMPOSITOR_POINTER_ROUTING_FAILED\\r\\n");
+        halt_forever();
+    }
+    asteroid_serial_write("ASTEROID OS: COMPOSITOR_POINTER_ROUTING_OK\\r\\n");
 
     /* Isolate IDT/stub/dispatcher from physical PIT/PIC delivery. */
     uint64_t software_start = asteroid_timer_ticks();
