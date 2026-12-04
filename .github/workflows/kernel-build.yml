@@ -51,7 +51,7 @@ jobs:
 
       - name: Run bounded software triangle rasterizer tests
         run: |
-          x86_64-linux-gnu-gcc -std=gnu11 -O2 -Wall -Wextra -Werror -Ikernel/include \
+          x86_64-linux-gnu-gcc -std=gnu11 -O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer -Wall -Wextra -Werror -Ikernel/include \
             tests/graphics_rasterizer_test.c kernel/mm/graphics_rasterizer.c \
             -o build/graphics-rasterizer-test
           build/graphics-rasterizer-test
