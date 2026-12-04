@@ -44,7 +44,7 @@ jobs:
 
       - name: Run graphics camera, projection, and triangle-clipping tests
         run: |
-          x86_64-linux-gnu-gcc -std=gnu11 -O2 -Wall -Wextra -Werror -Ikernel/include \
+          x86_64-linux-gnu-gcc -std=gnu11 -O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer -Wall -Wextra -Werror -Ikernel/include \
             tests/graphics_pipeline_test.c kernel/mm/graphics_math.c kernel/mm/graphics_pipeline.c \
             -o build/graphics-pipeline-test
           build/graphics-pipeline-test
@@ -58,7 +58,7 @@ jobs:
 
       - name: Run bounded 2D compositor surface tests
         run: |
-          x86_64-linux-gnu-gcc -DASTEROID_KEYBOARD_TESTING -DASTEROID_MOUSE_TESTING -std=gnu11 -O2 -Wall -Wextra -Werror -Ikernel/include -Ikernel/limine-protocol/include \
+          x86_64-linux-gnu-gcc -DASTEROID_KEYBOARD_TESTING -DASTEROID_MOUSE_TESTING -std=gnu11 -O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer -Wall -Wextra -Werror -Ikernel/include -Ikernel/limine-protocol/include \
             tests/compositor_surface_test.c kernel/arch/x86_64/keyboard.c kernel/arch/x86_64/mouse.c kernel/mm/compositor.c kernel/mm/framebuffer.c \
             -o build/compositor-surface-test
           build/compositor-surface-test
