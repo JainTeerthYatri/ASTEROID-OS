@@ -1460,12 +1460,29 @@ void kmain(void) {
             __asm__ volatile("hlt" : : : "memory");
     }
     __asm__ volatile("cli" : : : "memory");
-    if (!child_a_reaped || !child_b_reaped ||
-        child_wait_a != 0 || child_wait_b != 0 ||
-        child_status_a != 0 || child_status_b != 0 ||
-        asteroid_process_count() != 1U ||
-        asteroid_pmm_free_pages() != pages_before_multi_elf) {
-        asteroid_serial_write("ASTEROID OS: ELF_MULTI_WAIT_FAILED\r\n"); halt_forever();
+    if (!child_a_reaped || !child_b_reaped) {
+        asteroid_serial_write("ASTEROID OS: ELF_MULTI_REAP_NOT_READY A=");
+        serial_write_u32((uint32_t)child_wait_a);
+        asteroid_serial_write(" B=");
+        serial_write_u32((uint32_t)child_wait_b);
+        asteroid_serial_write("\r\n");
+        halt_forever();
+    }
+    if (child_status_a != 0 || child_status_b != 0) {
+        asteroid_serial_write("ASTEROID OS: ELF_MULTI_EXIT_CODE_FAILED A=");
+        serial_write_u32((uint32_t)child_status_a);
+        asteroid_serial_write(" B=");
+        serial_write_u32((uint32_t)child_status_b);
+        asteroid_serial_write("\r\n");
+        halt_forever();
+    }
+    if (asteroid_process_count() != 1U) {
+        asteroid_serial_write("ASTEROID OS: ELF_MULTI_COUNT_FAILED\r\n");
+        halt_forever();
+    }
+    if (asteroid_pmm_free_pages() != pages_before_multi_elf) {
+        asteroid_serial_write("ASTEROID OS: ELF_MULTI_MEMORY_FAILED\r\n");
+        halt_forever();
     }
     asteroid_serial_write("ASTEROID OS: ELF_ARGV_ENVP_OK\r\n");
     asteroid_serial_write("ASTEROID OS: WAITPID_SYSCALL_ABI_OK\r\n");
