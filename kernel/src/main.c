@@ -17,6 +17,7 @@
 #include <asteroid/persistfs.h>
 #include <asteroid/framebuffer.h>
 #include <asteroid/graphics_math.h>
+#include <asteroid/graphics_scene.h>
 
 extern void asteroid_enter_user_mode(uintptr_t user_rip, uintptr_t user_rsp,
                                       uintptr_t *saved_kernel_rsp);
@@ -1390,15 +1391,12 @@ void kmain(void) {
                 boot_framebuffer.height : 8U;
             uint64_t stripe_width = boot_framebuffer.width < 128U ?
                 boot_framebuffer.width : 128U;
-            if (asteroid_framebuffer_clear(&boot_framebuffer, 12, 18, 32) &&
-                asteroid_framebuffer_fill_rect(&boot_framebuffer, 0, 0,
-                    boot_framebuffer.width, stripe_height, 40, 120, 220) &&
-                asteroid_framebuffer_fill_rect(&boot_framebuffer, 0,
-                    stripe_height, stripe_width, stripe_height,
-                    20, 180, 120)) {
-                asteroid_serial_write("ASTEROID OS: FRAMEBUFFER_INIT_OK\r\n");
+            if (asteroid_gfx_scene_render(&boot_framebuffer)) {
+                asteroid_serial_write("ASTEROID OS: FRAMEBUFFER_INIT_OK\\r\\n");
+                asteroid_serial_write("ASTEROID OS: GRAPHICS_3D_SCENE_RENDER_OK\\r\\n");
             } else {
-                asteroid_serial_write("ASTEROID OS: FRAMEBUFFER_DRAW_FAILED\r\n");
+                asteroid_serial_write("ASTEROID OS: GRAPHICS_3D_SCENE_RENDER_FAILED\\r\\n");
+                halt_forever();
             }
         } else {
             asteroid_serial_write("ASTEROID OS: FRAMEBUFFER_FORMAT_UNSUPPORTED\r\n");

@@ -5,7 +5,7 @@
 - Owner approval: received on 3 December 2026.
 - Development and integration branch: `management-asteroid-os`.
 - Stage 4A framebuffer foundation: integrated and QEMU pipeline passed.
-- Stage 4B implementation: **in progress**. Q16.16 vector/matrix math, camera view transforms, perspective projection, homogeneous clipping, and a bounded software triangle rasterizer with a caller-owned depth buffer are implemented. Deterministic scene integration and QEMU render assertions remain pending.
+- Stage 4B implementation: **in progress**. Q16.16 vector/matrix math, camera view transforms, perspective projection, homogeneous clipping, and a bounded software triangle rasterizer with a caller-owned depth buffer are implemented. A bounded deterministic software scene is integrated through the Stage 4A framebuffer API; QEMU render assertions are wired into the production boot test and awaiting CI validation.
 - `main` and `backup-asteroid-os` remain untouched.
 
 This document is a specification and progress record, not evidence that a complete renderer or GPU driver exists.
@@ -42,8 +42,8 @@ Establish a small, testable 3D graphics foundation that can run before any deskt
 
 ## Remaining implementation sequence
 
-- [ ] Add a small deterministic 3D test scene rendered through the Stage 4A framebuffer.
-- [ ] Add serial success/failure markers and QEMU rendering assertions.
+- [x] Add a small deterministic 3D test scene rendered through the Stage 4A framebuffer.
+- [x] Add serial success/failure markers and QEMU rendering assertions.
 - [ ] Verify normal and malformed-input cases in the production QEMU pipeline.
 - [ ] Run CodeQL and review the resulting diff before requesting Stage 4B completion.
 
