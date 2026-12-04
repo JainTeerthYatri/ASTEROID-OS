@@ -1,5 +1,7 @@
 # Stage 3E — Filesystem and storage
 
+**Document status (4 December 2026):** Historical record of the Stage 3E storage milestone. Its implementation remains part of the current prototype; current branch and overall milestone status are tracked in [Project Status](PROJECT_STATUS.md) and [Roadmap](ROADMAP.md). CI references in this document are not a statement about the latest run on `main`.
+
 ## What is implemented
 
 - A read-only ustar initramfs loaded by Limine.
@@ -19,7 +21,7 @@ The Boot Pipeline checks production, divide-error, and invalid-opcode QEMU varia
 - `PERSISTFS_BOUNDS_REPLACE_DELETE_OK`
 - `USER_SHELL_PERSISTENT_STORAGE_OK`
 
-The latest audited main-branch Boot Pipeline and CodeQL runs passed. See the GitHub Actions page for the exact run history.
+For current validation, inspect the exact workflow run attached to the commit on `management-asteroid-os`. Do not infer current status from historical `main` run descriptions.
 
 ## Limits and safety
 
