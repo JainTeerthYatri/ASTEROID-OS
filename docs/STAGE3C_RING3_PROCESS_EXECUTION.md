@@ -58,7 +58,7 @@ The test starts two processes with identical virtual code/stack addresses, disti
 - Each load segment is mapped into the process-private address space. Segment pages are zero-initialized before file bytes are copied, so the memory tail (including BSS) starts zeroed.
 - ELF segments requesting simultaneous write and execute permissions are rejected. Executable and writable segment permissions are applied independently; the user stack is writable and non-executable.
 - The loader rejects overlapping PT_LOAD pages and images that overlap the reserved stack page. The entry point must lie inside an executable load segment.
-- Added `asteroid_process_create_elf` to create a scheduled process from an in-memory ELF image. The image source is still supplied by the kernel/test harness; filesystem loading is not implemented.
+- Added `asteroid_process_create_elf` to create a scheduled process from an in-memory ELF image. The image source is still supplied by the kernel/test harness; filesystem loading is implemented in a later integration milestone.
 - QEMU builds a minimal ELF64 executable in memory, launches it at CPL3, verifies successful EXIT and reaping with full PMM recovery, and checks malformed-image rejection without leaking resources.
 
 ### Stage 3D.1 validation markers
@@ -88,4 +88,4 @@ This first loader supports static ET_EXEC x86-64 images only. It does not suppor
 
 ### Remaining limitations
 
-This remains an early kernel-managed runtime. WAITPID is polling/nonblocking; there is no scheduler sleep/wakeup, filesystem-backed executable loading, ET_DYN/PIE, dynamic linker, relocations, shared libraries, TLS, signals, or libc/POSIX compatibility. User pointers passed to future syscalls will require explicit validation and copying.
+This remains an early kernel-managed runtime. WAITPID is polling/nonblocking; there is no scheduler sleep/wakeup, ET_DYN/PIE, dynamic linker, relocations, shared libraries, TLS, signals, or libc/POSIX compatibility. User pointers passed to future syscalls will require explicit validation and copying.
