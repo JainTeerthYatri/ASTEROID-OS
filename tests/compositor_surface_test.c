@@ -20,34 +20,49 @@ int main(void) {
     };
     asteroid_framebuffer_t fb;
     assert(asteroid_framebuffer_init(&fb, &fake));
-    assert(asteroid_framebuffer_clear(&fb, 0, 0, 255));
+    assert(asteroid_framebuffer_clear(&fb, 0, 0, 0));
 
-    const uint32_t layer[] = {
-        0x00FF0000U, 0xFFFF0000U,
-        0x8000FF00U, 0xFF000000U
-    };
-    asteroid_ui_surface_t surface = {
-        .pixels = layer, .width = 2, .height = 2, .stride_pixels = 2
-    };
-    assert(asteroid_compositor_blit(&fb, &surface, 1, 1));
-    assert(read_pixel(pixels + (1U * 4U + 1U) * 4U) == 0x00FFU);
-    assert(read_pixel(pixels + (1U * 4U + 2U) * 4U) == 0x00FF0000U);
-    assert(read_pixel(pixels + (2U * 4U + 1U) * 4U) == 0x0000807FU);
-    assert(read_pixel(pixels + (2U * 4U + 2U) * 4U) == 0x00000000U);
+    const uint32_t red[] = {0xFFFF0000U};
+    const uint32_t blue[] = {0xFF0000FFU};
+    const uint32_t transparent[] = {0x0000FF00U};
+    asteroid_ui_surface_t red_surface = {red, 1, 1, 1};
+    asteroid_ui_surface_t blue_surface = {blue, 1, 1, 1};
+    asteroid_ui_surface_t transparent_surface = {transparent, 1, 1, 1};
 
-    const uint32_t clipped[] = {0xFFFFFFFFU, 0xFFFFFFFFU,
-                                0xFFFFFFFFU, 0xFFFFFFFFU};
-    surface.pixels = clipped;
-    assert(asteroid_compositor_blit(&fb, &surface, -1, -1));
-    assert(read_pixel(pixels) == 0x00FFFFFFU);
+    asteroid_compositor_t compositor;
+    assert(asteroid_compositor_init(&compositor));
+    assert(!asteroid_compositor_add_layer(&compositor, 0, &red_surface, 0, 0));
+    assert(asteroid_compositor_add_layer(&compositor, 1, &red_surface, 1, 1));
+    assert(asteroid_compositor_add_layer(&compositor, 2, &blue_surface, 1, 1));
+    assert(!asteroid_compositor_add_layer(&compositor, 2, &red_surface, 0, 0));
+    assert(asteroid_compositor_render(&compositor, &fb));
+    assert(read_pixel(pixels + (1U * 4U + 1U) * 4U) == 0x00FF0000U);
 
-    surface.stride_pixels = 1;
-    assert(!asteroid_compositor_blit(&fb, &surface, 0, 0));
-    surface.stride_pixels = 2;
-    surface.pixels = NULL;
-    assert(!asteroid_compositor_blit(&fb, &surface, 0, 0));
-    surface.pixels = clipped;
-    assert(asteroid_compositor_blit(&fb, &surface, 99, 99));
-    puts("COMPOSITOR_SURFACE_TESTS_OK");
+    assert(asteroid_compositor_raise_layer(&compositor, 1));
+    assert(asteroid_framebuffer_clear(&fb, 0, 0, 0));
+    assert(asteroid_compositor_render(&compositor, &fb));
+    assert(read_pixel(pixels + (1U * 4U + 1U) * 4U) == 0x000000FFU);
+
+    assert(asteroid_compositor_set_layer_visible(&compositor, 2, false));
+    assert(asteroid_framebuffer_clear(&fb, 0, 0, 0));
+    assert(asteroid_compositor_render(&compositor, &fb));
+    assert(read_pixel(pixels + (1U * 4U + 1U) * 4U) == 0x00FF0000U);
+
+    assert(asteroid_compositor_move_layer(&compositor, 1, 3, 3));
+    assert(asteroid_framebuffer_clear(&fb, 0, 0, 0));
+    assert(asteroid_compositor_render(&compositor, &fb));
+    assert(read_pixel(pixels + (3U * 4U + 3U) * 4U) == 0x00FF0000U);
+    assert(asteroid_compositor_remove_layer(&compositor, 1));
+    assert(!asteroid_compositor_remove_layer(&compositor, 1));
+
+    assert(asteroid_compositor_add_layer(&compositor, 3,
+                                         &transparent_surface, -1, -1));
+    assert(asteroid_compositor_set_layer_visible(&compositor, 3, false));
+    assert(asteroid_compositor_render(&compositor, &fb));
+
+    asteroid_ui_surface_t invalid = {red, (uint64_t)INT32_MAX + 1U, 1, (uint64_t)INT32_MAX + 1U};
+    assert(!asteroid_compositor_add_layer(&compositor, 4, &invalid, 0, 0));
+
+    puts("COMPOSITOR_LAYER_TESTS_OK");
     return 0;
 }

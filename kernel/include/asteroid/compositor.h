@@ -5,6 +5,8 @@
 #include <stdint.h>
 #include <asteroid/framebuffer.h>
 
+#define ASTEROID_COMPOSITOR_MAX_LAYERS 16U
+
 /* Caller-owned, tightly or loosely packed 0xAARRGGBB source surface. */
 typedef struct {
     const uint32_t *pixels;
@@ -13,14 +15,41 @@ typedef struct {
     uint64_t stride_pixels;
 } asteroid_ui_surface_t;
 
-/*
- * Alpha-composite a source surface onto the framebuffer.
- * Destination coordinates are signed so surfaces may be partially off-screen.
- * The source is never modified and no memory is allocated.
- */
+typedef struct {
+    uint32_t id;
+    asteroid_ui_surface_t surface;
+    int32_t x;
+    int32_t y;
+    bool visible;
+} asteroid_compositor_layer_t;
+
+/* Layers are stored back-to-front; the last layer is visually on top. */
+typedef struct {
+    asteroid_compositor_layer_t layers[ASTEROID_COMPOSITOR_MAX_LAYERS];
+    uint32_t count;
+    bool initialized;
+} asteroid_compositor_t;
+
+/* Alpha-composite one source surface. No allocation is performed. */
 bool asteroid_compositor_blit(asteroid_framebuffer_t *destination,
                               const asteroid_ui_surface_t *source,
                               int32_t destination_x,
                               int32_t destination_y);
+
+bool asteroid_compositor_init(asteroid_compositor_t *compositor);
+bool asteroid_compositor_add_layer(asteroid_compositor_t *compositor,
+                                   uint32_t id,
+                                   const asteroid_ui_surface_t *surface,
+                                   int32_t x, int32_t y);
+bool asteroid_compositor_remove_layer(asteroid_compositor_t *compositor,
+                                      uint32_t id);
+bool asteroid_compositor_move_layer(asteroid_compositor_t *compositor,
+                                    uint32_t id, int32_t x, int32_t y);
+bool asteroid_compositor_set_layer_visible(asteroid_compositor_t *compositor,
+                                           uint32_t id, bool visible);
+bool asteroid_compositor_raise_layer(asteroid_compositor_t *compositor,
+                                     uint32_t id);
+bool asteroid_compositor_render(asteroid_compositor_t *compositor,
+                                asteroid_framebuffer_t *destination);
 
 #endif
