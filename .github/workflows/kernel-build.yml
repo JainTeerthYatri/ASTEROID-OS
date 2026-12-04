@@ -147,6 +147,7 @@ jobs:
             grep -q "ASTEROID OS: IDT_INIT_OK" "$log"
             grep -q "ASTEROID OS: PMM_INIT_OK" "$log"
             grep -q "ASTEROID OS: PMM_ALLOC_FREE_OK" "$log"
+            grep -q "ASTEROID OS: PMM_VIRT_TO_PHYS_OK" "$log"
             grep -q "ASTEROID OS: VMM_INIT_OK" "$log"
             grep -q "ASTEROID OS: VMM_MAP_TRANSLATE_OK" "$log"
             grep -q "ASTEROID OS: VMM_UNMAP_OK" "$log"
