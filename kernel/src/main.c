@@ -762,7 +762,7 @@ void kmain(void) {
             (e1000_driver_context.device.header_type & 0x7FU) != 0U ||
             (e1000_driver_context.device.interrupt_line != 0xFFU &&
              e1000_driver_context.device.interrupt_line >= 16U)) {
-            asteroid_serial_write("ASTEROID OS: E1000_PCI_ID_VALIDATION_FAILED\\r\\n");
+            asteroid_serial_write("ASTEROID OS: E1000_PCI_ID_VALIDATION_FAILED\r\n");
             halt_forever();
         }
         if (!asteroid_pci_probe_bar(&e1000_driver_context.device, 0U,
