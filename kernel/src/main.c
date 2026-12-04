@@ -1118,7 +1118,7 @@ void kmain(void) {
         asteroid_process_has_capability(user_process_a, ASTEROID_CAP_FILESYSTEM_DELETE) ||
         asteroid_process_has_capability(user_process_b, ASTEROID_CAP_CONSOLE_WRITE) ||
         asteroid_process_has_capability(user_process_b, ASTEROID_CAP_FILESYSTEM_READ)) {
-        asteroid_serial_write("ASTEROID OS: SYSCALL_CAPABILITY_ENFORCEMENT_FAILED\\r\\n");
+        asteroid_serial_write("ASTEROID OS: SYSCALL_CAPABILITY_ENFORCEMENT_FAILED\r\n");
         halt_forever();
     }
     asteroid_serial_write("ASTEROID OS: SYSCALL_CAPABILITY_ENFORCEMENT_OK\r\n");
