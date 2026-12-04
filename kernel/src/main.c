@@ -1051,7 +1051,13 @@ void kmain(void) {
 
     /* Two independent processes execute identical code at identical user VAs. */
     static const uint8_t process_user_program[] = {
-        0xB8,0,0,0,0,0xCD,0x80,       /* getpid */
+        0xB8,4,0,0,0,                /* SYS_WRITE */
+        0x31,0xFF,                   /* RDI = invalid/unused buffer (denied before copy) */
+        0xBE,1,0,0,0,                /* RSI = 1 byte */
+        0xCD,0x80,                   /* int 0x80 */
+        0x48,0x83,0xF8,0xF3,         /* expect -EACCES (-13) */
+        0x75,0x14,                   /* jne failure */
+        0xB8,0,0,0,0,0xCD,0x80,      /* getpid */
         0xB8,2,0,0,0,0x31,0xFF,0xCD,0x80, /* exit(0) */
         0x0F,0x0B                    /* ud2 if exit unexpectedly returns */
     };
@@ -1070,8 +1076,8 @@ void kmain(void) {
     if (asteroid_process_has_capability(user_process_a, ASTEROID_CAP_CONSOLE_WRITE) ||
         asteroid_process_has_capability(user_process_a, ASTEROID_CAP_FILESYSTEM_READ) ||
         !asteroid_process_grant_capabilities(user_process_a,
-            ASTEROID_CAP_CONSOLE_WRITE | ASTEROID_CAP_FILESYSTEM_READ) ||
-        !asteroid_process_has_capability(user_process_a, ASTEROID_CAP_CONSOLE_WRITE) ||
+            ASTEROID_CAP_FILESYSTEM_READ) ||
+        asteroid_process_has_capability(user_process_a, ASTEROID_CAP_CONSOLE_WRITE) ||
         !asteroid_process_has_capability(user_process_a, ASTEROID_CAP_FILESYSTEM_READ) ||
         asteroid_process_has_capability(user_process_a, ASTEROID_CAP_FILESYSTEM_DELETE) ||
         asteroid_process_grant_capabilities(user_process_b, (asteroid_capability_mask_t)0x80000000U)) {
