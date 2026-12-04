@@ -17,9 +17,7 @@ static uint32_t pci_devices_used;
 static uint32_t test_config[2][32][8][64];
 #endif
 
-static inline void outb(uint16_t port, uint8_t value) {
-    __asm__ volatile ("outb %0, %1" : : "a"(value), "Nd"(port));
-}
+#ifndef ASTEROID_PCI_TESTING
 static inline void outw(uint16_t port, uint16_t value) {
     __asm__ volatile ("outw %0, %1" : : "a"(value), "Nd"(port));
 }
@@ -31,6 +29,7 @@ static inline uint32_t inl(uint16_t port) {
     __asm__ volatile ("inl %1, %0" : "=a"(value) : "Nd"(port));
     return value;
 }
+#endif
 
 bool asteroid_pci_config_address(uint8_t bus, uint8_t device,
                                  uint8_t function, uint8_t offset,
