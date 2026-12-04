@@ -15,10 +15,12 @@ typedef struct {
     asteroid_driver_init_fn initialize;
     asteroid_driver_shutdown_fn shutdown;
     void *context;
+    uint64_t start_order;
 } driver_entry_t;
 
 static driver_entry_t drivers[ASTEROID_DRIVER_MAX];
 static bool manager_initialized;
+static uint64_t manager_start_order;
 
 static uint32_t string_length_bounded(const char *text, uint32_t limit) {
     if (text == NULL) return 0U;
@@ -135,7 +137,9 @@ bool asteroid_driver_manager_init(void) {
         drivers[i].initialize = NULL;
         drivers[i].shutdown = NULL;
         drivers[i].context = NULL;
+        drivers[i].start_order = 0U;
     }
+    manager_start_order = 0U;
     manager_initialized = true;
     return true;
 }
@@ -208,6 +212,28 @@ bool asteroid_driver_start(asteroid_driver_id_t driver_id) {
         return false;
     }
     entry->state = ASTEROID_DRIVER_STATE_RUNNING;
+    /* Successful-start order is distinct from registry slot order: callers
+       may start registered drivers in any sequence. */
+    if (manager_start_order == UINT64_MAX) {
+        driver_entry_t *ordered[ASTEROID_DRIVER_MAX];
+        uint32_t count = 0U;
+        for (uint32_t i = 0; i < ASTEROID_DRIVER_MAX; ++i) {
+            if (!drivers[i].used ||
+                drivers[i].state != ASTEROID_DRIVER_STATE_RUNNING) continue;
+            uint32_t pos = count;
+            while (pos > 0U &&
+                   ordered[pos - 1U]->start_order > drivers[i].start_order) {
+                ordered[pos] = ordered[pos - 1U];
+                --pos;
+            }
+            ordered[pos] = &drivers[i];
+            ++count;
+        }
+        for (uint32_t i = 0; i < count; ++i)
+            ordered[i]->start_order = (uint64_t)i + 1U;
+        manager_start_order = count;
+    }
+    entry->start_order = ++manager_start_order;
     return true;
 }
 
@@ -217,6 +243,7 @@ bool asteroid_driver_stop(asteroid_driver_id_t driver_id) {
         return false;
     if (entry->shutdown != NULL) entry->shutdown(entry->context);
     entry->state = ASTEROID_DRIVER_STATE_STOPPED;
+    entry->start_order = 0U;
     return true;
 }
 
@@ -233,6 +260,7 @@ bool asteroid_driver_unregister(asteroid_driver_id_t driver_id) {
     entry->initialize = NULL;
     entry->shutdown = NULL;
     entry->context = NULL;
+    entry->start_order = 0U;
     entry->state = ASTEROID_DRIVER_STATE_REMOVED;
     return true;
 }
@@ -252,10 +280,20 @@ bool asteroid_driver_get_info(asteroid_driver_id_t driver_id,
 
 void asteroid_driver_shutdown_all(void) {
     if (!manager_initialized) return;
-    for (uint32_t i = ASTEROID_DRIVER_MAX; i > 0U; --i) {
-        driver_entry_t *entry = &drivers[i - 1U];
-        if (entry->used && entry->state == ASTEROID_DRIVER_STATE_RUNNING)
-            (void)asteroid_driver_stop(entry->id);
+    /* Select the newest successful start each time. Stopping it removes it
+       from the candidate set, preserving true reverse-start order without
+       relying on registration slots or a second mutable ordering array. */
+    for (;;) {
+        driver_entry_t *newest = NULL;
+        for (uint32_t i = 0; i < ASTEROID_DRIVER_MAX; ++i) {
+            driver_entry_t *entry = &drivers[i];
+            if (!entry->used || entry->state != ASTEROID_DRIVER_STATE_RUNNING)
+                continue;
+            if (newest == NULL || entry->start_order > newest->start_order)
+                newest = entry;
+        }
+        if (newest == NULL) break;
+        (void)asteroid_driver_stop(newest->id);
     }
 }
 
