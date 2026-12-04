@@ -1388,10 +1388,10 @@ void kmain(void) {
 
         if (asteroid_framebuffer_init(&boot_framebuffer, fb)) {
             if (asteroid_gfx_scene_render(&boot_framebuffer)) {
-                asteroid_serial_write("ASTEROID OS: FRAMEBUFFER_INIT_OK\\r\\n");
-                asteroid_serial_write("ASTEROID OS: GRAPHICS_3D_SCENE_RENDER_OK\\r\\n");
+                asteroid_serial_write("ASTEROID OS: FRAMEBUFFER_INIT_OK\r\n");
+                asteroid_serial_write("ASTEROID OS: GRAPHICS_3D_SCENE_RENDER_OK\r\n");
             } else {
-                asteroid_serial_write("ASTEROID OS: GRAPHICS_3D_SCENE_RENDER_FAILED\\r\\n");
+                asteroid_serial_write("ASTEROID OS: GRAPHICS_3D_SCENE_RENDER_FAILED\r\n");
                 halt_forever();
             }
         } else {
