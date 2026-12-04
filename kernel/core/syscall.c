@@ -23,7 +23,9 @@ static int32_t user_exit_code;
 static bool copy_user_path(uintptr_t address, char *path, size_t capacity) {
     if (address == 0 || path == NULL || capacity < 2U) return false;
     for (size_t i = 0; i < capacity; i++) {
-        if (!({ uintptr_t p; asteroid_user_address_add(address, i, &p) && asteroid_process_copy_from_user(&path[i], p, 1U); }))
+        uintptr_t source;
+        if (!asteroid_user_address_add(address, i, &source) ||
+            !asteroid_process_copy_from_user(&path[i], source, 1U))
             return false;
         if (path[i] == '\0') return i != 0;
     }
@@ -61,7 +63,9 @@ void asteroid_syscall_dispatch(void *raw_frame) {
             while (done < total) {
                 size_t chunk = total - done;
                 if (chunk > sizeof(buffer)) chunk = sizeof(buffer);
-                if (!({ uintptr_t p; asteroid_user_address_add((uintptr_t)frame->rdi, done, &p) && asteroid_process_copy_from_user(buffer, p, chunk); })) {
+                uintptr_t source;
+                if (!asteroid_user_address_add((uintptr_t)frame->rdi, done, &source) ||
+                    !asteroid_process_copy_from_user(buffer, source, chunk)) {
                     frame->rax = (uint64_t)(int64_t)-14; done = 0; break;
                 }
                 for (size_t i = 0; i < chunk; i++) {
@@ -96,7 +100,9 @@ void asteroid_syscall_dispatch(void *raw_frame) {
             char path[ASTEROID_VFS_PATH_MAX];
             size_t n = 0;
             for (; n + 1U < sizeof(path); n++) {
-                if (!({ uintptr_t p; asteroid_user_address_add((uintptr_t)frame->rdi, n, &p) && asteroid_process_copy_from_user(&path[n], p, 1U); })) break;
+                uintptr_t source;
+                if (!asteroid_user_address_add((uintptr_t)frame->rdi, n, &source) ||
+                    !asteroid_process_copy_from_user(&path[n], source, 1U)) break;
                 if (path[n] == '\0') break;
             }
             if (n == 0 || n + 1U >= sizeof(path)) { frame->rax = (uint64_t)(int64_t)-14; break; }
