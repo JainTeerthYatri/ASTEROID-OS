@@ -71,9 +71,10 @@ bool asteroid_gfx_mat4_transform_point(const asteroid_gfx_mat4_t *m, const aster
     if (t[3]==0) return false;
     if (t[3]==ASTEROID_GFX_FIXED_ONE) { r.x=t[0]; r.y=t[1]; r.z=t[2]; }
     else {
-        asteroid_gfx_wide_t x=(asteroid_gfx_wide_t)t[0]*ASTEROID_GFX_FIXED_ONE/t[3];
-        asteroid_gfx_wide_t y=(asteroid_gfx_wide_t)t[1]*ASTEROID_GFX_FIXED_ONE/t[3];
-        asteroid_gfx_wide_t z=(asteroid_gfx_wide_t)t[2]*ASTEROID_GFX_FIXED_ONE/t[3];
+        /* Q16.16 numerator fits signed 64-bit; avoid a libgcc 128-bit divide. */
+        int64_t x=(int64_t)t[0]*ASTEROID_GFX_FIXED_ONE/t[3];
+        int64_t y=(int64_t)t[1]*ASTEROID_GFX_FIXED_ONE/t[3];
+        int64_t z=(int64_t)t[2]*ASTEROID_GFX_FIXED_ONE/t[3];
         if (x>INT32_MAX||x<INT32_MIN||y>INT32_MAX||y<INT32_MIN||z>INT32_MAX||z<INT32_MIN) return false;
         r.x=(int32_t)x; r.y=(int32_t)y; r.z=(int32_t)z;
     }

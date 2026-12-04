@@ -241,10 +241,17 @@ static bool graphics_math_self_test(void) {
     asteroid_gfx_fixed_t scalar;
     asteroid_gfx_mat4_t identity, translated, product;
 
-    if (!asteroid_gfx_vec3_add(&a, &b, &result) ||
+    if (!asteroid_gfx_fixed_from_int(7, &scalar) ||
+        scalar != 7 * ASTEROID_GFX_FIXED_ONE ||
+        asteroid_gfx_fixed_from_int(32768, &scalar) ||
+        !asteroid_gfx_vec3_add(&a, &b, &result) ||
         result.x != 5 * ASTEROID_GFX_FIXED_ONE ||
         result.y != 7 * ASTEROID_GFX_FIXED_ONE ||
         result.z != 9 * ASTEROID_GFX_FIXED_ONE ||
+        !asteroid_gfx_vec3_subtract(&b, &a, &result) ||
+        result.x != 3 * ASTEROID_GFX_FIXED_ONE ||
+        result.y != 3 * ASTEROID_GFX_FIXED_ONE ||
+        result.z != 3 * ASTEROID_GFX_FIXED_ONE ||
         !asteroid_gfx_vec3_dot(&a, &b, &scalar) ||
         scalar != 32 * ASTEROID_GFX_FIXED_ONE ||
         !asteroid_gfx_vec3_scale(&a, ASTEROID_GFX_FIXED_ONE / 2, &result) ||
