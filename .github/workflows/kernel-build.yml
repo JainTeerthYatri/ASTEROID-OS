@@ -69,6 +69,12 @@ jobs:
             tests/user_range_test.c -o build/user-range-test
           build/user-range-test
 
+      - name: Run kernel driver manager registry tests
+        run: |
+          x86_64-linux-gnu-gcc -std=gnu11 -O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer -Wall -Wextra -Werror -Ikernel/include \
+            tests/driver_manager_test.c kernel/core/driver.c -o build/driver-manager-test
+          build/driver-manager-test
+
       - name: Build production kernel
         run: make -f kernel/Makefile CC=x86_64-linux-gnu-gcc LD=x86_64-linux-gnu-ld
 
