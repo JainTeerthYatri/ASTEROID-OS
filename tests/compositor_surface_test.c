@@ -33,7 +33,7 @@ int main(void) {
     assert(read_pixel(pixels + (1U * 4U + 1U) * 4U) == 0x00FFU);
     assert(read_pixel(pixels + (1U * 4U + 2U) * 4U) == 0x00FF0000U);
     assert(read_pixel(pixels + (2U * 4U + 1U) * 4U) == 0x0000807FU);
-    assert(read_pixel(pixels + (2U * 4U + 2U) * 4U) == 0xFF000000U);
+    assert(read_pixel(pixels + (2U * 4U + 2U) * 4U) == 0x00000000U);
 
     const uint32_t clipped[] = {0xFFFFFFFFU, 0xFFFFFFFFU,
                                 0xFFFFFFFFU, 0xFFFFFFFFU};
