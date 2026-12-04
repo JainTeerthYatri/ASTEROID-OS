@@ -5,10 +5,10 @@
 - Owner approval: received on 3 December 2026.
 - Development and integration branch: `management-asteroid-os`.
 - Stage 4A framebuffer foundation: already integrated and QEMU pipeline passed.
-- Stage 4B implementation: **in progress**. The fixed-point vector/matrix math foundation is implemented and covered by a QEMU self-test; the renderer pipeline remains pending.
+- Stage 4B implementation: **in progress**. Q16.16 vector/matrix math, camera view transforms, perspective projection, homogeneous clip-point classification, and host boundary tests are implemented. The bounded software rasterizer remains pending.
 - `main` and `backup-asteroid-os` remain untouched.
 
-This document is a specification, not evidence that a renderer or GPU driver exists.
+This document is a specification and progress record, not evidence that a complete renderer or GPU driver exists.
 
 ## Product requirement
 
@@ -22,19 +22,27 @@ Establish a small, testable 3D graphics foundation that can run before any deskt
 
 1. **Framebuffer output:** use the validated Stage 4A framebuffer API as the only initial display-memory boundary. Do not duplicate raw framebuffer writes in the renderer.
 2. **Math layer:** freestanding C vector and matrix operations with explicit coordinate conventions, finite/range checks where needed, and no dependency on hosted libc or floating-point SIMD.
-3. **Scene/camera layer:** define a minimal camera and vertex representation with documented right-handed/left-handed and clip-space conventions before implementing projection.
-4. **Reference renderer:** begin with a bounded CPU implementation. GPU acceleration is a separate future backend and must only be reported as supported after hardware discovery, driver initialization, and rendering tests.
-5. **Memory safety:** all dimensions, strides, buffer sizes, and index calculations must be overflow-checked; allocations must have explicit ownership and bounded failure behavior.
-6. **Performance:** correctness comes first. Add measurable frame-time/pixel-count instrumentation before optimization. No unsupported FPS promises.
+3. **Scene/camera layer:** use a right-handed world (+X right, +Y up, +Z toward viewer), row-major matrices, column vectors, a camera looking along its `forward` basis, and view space looking down -Z. Camera basis vectors must be orthonormal.
+4. **Projection/clipping:** perspective projection maps to homogeneous clip coordinates; points are inside only when `w > 0` and all three coordinates lie in `[-w,+w]`. This slice classifies points; polygon/triangle clipping is not yet implemented.
+5. **Reference renderer:** begin with a bounded CPU implementation. GPU acceleration is a separate future backend and must only be reported as supported after hardware discovery, driver initialization, and rendering tests.
+6. **Memory safety:** all dimensions, strides, buffer sizes, and index calculations must be overflow-checked; allocations must have explicit ownership and bounded failure behavior.
+7. **Performance:** correctness comes first. Add measurable frame-time/pixel-count instrumentation before optimization. No unsupported FPS promises.
 
-## Planned implementation sequence
+## Implemented and tested
 
-- [x] Define fixed-point graphics types and coordinate conventions (Q16.16; row-major matrices; column vectors; right-handed world axes).
-- [x] Implement and QEMU-test vector and matrix primitives with overflow and invalid-homogeneous-coordinate rejection.
-- [ ] Implement camera transform and projection with documented clipping rules.
+- [x] Q16.16 fixed-point types, vector operations, matrix multiply, and homogeneous vector transform.
+- [x] Camera view matrix construction with orthonormal-basis validation.
+- [x] Right-handed perspective projection with caller-supplied horizontal/vertical scales and positive near/far planes.
+- [x] Homogeneous clip-point classification, including invalid/non-positive `w`.
+- [x] Host tests for camera basis validation, translated camera, projection, clip inclusion/rejection, and invalid projection parameters.
+- [x] Freestanding kernel build continues to include the shared math implementation.
+
+## Remaining implementation sequence
+
+- [ ] Implement polygon/triangle clipping against all six homogeneous clip planes.
 - [ ] Add a bounded software triangle/depth-buffer reference path.
 - [ ] Add a small deterministic 3D test scene rendered through the Stage 4A framebuffer.
-- [ ] Add serial success/failure markers and CI assertions.
+- [ ] Add serial success/failure markers and QEMU rendering assertions.
 - [ ] Verify normal, malformed-input, and boundary cases in the production QEMU pipeline.
 - [ ] Run CodeQL and review the resulting diff before requesting Stage 4B completion.
 

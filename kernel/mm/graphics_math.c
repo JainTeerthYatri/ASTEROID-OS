@@ -59,24 +59,32 @@ bool asteroid_gfx_mat4_multiply(const asteroid_gfx_mat4_t *a, const asteroid_gfx
     }
     *out=r; return true;
 }
-bool asteroid_gfx_mat4_transform_point(const asteroid_gfx_mat4_t *m, const asteroid_gfx_vec3_t *p, asteroid_gfx_vec3_t *out) {
-    asteroid_gfx_fixed_t v[4], t[4]; asteroid_gfx_vec3_t r;
-    if (!m || !p || !out) return false;
-    v[0]=p->x; v[1]=p->y; v[2]=p->z; v[3]=ASTEROID_GFX_FIXED_ONE;
+bool asteroid_gfx_mat4_transform_vec4(const asteroid_gfx_mat4_t *m, const asteroid_gfx_vec4_t *v, asteroid_gfx_vec4_t *out) {
+    asteroid_gfx_fixed_t input[4], result[4];
+    if (!m || !v || !out) return false;
+    input[0]=v->x; input[1]=v->y; input[2]=v->z; input[3]=v->w;
     for (size_t row=0;row<4;row++) {
         asteroid_gfx_wide_t sum=0;
-        for (size_t col=0;col<4;col++) sum+=(asteroid_gfx_wide_t)m->m[row][col]*v[col];
-        if (!fixed_from_wide(sum,&t[row])) return false;
+        for (size_t col=0;col<4;col++) sum+=(asteroid_gfx_wide_t)m->m[row][col]*input[col];
+        if (!fixed_from_wide(sum,&result[row])) return false;
     }
-    if (t[3]==0) return false;
-    if (t[3]==ASTEROID_GFX_FIXED_ONE) { r.x=t[0]; r.y=t[1]; r.z=t[2]; }
-    else {
-        /* Q16.16 numerator fits signed 64-bit; avoid a libgcc 128-bit divide. */
-        int64_t x=(int64_t)t[0]*ASTEROID_GFX_FIXED_ONE/t[3];
-        int64_t y=(int64_t)t[1]*ASTEROID_GFX_FIXED_ONE/t[3];
-        int64_t z=(int64_t)t[2]*ASTEROID_GFX_FIXED_ONE/t[3];
+    *out=(asteroid_gfx_vec4_t){result[0],result[1],result[2],result[3]};
+    return true;
+}
+bool asteroid_gfx_mat4_transform_point(const asteroid_gfx_mat4_t *m, const asteroid_gfx_vec3_t *p, asteroid_gfx_vec3_t *out) {
+    asteroid_gfx_vec4_t input, transformed;
+    asteroid_gfx_vec3_t result;
+    if (!m || !p || !out) return false;
+    input=(asteroid_gfx_vec4_t){p->x,p->y,p->z,ASTEROID_GFX_FIXED_ONE};
+    if (!asteroid_gfx_mat4_transform_vec4(m,&input,&transformed) || transformed.w==0) return false;
+    if (transformed.w==ASTEROID_GFX_FIXED_ONE) {
+        result=(asteroid_gfx_vec3_t){transformed.x,transformed.y,transformed.z};
+    } else {
+        int64_t x=(int64_t)transformed.x*ASTEROID_GFX_FIXED_ONE/transformed.w;
+        int64_t y=(int64_t)transformed.y*ASTEROID_GFX_FIXED_ONE/transformed.w;
+        int64_t z=(int64_t)transformed.z*ASTEROID_GFX_FIXED_ONE/transformed.w;
         if (x>INT32_MAX||x<INT32_MIN||y>INT32_MAX||y<INT32_MIN||z>INT32_MAX||z<INT32_MIN) return false;
-        r.x=(int32_t)x; r.y=(int32_t)y; r.z=(int32_t)z;
+        result=(asteroid_gfx_vec3_t){(int32_t)x,(int32_t)y,(int32_t)z};
     }
-    *out=r; return true;
+    *out=result; return true;
 }
