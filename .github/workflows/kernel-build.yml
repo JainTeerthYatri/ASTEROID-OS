@@ -75,6 +75,12 @@ jobs:
             tests/driver_manager_test.c kernel/core/driver.c -o build/driver-manager-test
           build/driver-manager-test
 
+      - name: Run PCI discovery and BAR validation tests
+        run: |
+          x86_64-linux-gnu-gcc -std=gnu11 -O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer -Wall -Wextra -Werror -DASTEROID_PCI_TESTING -Ikernel/include \
+            tests/pci_test.c kernel/core/pci.c -o build/pci-test
+          build/pci-test
+
       - name: Build production kernel
         run: make -f kernel/Makefile CC=x86_64-linux-gnu-gcc LD=x86_64-linux-gnu-ld
 
