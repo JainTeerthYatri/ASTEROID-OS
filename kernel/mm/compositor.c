@@ -163,6 +163,8 @@ bool asteroid_compositor_add_layer(asteroid_compositor_t *compositor,
     layer->x = x;
     layer->y = y;
     layer->visible = true;
+    layer->key_handler = NULL;
+    layer->key_context = NULL;
     damage_layer(compositor, layer);
     return true;
 }
@@ -238,6 +240,38 @@ bool asteroid_compositor_focus_layer(asteroid_compositor_t *compositor,
 uint32_t asteroid_compositor_focused_layer(const asteroid_compositor_t *compositor) {
     if (compositor == NULL || !compositor->initialized) return 0U;
     return compositor->focused_layer_id;
+}
+
+bool asteroid_compositor_set_key_handler(asteroid_compositor_t *compositor,
+                                         uint32_t id,
+                                         asteroid_layer_key_handler_t handler,
+                                         void *context) {
+    if (compositor == NULL || !compositor->initialized) return false;
+    int32_t index = find_layer(compositor, id);
+    if (index < 0) return false;
+    compositor->layers[index].key_handler = handler;
+    compositor->layers[index].key_context = handler != NULL ? context : NULL;
+    return true;
+}
+
+bool asteroid_compositor_dispatch_key(asteroid_compositor_t *compositor,
+                                      const asteroid_key_event_t *event) {
+    if (compositor == NULL || !compositor->initialized || event == NULL) return false;
+    uint32_t focused = compositor->focused_layer_id;
+    if (focused == 0U) return false;
+    int32_t index = find_layer(compositor, focused);
+    if (index < 0) {
+        compositor->focused_layer_id = 0U;
+        return false;
+    }
+    asteroid_compositor_layer_t *layer = &compositor->layers[index];
+    if (!layer->visible) {
+        compositor->focused_layer_id = 0U;
+        return false;
+    }
+    if (layer->key_handler == NULL) return false;
+    layer->key_handler(layer->id, event, layer->key_context);
+    return true;
 }
 
 bool asteroid_compositor_take_damage(asteroid_compositor_t *compositor,

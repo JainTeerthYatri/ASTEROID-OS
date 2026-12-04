@@ -4,6 +4,13 @@
 #include <limine.h>
 #include <asteroid/compositor.h>
 
+typedef struct { uint32_t calls; uint32_t layer; asteroid_key_event_t event; } key_capture_t;
+static void capture_key(uint32_t layer, const asteroid_key_event_t *event, void *context) {
+    key_capture_t *capture = context;
+    assert(capture != NULL && event != NULL);
+    ++capture->calls; capture->layer = layer; capture->event = *event;
+}
+
 static uint32_t read_pixel(const uint8_t *p) {
     return (uint32_t)p[0] | ((uint32_t)p[1] << 8) |
            ((uint32_t)p[2] << 16) | ((uint32_t)p[3] << 24);
@@ -57,6 +64,15 @@ int main(void) {
     assert(asteroid_compositor_add_layer(&compositor, 2, &blue_surface, 1, 1));
     assert(asteroid_compositor_focus_layer(&compositor, 2));
     assert(asteroid_compositor_focused_layer(&compositor) == 2);
+    key_capture_t capture = {0};
+    assert(asteroid_compositor_set_key_handler(&compositor, 2, capture_key, &capture));
+    asteroid_key_event_t event = {0x1EU, ASTEROID_KEY_MOD_SHIFT, true, false};
+    assert(asteroid_compositor_dispatch_key(&compositor, &event));
+    assert(capture.calls == 1 && capture.layer == 2 && capture.event.keycode == 0x1EU);
+    assert(asteroid_compositor_focus_layer(&compositor, 1));
+    assert(!asteroid_compositor_dispatch_key(&compositor, &event));
+    assert(capture.calls == 1);
+    assert(asteroid_compositor_focus_layer(&compositor, 2));
     assert(!asteroid_compositor_focus_layer(&compositor, 99));
     assert(!asteroid_compositor_add_layer(&compositor, 2, &red_surface, 0, 0));
     assert(asteroid_compositor_render(&compositor, &fb));
@@ -69,6 +85,8 @@ int main(void) {
 
     assert(asteroid_compositor_set_layer_visible(&compositor, 2, false));
     assert(asteroid_compositor_focused_layer(&compositor) == 0);
+    assert(!asteroid_compositor_dispatch_key(&compositor, &event));
+    assert(capture.calls == 1);
     assert(!asteroid_compositor_focus_layer(&compositor, 2));
     assert(asteroid_framebuffer_clear(&fb, 0, 0, 0));
     assert(asteroid_compositor_render(&compositor, &fb));
@@ -88,6 +106,8 @@ int main(void) {
     assert(asteroid_compositor_focus_layer(&compositor, 1));
     assert(asteroid_compositor_remove_layer(&compositor, 1));
     assert(asteroid_compositor_focused_layer(&compositor) == 0);
+    assert(!asteroid_compositor_dispatch_key(&compositor, &event));
+    assert(capture.calls == 1);
     assert(!asteroid_compositor_remove_layer(&compositor, 1));
 
     assert(asteroid_compositor_add_layer(&compositor, 3,

@@ -17,11 +17,22 @@ typedef struct {
 } asteroid_ui_surface_t;
 
 typedef struct {
+    uint8_t keycode;
+    uint8_t modifiers;
+    bool pressed;
+    bool extended;
+} asteroid_key_event_t;
+
+typedef void (*asteroid_layer_key_handler_t)(uint32_t layer_id, const asteroid_key_event_t *event, void *context);
+
+typedef struct {
     uint32_t id;
     asteroid_ui_surface_t surface;
     int32_t x;
     int32_t y;
     bool visible;
+    asteroid_layer_key_handler_t key_handler;
+    void *key_context;
 } asteroid_compositor_layer_t;
 
 typedef struct {
@@ -64,6 +75,8 @@ bool asteroid_compositor_raise_layer(asteroid_compositor_t *compositor,
 bool asteroid_compositor_focus_layer(asteroid_compositor_t *compositor,
                                      uint32_t id);
 uint32_t asteroid_compositor_focused_layer(const asteroid_compositor_t *compositor);
+bool asteroid_compositor_set_key_handler(asteroid_compositor_t *compositor, uint32_t id, asteroid_layer_key_handler_t handler, void *context);
+bool asteroid_compositor_dispatch_key(asteroid_compositor_t *compositor, const asteroid_key_event_t *event);
 bool asteroid_compositor_take_damage(asteroid_compositor_t *compositor,
                                      asteroid_compositor_damage_t *damage,
                                      bool *full_redraw);
