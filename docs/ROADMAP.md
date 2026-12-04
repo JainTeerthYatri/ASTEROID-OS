@@ -57,9 +57,14 @@
 
 Stage 4B validates the software-rendered reference path only. Hardware GPU drivers, physical display qualification, and the desktop compositor remain future work.
 
+### Stage 4C — 2D Compositor Foundation (in progress)
+- [ ] Bounded alpha-composited UI surfaces with clipping and host tests
+- [ ] Window/layer model, z-order, and damage-region redraw
+- [ ] Keyboard focus and pointer-event routing
+- [ ] QEMU integration and compositor boot assertions
+
 ### Later graphics work (not started)
 - [ ] Display/input/USB/audio hardware support
-- [ ] 2D compositor and window system
 - [ ] GPU discovery, driver research, and supported hardware acceleration path
 
 ## Stage 5 — ASTEROID experience (not started)

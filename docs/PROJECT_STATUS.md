@@ -11,6 +11,8 @@
 
 **Stage 4B — 3D Graphics Foundation: COMPLETE (QEMU/software-reference scope).** Fixed-point math, camera/projection, clipping, bounded triangle rasterization, depth buffering, and a deterministic scene are integrated. Host tests, production QEMU boot/reboot/no-disk assertions, CI, CodeQL, and final source review passed. The scene uses aspect-correct projection for its 320×200 software target.
 
+**Stage 4C — 2D Compositor Foundation: IN PROGRESS.** Initial bounded alpha-composited surface primitive and host test are being introduced; this is not yet a window manager or desktop.
+
 ## Verified implemented capabilities
 
 - Limine boot and kernel initialization; QEMU bootable ISO pipeline.
