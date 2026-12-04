@@ -15,6 +15,8 @@ static uint32_t pci_devices_used;
 
 #ifdef ASTEROID_PCI_TESTING
 static uint32_t test_config[3][32][8][64];
+static uint32_t test_bar_masks[3][32][8][ASTEROID_PCI_BAR_COUNT];
+static bool test_bar_probe[3][32][8][ASTEROID_PCI_BAR_COUNT];
 #endif
 
 #ifndef ASTEROID_PCI_TESTING
@@ -54,6 +56,13 @@ bool asteroid_pci_config_read32(uint8_t bus, uint8_t device,
         *value = 0xFFFFFFFFU;
         return true;
     }
+    if (offset >= 0x10U && offset <= 0x24U) {
+        uint32_t bar = (offset - 0x10U) / 4U;
+        if (test_bar_probe[bus][device][function][bar]) {
+            *value = test_bar_masks[bus][device][function][bar];
+            return true;
+        }
+    }
     *value = test_config[bus][device][function][offset / 4U];
 #else
     outl(PCI_CONFIG_ADDRESS, address);
@@ -70,6 +79,11 @@ bool asteroid_pci_config_write32(uint8_t bus, uint8_t device,
         return false;
 #ifdef ASTEROID_PCI_TESTING
     if (bus >= 3U) return false;
+    if (offset >= 0x10U && offset <= 0x24U) {
+        uint32_t bar = (offset - 0x10U) / 4U;
+        test_bar_probe[bus][device][function][bar] = (value == 0xFFFFFFFFU);
+        if (value == 0xFFFFFFFFU) return true;
+    }
     test_config[bus][device][function][offset / 4U] = value;
 #else
     outl(PCI_CONFIG_ADDRESS, address);
@@ -344,7 +358,9 @@ bool asteroid_pci_probe_bar(const asteroid_pci_device_t *device,
             (uint8_t)(offset + 4U), raw_high) && restore_ok;
     restore_ok = asteroid_pci_config_write16(device->bus, device->device,
                                               device->function, 0x04U,
-                                              command) && restore_ok;
+                                              (uint16_t)(command &
+                                              (uint16_t)~PCI_COMMAND_BUS_MASTER)) &&
+                restore_ok;
     if (!probe_ok || !restore_ok) return false;
     return asteroid_pci_decode_bar(raw_low, raw_high, mask_low, mask_high,
                                    is_64, bar);
@@ -356,9 +372,14 @@ void asteroid_pci_test_reset(void) {
     pci_devices_used = 0U;
     for (uint32_t b = 0; b < 3U; ++b)
         for (uint32_t d = 0; d < 32U; ++d)
-            for (uint32_t f = 0; f < 8U; ++f)
+            for (uint32_t f = 0; f < 8U; ++f) {
                 for (uint32_t r = 0; r < 64U; ++r)
                     test_config[b][d][f][r] = 0xFFFFFFFFU;
+                for (uint32_t bar = 0; bar < ASTEROID_PCI_BAR_COUNT; ++bar) {
+                    test_bar_masks[b][d][f][bar] = 0xFFFFFFFFU;
+                    test_bar_probe[b][d][f][bar] = false;
+                }
+            }
 }
 
 bool asteroid_pci_test_set_config(uint8_t bus, uint8_t device,
@@ -369,6 +390,15 @@ bool asteroid_pci_test_set_config(uint8_t bus, uint8_t device,
         !asteroid_pci_config_address(bus, device, function, offset, &address))
         return false;
     test_config[bus][device][function][offset / 4U] = value;
+    return true;
+}
+
+bool asteroid_pci_test_set_bar_mask(uint8_t bus, uint8_t device,
+                                    uint8_t function, uint32_t bar_index,
+                                    uint32_t mask) {
+    if (bus >= 3U || device > 31U || function > 7U ||
+        bar_index >= ASTEROID_PCI_BAR_COUNT) return false;
+    test_bar_masks[bus][device][function][bar_index] = mask;
     return true;
 }
 #endif
