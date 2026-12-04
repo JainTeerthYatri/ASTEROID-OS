@@ -93,7 +93,9 @@ int main(void) {
     key_capture_t capture = {0};
     assert(asteroid_compositor_set_key_handler(&compositor, 2, capture_key, &capture));
     asteroid_key_event_t event = {0x1EU, ASTEROID_KEY_MOD_SHIFT, true, false};
-    assert(asteroid_compositor_dispatch_key(&compositor, &event));
+    asteroid_keyboard_decoder_reset();
+    asteroid_keyboard_test_enqueue_scancode(0x1EU);
+    assert(asteroid_keyboard_dispatch_pending(&compositor) == 1U);
     assert(capture.calls == 1 && capture.layer == 2 && capture.event.keycode == 0x1EU);
     assert(asteroid_compositor_focus_layer(&compositor, 1));
     assert(!asteroid_compositor_dispatch_key(&compositor, &event));

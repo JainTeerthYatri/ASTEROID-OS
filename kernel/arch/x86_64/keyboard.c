@@ -190,6 +190,12 @@ uint32_t asteroid_keyboard_dispatch_pending(asteroid_compositor_t *compositor) {
     return delivered;
 }
 
+#ifdef ASTEROID_KEYBOARD_TESTING
+void asteroid_keyboard_test_enqueue_scancode(uint8_t scancode) {
+    enqueue_scancode(scancode);
+}
+#endif
+
 uint32_t asteroid_keyboard_dropped_scancodes(void) {
     return dropped_scancodes;
 }
