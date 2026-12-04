@@ -75,6 +75,12 @@ int main(void) {
     assert(pointer_capture.calls == 1U && pointer_capture.layer == 2U);
     assert(pointer_capture.event.x == 0 && pointer_capture.event.y == 0);
     assert(asteroid_compositor_focused_layer(&compositor) == 2U);
+    asteroid_mouse_test_reset(4U, 4U);
+    assert(!asteroid_mouse_test_feed(0x18U, &pointer_event));
+    assert(!asteroid_mouse_test_feed(0xFFU, &pointer_event));
+    assert(asteroid_mouse_test_feed(0x01U, &pointer_event));
+    assert(asteroid_mouse_dispatch_pending(&compositor) == 1U);
+    assert(pointer_capture.calls == 2U && pointer_capture.event.x == 0 && pointer_capture.event.y == 0);
     assert(asteroid_compositor_focus_layer(&compositor, 2));
     assert(asteroid_compositor_focused_layer(&compositor) == 2);
     asteroid_keyboard_decoder_reset();
