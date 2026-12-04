@@ -1110,6 +1110,13 @@ void kmain(void) {
         halt_forever();
     }
     asteroid_serial_write("ASTEROID OS: RING3_PROCESS_EXECUTION_OK\r\n");
+    if (asteroid_process_has_capability(user_process_a, ASTEROID_CAP_CONSOLE_WRITE) ||
+        !asteroid_process_has_capability(user_process_a, ASTEROID_CAP_FILESYSTEM_READ) ||
+        asteroid_process_has_capability(user_process_b, ASTEROID_CAP_CONSOLE_WRITE)) {
+        asteroid_serial_write("ASTEROID OS: SYSCALL_CAPABILITY_ENFORCEMENT_FAILED\r\n");
+        halt_forever();
+    }
+    asteroid_serial_write("ASTEROID OS: SYSCALL_CAPABILITY_ENFORCEMENT_OK\r\n");
 
     /* Reap only after the scheduler has marked both tasks TERMINATED. */
     if (!asteroid_process_reap(user_process_a) ||
@@ -1121,6 +1128,12 @@ void kmain(void) {
         asteroid_serial_write("ASTEROID OS: RING3_PROCESS_REAP_FAILED\r\n");
         halt_forever();
     }
+    if (asteroid_process_has_capability(user_process_a, ASTEROID_CAP_FILESYSTEM_READ) ||
+        asteroid_process_has_capability(user_process_b, ASTEROID_CAP_FILESYSTEM_READ)) {
+        asteroid_serial_write("ASTEROID OS: PROCESS_CAPABILITY_REAP_CLEAR_FAILED\r\n");
+        halt_forever();
+    }
+    asteroid_serial_write("ASTEROID OS: PROCESS_CAPABILITY_REAP_CLEAR_OK\r\n");
     asteroid_serial_write("ASTEROID OS: RING3_PROCESS_REAP_OK\r\n");
 
     /* Repeated create/execute/exit/reap cycles exercise process-record and
