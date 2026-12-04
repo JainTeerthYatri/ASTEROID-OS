@@ -1387,10 +1387,6 @@ void kmain(void) {
             framebuffer_request.response->framebuffers[0];
 
         if (asteroid_framebuffer_init(&boot_framebuffer, fb)) {
-            uint64_t stripe_height = boot_framebuffer.height < 8U ?
-                boot_framebuffer.height : 8U;
-            uint64_t stripe_width = boot_framebuffer.width < 128U ?
-                boot_framebuffer.width : 128U;
             if (asteroid_gfx_scene_render(&boot_framebuffer)) {
                 asteroid_serial_write("ASTEROID OS: FRAMEBUFFER_INIT_OK\\r\\n");
                 asteroid_serial_write("ASTEROID OS: GRAPHICS_3D_SCENE_RENDER_OK\\r\\n");
