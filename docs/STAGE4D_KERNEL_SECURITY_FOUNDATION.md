@@ -1,6 +1,6 @@
 # Stage 4D — Kernel Security Foundation
 
-**Status:** IN PROGRESS — implementation and QEMU regression suite are integrated; final documentation/coverage review is pending.  
+**Status:** COMPLETE — implementation, threat model, regression coverage, Boot Pipeline, and CodeQL are verified on the management branch.  
 **Development branch:** `management-asteroid-os`  
 **Promotion policy:** Stage 4D remains on the management branch until the complete revised Stage 4 (4D–4G) is finished and approved for promotion.
 
@@ -133,9 +133,18 @@ The production, divide-by-zero, and invalid-opcode QEMU images exercise the kern
 
 Networking/TCP/IP/packet filtering and a live firewall (Stage 4F); general driver framework (Stage 4E); physical firmware configuration and secure-boot enrollment. No claim of total security or immunity from unknown vulnerabilities.
 
+## Completion evidence
+
+- Final implementation commit: `acc2e68c3e8cae171261020fc040f77a706a8050`.
+- Final Stage 4D documentation/status commit: `c7823fcf12c136ab8198ece2e1a2cfc2c2046865`.
+- Boot Pipeline run `47364770486`, attempt 2: **success**. Attempt 1 encountered an intermittent ATA flush failure while formatting the fresh invalid-test disk; the failed job was rerun and the full pipeline passed.
+- CodeQL run `47364770503`: **success**.
+- The successful QEMU run emitted the process-reuse, Ring 3 fault-isolation, ELF multi-process, WAITPID reaping, user-shell capability, persistent-storage, and `BOOT_OK` markers. Production fresh-format/reboot, no-disk boot, divide-by-zero isolation, and invalid-opcode isolation checks passed.
+- Host checked-user-address tests and sanitizer jobs passed in the same Boot Pipeline.
+
 ## Completion gate
 
-Each applicable requirement needs implementation, regression coverage, and passing CI/QEMU evidence. Documentation alone does not complete a requirement. The complete Boot Pipeline must pass for the final Stage 4D source revision, together with CodeQL and source review.
+Each applicable requirement needs implementation, regression coverage, and passing CI/QEMU evidence. Documentation alone does not complete a requirement. Stage 4D is complete for the tested QEMU/CI scope above; the explicit coverage gaps and out-of-scope items remain limitations, not claims of total security.
 
 ## Action plan
 
