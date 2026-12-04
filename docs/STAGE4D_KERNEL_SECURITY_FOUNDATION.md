@@ -135,13 +135,13 @@ Networking/TCP/IP/packet filtering and a live firewall (Stage 4F); general drive
 
 ## Completion evidence
 
-- Final implementation commit: `acc2e68c3e8cae171261020fc040f77a706a8050`.
-- Final Stage 4D completion documentation commit: `e4343d3b8f31d8761a43f6d8589ccd479d782f8d`.
-- Project status and roadmap completion records: `d18c2e9cc641882b247b3c30fd1969997b3e6b96` and `96644eb6b8d4fc87869a1b050661fd1c041da64e`.
-- Boot Pipeline run `47364770486`, attempt 2: **success**. Attempt 1 encountered an intermittent ATA flush failure while formatting the fresh invalid-test disk; the failed job was rerun and the full pipeline passed.
-- CodeQL run `47364770503`: **success**.
-- The successful QEMU run emitted the process-reuse, Ring 3 fault-isolation, ELF multi-process, WAITPID reaping, user-shell capability, persistent-storage, and `BOOT_OK` markers. Production fresh-format/reboot, no-disk boot, divide-by-zero isolation, and invalid-opcode isolation checks passed.
+- Final implementation commit: `a90579ec05d37a56eeac0da77d96da4b08fac272`.
+- `docs/PROJECT_STATUS.md` and `docs/ROADMAP.md` record Stage 4D as complete on the management branch.
+- Boot Pipeline run `47366227400`: **success** (full host, sanitizer, production QEMU, persistent reboot, no-disk, divide-by-zero isolation, and invalid-opcode isolation checks).
+- CodeQL run `47366227522`: **success**.
+- The final QEMU run emitted the process-reuse, Ring 3 fault-isolation, ELF multi-process, WAITPID reaping, user-shell capability, persistent-storage, and `BOOT_OK` markers.
 - Host checked-user-address tests and sanitizer jobs passed in the same Boot Pipeline.
+- An earlier run exposed intermittent ATA cache-flush failure during fresh-disk formatting. The final implementation adds bounded device-ready checks and three flush attempts while still failing closed if the drive reports ERR/DF; the final Boot Pipeline passed.
 
 ## Completion gate
 
