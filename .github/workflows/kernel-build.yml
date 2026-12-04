@@ -183,6 +183,7 @@ jobs:
             grep -q "ASTEROID OS: VFS_ELF_EXECUTION_OK" "$log"
             if [ "$label" = "production" ]; then
               grep -q "ASTEROID OS: FRAMEBUFFER_SELF_TEST_OK" "$log"
+              grep -q "ASTEROID OS: COMPOSITOR_POINTER_ROUTING_OK" "$log"
               grep -q "ASTEROID OS: GRAPHICS_MATH_SELF_TEST_OK" "$log"
               grep -q "ASTEROID OS: GRAPHICS_3D_SCENE_RENDER_OK" "$log"
               grep -q "ASTEROID OS: USER_SHELL_SELF_TEST_OK" "$log"
