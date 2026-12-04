@@ -87,7 +87,7 @@ bool asteroid_pci_config_write16(uint8_t bus, uint8_t device,
                                      (uint8_t)(offset & 0xFCU), &address))
         return false;
 #ifdef ASTEROID_PCI_TESTING
-    if (bus >= 2U) return false;
+    if (bus >= 3U) return false;
     uint32_t *dword = &test_config[bus][device][function][offset / 4U];
     if ((offset & 2U) == 0U)
         *dword = (*dword & 0xFFFF0000U) | value;
@@ -354,7 +354,7 @@ bool asteroid_pci_probe_bar(const asteroid_pci_device_t *device,
 void asteroid_pci_test_reset(void) {
     pci_initialized = false;
     pci_devices_used = 0U;
-    for (uint32_t b = 0; b < 3U; ++b
+    for (uint32_t b = 0; b < 3U; ++b)
         for (uint32_t d = 0; d < 32U; ++d)
             for (uint32_t f = 0; f < 8U; ++f)
                 for (uint32_t r = 0; r < 64U; ++r)
