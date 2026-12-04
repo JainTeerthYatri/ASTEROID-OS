@@ -58,8 +58,8 @@ jobs:
 
       - name: Run bounded 2D compositor surface tests
         run: |
-          x86_64-linux-gnu-gcc -std=gnu11 -O2 -Wall -Wextra -Werror -Ikernel/include \\
-            tests/compositor_surface_test.c kernel/mm/compositor.c kernel/mm/framebuffer.c \\
+          x86_64-linux-gnu-gcc -std=gnu11 -O2 -Wall -Wextra -Werror -Ikernel/include \
+            tests/compositor_surface_test.c kernel/mm/compositor.c kernel/mm/framebuffer.c \
             -o build/compositor-surface-test
           build/compositor-surface-test
 
