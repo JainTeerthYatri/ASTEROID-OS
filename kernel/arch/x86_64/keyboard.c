@@ -19,6 +19,10 @@ static volatile uint32_t dropped_scancodes;
 static bool extended_scancode;
 static bool left_shift_down;
 static bool right_shift_down;
+static bool left_ctrl_down;
+static bool right_ctrl_down;
+static bool left_alt_down;
+static bool right_alt_down;
 static uint8_t key_modifiers;
 static uint8_t pause_bytes_remaining;
 
@@ -75,10 +79,7 @@ bool asteroid_keyboard_init(void) {
     write_index = 0;
     dropped_scancodes = 0;
     extended_scancode = false;
-    left_shift_down = false;
-    right_shift_down = false;
-    key_modifiers = 0U;
-    pause_bytes_remaining = 0U;
+    asteroid_keyboard_decoder_reset();
 
     /* Disable the first PS/2 port while configuring its controller. */
     if (!controller_command(0xADU)) return false;
@@ -115,40 +116,68 @@ bool asteroid_keyboard_read_scancode(uint8_t *scancode) {
     return true;
 }
 
+
+void asteroid_keyboard_decoder_reset(void) {
+    extended_scancode = false;
+    left_shift_down = false;
+    right_shift_down = false;
+    left_ctrl_down = false;
+    right_ctrl_down = false;
+    left_alt_down = false;
+    right_alt_down = false;
+    key_modifiers = 0U;
+    pause_bytes_remaining = 0U;
+}
+
+bool asteroid_keyboard_decode_scancode(uint8_t code, asteroid_key_event_t *event) {
+    if (event == NULL) return false;
+    if (pause_bytes_remaining != 0U) {
+        --pause_bytes_remaining;
+        return false;
+    }
+    if (code == 0xE0U) { extended_scancode = true; return false; }
+    if (code == 0xE1U) {
+        extended_scancode = false;
+        pause_bytes_remaining = 5U;
+        return false;
+    }
+    bool pressed = (code & 0x80U) == 0U;
+    uint8_t keycode = (uint8_t)(code & 0x7FU);
+    bool extended = extended_scancode;
+    extended_scancode = false;
+    if (!extended && keycode == 0x2AU) {
+        left_shift_down = pressed;
+        if (left_shift_down || right_shift_down) key_modifiers |= ASTEROID_KEY_MOD_SHIFT;
+        else key_modifiers &= (uint8_t)~ASTEROID_KEY_MOD_SHIFT;
+    } else if (!extended && keycode == 0x36U) {
+        right_shift_down = pressed;
+        if (left_shift_down || right_shift_down) key_modifiers |= ASTEROID_KEY_MOD_SHIFT;
+        else key_modifiers &= (uint8_t)~ASTEROID_KEY_MOD_SHIFT;
+    } else if (keycode == 0x1DU) {
+        if (extended) right_ctrl_down = pressed;
+        else left_ctrl_down = pressed;
+        if (left_ctrl_down || right_ctrl_down) key_modifiers |= ASTEROID_KEY_MOD_CTRL;
+        else key_modifiers &= (uint8_t)~ASTEROID_KEY_MOD_CTRL;
+    } else if (keycode == 0x38U) {
+        if (extended) right_alt_down = pressed;
+        else left_alt_down = pressed;
+        if (left_alt_down || right_alt_down) key_modifiers |= ASTEROID_KEY_MOD_ALT;
+        else key_modifiers &= (uint8_t)~ASTEROID_KEY_MOD_ALT;
+    } else if (!extended && keycode == 0x3AU && pressed) {
+        key_modifiers ^= ASTEROID_KEY_MOD_CAPS;
+    }
+    event->keycode = keycode;
+    event->pressed = pressed;
+    event->extended = extended;
+    event->modifiers = key_modifiers;
+    return true;
+}
+
 bool asteroid_keyboard_read_event(asteroid_key_event_t *event) {
     if (event == NULL) return false;
     uint8_t code;
-    while (asteroid_keyboard_read_scancode(&code)) {
-        if (pause_bytes_remaining != 0U) { --pause_bytes_remaining; continue; }
-        if (code == 0xE0U) { extended_scancode = true; continue; }
-        if (code == 0xE1U) { extended_scancode = false; pause_bytes_remaining = 5U; continue; }
-        bool pressed = (code & 0x80U) == 0U;
-        uint8_t keycode = (uint8_t)(code & 0x7FU);
-        bool extended = extended_scancode;
-        extended_scancode = false;
-        if (!extended && keycode == 0x2AU) {
-            left_shift_down = pressed;
-            if (left_shift_down || right_shift_down) key_modifiers |= ASTEROID_KEY_MOD_SHIFT;
-            else key_modifiers &= (uint8_t)~ASTEROID_KEY_MOD_SHIFT;
-        } else if (!extended && keycode == 0x36U) {
-            right_shift_down = pressed;
-            if (left_shift_down || right_shift_down) key_modifiers |= ASTEROID_KEY_MOD_SHIFT;
-            else key_modifiers &= (uint8_t)~ASTEROID_KEY_MOD_SHIFT;
-        } else if (keycode == 0x1DU) {
-            if (pressed) key_modifiers |= ASTEROID_KEY_MOD_CTRL;
-            else key_modifiers &= (uint8_t)~ASTEROID_KEY_MOD_CTRL;
-        } else if (keycode == 0x38U) {
-            if (pressed) key_modifiers |= ASTEROID_KEY_MOD_ALT;
-            else key_modifiers &= (uint8_t)~ASTEROID_KEY_MOD_ALT;
-        } else if (!extended && keycode == 0x3AU && pressed) {
-            key_modifiers ^= ASTEROID_KEY_MOD_CAPS;
-        }
-        event->keycode = keycode;
-        event->pressed = pressed;
-        event->extended = extended;
-        event->modifiers = key_modifiers;
-        return true;
-    }
+    while (asteroid_keyboard_read_scancode(&code))
+        if (asteroid_keyboard_decode_scancode(code, event)) return true;
     return false;
 }
 
