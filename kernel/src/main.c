@@ -826,10 +826,10 @@ void kmain(void) {
         asteroid_serial_write("ASTEROID OS: PS2_MOUSE_UNAVAILABLE_OK\r\n");
 
     if (!compositor_pointer_self_test()) {
-        asteroid_serial_write("ASTEROID OS: COMPOSITOR_POINTER_ROUTING_FAILED\\r\\n");
+        asteroid_serial_write("ASTEROID OS: COMPOSITOR_POINTER_ROUTING_FAILED\r\n");
         halt_forever();
     }
-    asteroid_serial_write("ASTEROID OS: COMPOSITOR_POINTER_ROUTING_OK\\r\\n");
+    asteroid_serial_write("ASTEROID OS: COMPOSITOR_POINTER_ROUTING_OK\r\n");
 
     /* Isolate IDT/stub/dispatcher from physical PIT/PIC delivery. */
     uint64_t software_start = asteroid_timer_ticks();
