@@ -193,9 +193,13 @@ bool asteroid_pci_scan(void) {
                                                     0x18U, &buses)) return false;
                     uint8_t secondary = (uint8_t)(buses >> 8);
                     uint8_t subordinate = (uint8_t)(buses >> 16);
-                    if (secondary != 0U && secondary <= subordinate &&
-                        !enqueue_bus(secondary, bus_queue, &tail, bus_visited))
-                        return false;
+                    if (secondary != 0U && secondary <= subordinate) {
+                        for (uint16_t child_bus = secondary;
+                             child_bus <= subordinate; ++child_bus) {
+                            if (!enqueue_bus((uint8_t)child_bus, bus_queue,
+                                             &tail, bus_visited)) return false;
+                        }
+                    }
                 }
             }
         }
