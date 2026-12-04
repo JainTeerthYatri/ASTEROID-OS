@@ -310,6 +310,7 @@ bool asteroid_e1000_init(const asteroid_pci_device_t *device,
         !register_write(E1000_REG_IMC, 0xFFFFFFFFU) ||
         !read_mac_address() || !configure_rings()) return false;
 
+    __asm__ volatile ("mfence" : : : "memory");
     uint16_t bus_master_command = (uint16_t)(memory_only_command | 0x0004U);
     if (!asteroid_pci_config_write16(device->bus, device->device,
                                      device->function, 0x04U,
@@ -331,6 +332,7 @@ void asteroid_e1000_shutdown(void) {
         (void)register_write(E1000_REG_IMC, 0xFFFFFFFFU);
         (void)register_write(E1000_REG_RCTL, 0U);
         (void)register_write(E1000_REG_TCTL, 0U);
+        __asm__ volatile ("mfence" : : : "memory");
     }
     if (pci_device_valid) {
         uint16_t safe_command = (uint16_t)(
