@@ -20,6 +20,7 @@
 #include <asteroid/framebuffer.h>
 #include <asteroid/graphics_math.h>
 #include <asteroid/graphics_scene.h>
+#include <asteroid/driver.h>
 
 extern void asteroid_enter_user_mode(uintptr_t user_rip, uintptr_t user_rsp,
                                       uintptr_t *saved_kernel_rsp);
@@ -338,6 +339,106 @@ static bool compositor_pointer_self_test(void) {
 
 static asteroid_framebuffer_t boot_framebuffer;
 
+typedef struct {
+    uint32_t width;
+    uint32_t height;
+} mouse_driver_context_t;
+
+typedef struct {
+    asteroid_framebuffer_t *target;
+    const struct limine_framebuffer *source;
+} framebuffer_driver_context_t;
+
+static uint32_t driver_timer_frequency = ASTEROID_TIMER_HZ;
+static mouse_driver_context_t mouse_driver_context;
+static framebuffer_driver_context_t framebuffer_driver_context;
+
+static const asteroid_driver_resource_t timer_driver_resources[] = {
+    { ASTEROID_DRIVER_RESOURCE_IO_PORT, 0x40U, 4U, 0U },
+    { ASTEROID_DRIVER_RESOURCE_IO_PORT, 0x20U, 2U, ASTEROID_DRIVER_RESOURCE_SHARED },
+    { ASTEROID_DRIVER_RESOURCE_IO_PORT, 0xA0U, 2U, ASTEROID_DRIVER_RESOURCE_SHARED },
+    { ASTEROID_DRIVER_RESOURCE_IRQ, 0U, 1U, 0U }
+};
+
+static const asteroid_driver_resource_t keyboard_driver_resources[] = {
+    { ASTEROID_DRIVER_RESOURCE_IO_PORT, 0x60U, 1U, ASTEROID_DRIVER_RESOURCE_SHARED },
+    { ASTEROID_DRIVER_RESOURCE_IO_PORT, 0x64U, 1U, ASTEROID_DRIVER_RESOURCE_SHARED },
+    { ASTEROID_DRIVER_RESOURCE_IO_PORT, 0x20U, 2U, ASTEROID_DRIVER_RESOURCE_SHARED },
+    { ASTEROID_DRIVER_RESOURCE_IO_PORT, 0xA0U, 2U, ASTEROID_DRIVER_RESOURCE_SHARED },
+    { ASTEROID_DRIVER_RESOURCE_IRQ, 1U, 1U, 0U }
+};
+
+static const asteroid_driver_resource_t mouse_driver_resources[] = {
+    { ASTEROID_DRIVER_RESOURCE_IO_PORT, 0x60U, 1U, ASTEROID_DRIVER_RESOURCE_SHARED },
+    { ASTEROID_DRIVER_RESOURCE_IO_PORT, 0x64U, 1U, ASTEROID_DRIVER_RESOURCE_SHARED },
+    { ASTEROID_DRIVER_RESOURCE_IO_PORT, 0x20U, 2U, ASTEROID_DRIVER_RESOURCE_SHARED },
+    { ASTEROID_DRIVER_RESOURCE_IO_PORT, 0xA0U, 2U, ASTEROID_DRIVER_RESOURCE_SHARED },
+    { ASTEROID_DRIVER_RESOURCE_IRQ, 12U, 1U, 0U }
+};
+
+static const asteroid_driver_resource_t ata_driver_resources[] = {
+    { ASTEROID_DRIVER_RESOURCE_IO_PORT, 0x1F0U, 8U, 0U },
+    { ASTEROID_DRIVER_RESOURCE_IO_PORT, 0x3F6U, 1U, 0U }
+};
+
+static bool timer_driver_initialize(void *context) {
+    uint32_t *frequency = (uint32_t *)context;
+    if (frequency == NULL || *frequency == 0U || *frequency > 1193182U)
+        return false;
+    asteroid_timer_init(*frequency);
+    return true;
+}
+
+static void timer_driver_shutdown(void *context) {
+    (void)context;
+    asteroid_timer_shutdown();
+}
+
+static bool keyboard_driver_initialize(void *context) {
+    (void)context;
+    return asteroid_keyboard_init();
+}
+
+static void keyboard_driver_shutdown(void *context) {
+    (void)context;
+    asteroid_keyboard_shutdown();
+}
+
+static bool mouse_driver_initialize(void *context) {
+    mouse_driver_context_t *settings = (mouse_driver_context_t *)context;
+    return settings != NULL &&
+           asteroid_mouse_init(settings->width, settings->height);
+}
+
+static void mouse_driver_shutdown(void *context) {
+    (void)context;
+    asteroid_mouse_shutdown();
+}
+
+static bool ata_driver_initialize(void *context) {
+    return asteroid_ata_primary_master_init((asteroid_block_device_t *)context);
+}
+
+static void ata_driver_shutdown(void *context) {
+    asteroid_ata_primary_master_shutdown((asteroid_block_device_t *)context);
+}
+
+static bool framebuffer_driver_initialize(void *context) {
+    framebuffer_driver_context_t *settings =
+        (framebuffer_driver_context_t *)context;
+    return settings != NULL && settings->target != NULL &&
+           asteroid_framebuffer_init(settings->target, settings->source);
+}
+
+static void framebuffer_driver_shutdown(void *context) {
+    framebuffer_driver_context_t *settings =
+        (framebuffer_driver_context_t *)context;
+    if (settings != NULL && settings->target != NULL) {
+        settings->target->initialized = false;
+        settings->target->address = NULL;
+    }
+}
+
 void kmain(void) {
     serial_init();
     asteroid_serial_write("\r\nASTEROID OS: Limine handoff reached.\r\n");
@@ -594,11 +695,24 @@ void kmain(void) {
         halt_forever();
     }
     asteroid_serial_write("ASTEROID OS: VFS_ROOT_LIST_OK\r\n");
+    if (!asteroid_driver_manager_init()) {
+        asteroid_serial_write("ASTEROID OS: DRIVER_MANAGER_INIT_FAILED\r\n");
+        halt_forever();
+    }
+    asteroid_serial_write("ASTEROID OS: DRIVER_MANAGER_INIT_OK\r\n");
+
     /* Keep the boot initramfs read-only; use a separate writable disk for
        persistent settings, saves, and installed applications. */
-    asteroid_block_device_t persistent_disk;
+    asteroid_block_device_t persistent_disk = {0};
+    asteroid_driver_descriptor_t ata_driver = {
+        "ata-primary-master", ASTEROID_DRIVER_CLASS_BLOCK,
+        ata_driver_resources, 2U, ata_driver_initialize,
+        ata_driver_shutdown, &persistent_disk
+    };
+    asteroid_driver_id_t ata_driver_id = ASTEROID_DRIVER_ID_INVALID;
     bool persistent_storage_available =
-        asteroid_ata_primary_master_init(&persistent_disk);
+        asteroid_driver_register(&ata_driver, &ata_driver_id) &&
+        asteroid_driver_start(ata_driver_id);
     if (!persistent_storage_available) {
         /* Persistent data storage is optional: the read-only initramfs must
            still boot on systems without a legacy ATA primary-master device. */
@@ -806,10 +920,27 @@ void kmain(void) {
     }
     asteroid_serial_write("ASTEROID OS: HEAP_ARENA_RECLAIM_OK\r\n");
 
-    asteroid_timer_init(ASTEROID_TIMER_HZ);
+    asteroid_driver_descriptor_t timer_driver = {
+        "pit-timer", ASTEROID_DRIVER_CLASS_TIMER,
+        timer_driver_resources, 4U, timer_driver_initialize,
+        timer_driver_shutdown, &driver_timer_frequency
+    };
+    asteroid_driver_id_t timer_driver_id = ASTEROID_DRIVER_ID_INVALID;
+    if (!asteroid_driver_register(&timer_driver, &timer_driver_id) ||
+        !asteroid_driver_start(timer_driver_id)) {
+        asteroid_serial_write("ASTEROID OS: PIT_DRIVER_INIT_FAILED\r\n");
+        halt_forever();
+    }
     asteroid_serial_write("ASTEROID OS: PIT_TIMER_INIT_OK\r\n");
 
-    if (!asteroid_keyboard_init()) {
+    asteroid_driver_descriptor_t keyboard_driver = {
+        "ps2-keyboard", ASTEROID_DRIVER_CLASS_INPUT,
+        keyboard_driver_resources, 5U, keyboard_driver_initialize,
+        keyboard_driver_shutdown, NULL
+    };
+    asteroid_driver_id_t keyboard_driver_id = ASTEROID_DRIVER_ID_INVALID;
+    if (!asteroid_driver_register(&keyboard_driver, &keyboard_driver_id) ||
+        !asteroid_driver_start(keyboard_driver_id)) {
         asteroid_serial_write("ASTEROID OS: KEYBOARD_INIT_FAILED\r\n");
         halt_forever();
     }
@@ -822,7 +953,16 @@ void kmain(void) {
         pointer_width = (uint32_t)framebuffer_request.response->framebuffers[0]->width;
         pointer_height = (uint32_t)framebuffer_request.response->framebuffers[0]->height;
     }
-    if (asteroid_mouse_init(pointer_width, pointer_height))
+    mouse_driver_context.width = pointer_width;
+    mouse_driver_context.height = pointer_height;
+    asteroid_driver_descriptor_t mouse_driver = {
+        "ps2-mouse", ASTEROID_DRIVER_CLASS_INPUT,
+        mouse_driver_resources, 5U, mouse_driver_initialize,
+        mouse_driver_shutdown, &mouse_driver_context
+    };
+    asteroid_driver_id_t mouse_driver_id = ASTEROID_DRIVER_ID_INVALID;
+    if (asteroid_driver_register(&mouse_driver, &mouse_driver_id) &&
+        asteroid_driver_start(mouse_driver_id))
         asteroid_serial_write("ASTEROID OS: PS2_MOUSE_INIT_OK\r\n");
     else
         asteroid_serial_write("ASTEROID OS: PS2_MOUSE_UNAVAILABLE_OK\r\n");
@@ -1563,7 +1703,16 @@ void kmain(void) {
         struct limine_framebuffer *fb =
             framebuffer_request.response->framebuffers[0];
 
-        if (asteroid_framebuffer_init(&boot_framebuffer, fb)) {
+        framebuffer_driver_context.target = &boot_framebuffer;
+        framebuffer_driver_context.source = fb;
+        asteroid_driver_descriptor_t framebuffer_driver = {
+            "limine-framebuffer", ASTEROID_DRIVER_CLASS_DISPLAY,
+            NULL, 0U, framebuffer_driver_initialize,
+            framebuffer_driver_shutdown, &framebuffer_driver_context
+        };
+        asteroid_driver_id_t framebuffer_driver_id = ASTEROID_DRIVER_ID_INVALID;
+        if (asteroid_driver_register(&framebuffer_driver, &framebuffer_driver_id) &&
+            asteroid_driver_start(framebuffer_driver_id)) {
             if (asteroid_gfx_scene_render(&boot_framebuffer)) {
                 asteroid_serial_write("ASTEROID OS: FRAMEBUFFER_INIT_OK\r\n");
                 asteroid_serial_write("ASTEROID OS: GRAPHICS_3D_SCENE_RENDER_OK\r\n");
