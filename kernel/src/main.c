@@ -1161,14 +1161,28 @@ void kmain(void) {
                asteroid_timer_ticks() < deadline)
             __asm__ volatile ("hlt" : : : "memory");
         __asm__ volatile ("cli" : : : "memory");
-        if (!asteroid_process_get_info(pid, &reuse_info) ||
-            reuse_info.state != ASTEROID_PROCESS_EXITED ||
-            reuse_info.exit_code != 0 ||
-            !asteroid_process_reap(pid) ||
-            asteroid_process_get_info(pid, &reuse_info) ||
-            asteroid_process_count() != 1U ||
-            asteroid_pmm_free_pages() != pages_before_cycle) {
-            asteroid_serial_write("ASTEROID OS: PROCESS_REUSE_CYCLE_FAILED\r\n");
+        if (!asteroid_process_get_info(pid, &reuse_info)) {
+            asteroid_serial_write("ASTEROID OS: PROCESS_REUSE_INFO_MISSING\\r\\n");
+            halt_forever();
+        }
+        if (reuse_info.state != ASTEROID_PROCESS_EXITED || reuse_info.exit_code != 0) {
+            asteroid_serial_write("ASTEROID OS: PROCESS_REUSE_EXIT_STATE_FAILED\\r\\n");
+            halt_forever();
+        }
+        if (!asteroid_process_reap(pid)) {
+            asteroid_serial_write("ASTEROID OS: PROCESS_REUSE_REAP_FAILED\\r\\n");
+            halt_forever();
+        }
+        if (asteroid_process_get_info(pid, &reuse_info)) {
+            asteroid_serial_write("ASTEROID OS: PROCESS_REUSE_STALE_INFO_FAILED\\r\\n");
+            halt_forever();
+        }
+        if (asteroid_process_count() != 1U) {
+            asteroid_serial_write("ASTEROID OS: PROCESS_REUSE_COUNT_FAILED\\r\\n");
+            halt_forever();
+        }
+        if (asteroid_pmm_free_pages() != pages_before_cycle) {
+            asteroid_serial_write("ASTEROID OS: PROCESS_REUSE_MEMORY_FAILED\\r\\n");
             halt_forever();
         }
     }
