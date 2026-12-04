@@ -21,6 +21,7 @@
 #include <asteroid/graphics_math.h>
 #include <asteroid/graphics_scene.h>
 #include <asteroid/driver.h>
+#include <asteroid/pci.h>
 
 extern void asteroid_enter_user_mode(uintptr_t user_rip, uintptr_t user_rsp,
                                       uintptr_t *saved_kernel_rsp);
@@ -381,6 +382,16 @@ static const asteroid_driver_resource_t ata_driver_resources[] = {
     { ASTEROID_DRIVER_RESOURCE_IO_PORT, 0x3F6U, 1U, 0U }
 };
 
+static const asteroid_driver_resource_t pci_driver_resources[] = {
+    { ASTEROID_DRIVER_RESOURCE_IO_PORT, 0xCF8U, 8U, 0U }
+};
+
+static bool pci_driver_initialize(void *context) {
+    (void)context;
+    return asteroid_pci_init() && asteroid_pci_scan() &&
+           asteroid_pci_device_count() != 0U;
+}
+
 static bool timer_driver_initialize(void *context) {
     uint32_t *frequency = (uint32_t *)context;
     if (frequency == NULL || *frequency == 0U || *frequency > 1193182U)
@@ -700,6 +711,18 @@ void kmain(void) {
         halt_forever();
     }
     asteroid_serial_write("ASTEROID OS: DRIVER_MANAGER_INIT_OK\r\n");
+
+    asteroid_driver_descriptor_t pci_driver = {
+        "pci-config-mechanism1", ASTEROID_DRIVER_CLASS_PLATFORM,
+        pci_driver_resources, 1U, pci_driver_initialize, NULL, NULL
+    };
+    asteroid_driver_id_t pci_driver_id = ASTEROID_DRIVER_ID_INVALID;
+    if (!asteroid_driver_register(&pci_driver, &pci_driver_id) ||
+        !asteroid_driver_start(pci_driver_id)) {
+        asteroid_serial_write("ASTEROID OS: PCI_BUS_SCAN_FAILED\r\n");
+        halt_forever();
+    }
+    asteroid_serial_write("ASTEROID OS: PCI_BUS_SCAN_OK\r\n");
 
     /* Keep the boot initramfs read-only; use a separate writable disk for
        persistent settings, saves, and installed applications. */
@@ -1735,14 +1758,17 @@ void kmain(void) {
         asteroid_serial_write("ASTEROID OS: FRAMEBUFFER_UNAVAILABLE\r\n");
     }
 
-    asteroid_driver_info_t timer_driver_info, keyboard_driver_info;
-    if (!asteroid_driver_get_info(timer_driver_id, &timer_driver_info) ||
+    asteroid_driver_info_t pci_driver_info, timer_driver_info, keyboard_driver_info;
+    if (!asteroid_driver_get_info(pci_driver_id, &pci_driver_info) ||
+        !asteroid_driver_get_info(timer_driver_id, &timer_driver_info) ||
         !asteroid_driver_get_info(keyboard_driver_id, &keyboard_driver_info) ||
+        pci_driver_info.state != ASTEROID_DRIVER_STATE_RUNNING ||
         timer_driver_info.state != ASTEROID_DRIVER_STATE_RUNNING ||
         keyboard_driver_info.state != ASTEROID_DRIVER_STATE_RUNNING ||
+        asteroid_pci_device_count() == 0U ||
         !boot_framebuffer.initialized ||
-        asteroid_driver_count() < 3U ||
-        asteroid_driver_running_count() < 3U) {
+        asteroid_driver_count() < 4U ||
+        asteroid_driver_running_count() < 4U) {
         asteroid_serial_write("ASTEROID OS: DRIVER_MANAGER_BUILTINS_FAILED\r\n");
         halt_forever();
     }
