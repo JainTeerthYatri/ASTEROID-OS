@@ -15,6 +15,9 @@
 #include <asteroid/block.h>
 #include <asteroid/vfs.h>
 #include <asteroid/persistfs.h>
+#include <asteroid/framebuffer.h>
+#include <asteroid/graphics_math.h>
+#include <asteroid/graphics_scene.h>
 
 extern void asteroid_enter_user_mode(uintptr_t user_rip, uintptr_t user_rsp,
                                       uintptr_t *saved_kernel_rsp);
@@ -182,6 +185,104 @@ static void process_test_task_b(void *argument) {
         process_task_b_runs++;
     }
 }
+
+static bool framebuffer_self_test(void) {
+    uint8_t storage[64] = {0};
+    struct limine_framebuffer fake = {
+        .address = storage, .width = 4, .height = 4, .pitch = 16,
+        .bpp = 32, .memory_model = LIMINE_FRAMEBUFFER_RGB,
+        .red_mask_size = 8, .red_mask_shift = 16,
+        .green_mask_size = 8, .green_mask_shift = 8,
+        .blue_mask_size = 8, .blue_mask_shift = 0
+    };
+    asteroid_framebuffer_t test_fb;
+
+    if (!asteroid_framebuffer_init(&test_fb, &fake) ||
+        !asteroid_framebuffer_put_pixel(&test_fb, 1, 1, 255, 0, 0) ||
+        storage[20] != 0 || storage[21] != 0 ||
+        storage[22] != 255 || storage[23] != 0 ||
+        asteroid_framebuffer_put_pixel(&test_fb, 4, 1, 0, 0, 0) ||
+        !asteroid_framebuffer_fill_rect(&test_fb, 3, 3, UINT64_MAX,
+                                        UINT64_MAX, 0, 255, 0) ||
+        storage[60] != 0 || storage[61] != 255 || storage[62] != 0) {
+        return false;
+    }
+
+    uint8_t storage24[48] = {0};
+    fake.address = storage24;
+    fake.bpp = 24;
+    fake.pitch = 12;
+    if (!asteroid_framebuffer_init(&test_fb, &fake) ||
+        !asteroid_framebuffer_put_pixel(&test_fb, 1, 1, 255, 0, 0) ||
+        storage24[15] != 0 || storage24[16] != 0 ||
+        storage24[17] != 255) {
+        return false;
+    }
+
+    fake.address = storage;
+    fake.bpp = 16;
+    fake.pitch = 16;
+    if (asteroid_framebuffer_init(&test_fb, &fake)) return false;
+    fake.bpp = 32;
+    fake.pitch = 15;
+    if (asteroid_framebuffer_init(&test_fb, &fake)) return false;
+    fake.pitch = 16;
+    fake.green_mask_shift = 16;
+    if (asteroid_framebuffer_init(&test_fb, &fake)) return false;
+    if (asteroid_framebuffer_init(&test_fb, NULL)) return false;
+    return true;
+}
+
+static bool graphics_math_self_test(void) {
+    asteroid_gfx_vec3_t a = {ASTEROID_GFX_FIXED_ONE, 2 * ASTEROID_GFX_FIXED_ONE,
+                             3 * ASTEROID_GFX_FIXED_ONE};
+    asteroid_gfx_vec3_t b = {4 * ASTEROID_GFX_FIXED_ONE, 5 * ASTEROID_GFX_FIXED_ONE,
+                             6 * ASTEROID_GFX_FIXED_ONE};
+    asteroid_gfx_vec3_t result;
+    asteroid_gfx_fixed_t scalar;
+    asteroid_gfx_mat4_t identity, translated, product;
+
+    if (!asteroid_gfx_fixed_from_int(7, &scalar) ||
+        scalar != 7 * ASTEROID_GFX_FIXED_ONE ||
+        asteroid_gfx_fixed_from_int(32768, &scalar) ||
+        !asteroid_gfx_vec3_add(&a, &b, &result) ||
+        result.x != 5 * ASTEROID_GFX_FIXED_ONE ||
+        result.y != 7 * ASTEROID_GFX_FIXED_ONE ||
+        result.z != 9 * ASTEROID_GFX_FIXED_ONE ||
+        !asteroid_gfx_vec3_subtract(&b, &a, &result) ||
+        result.x != 3 * ASTEROID_GFX_FIXED_ONE ||
+        result.y != 3 * ASTEROID_GFX_FIXED_ONE ||
+        result.z != 3 * ASTEROID_GFX_FIXED_ONE ||
+        !asteroid_gfx_vec3_dot(&a, &b, &scalar) ||
+        scalar != 32 * ASTEROID_GFX_FIXED_ONE ||
+        !asteroid_gfx_vec3_scale(&a, ASTEROID_GFX_FIXED_ONE / 2, &result) ||
+        result.x != ASTEROID_GFX_FIXED_ONE / 2 ||
+        result.y != ASTEROID_GFX_FIXED_ONE ||
+        result.z != 3 * ASTEROID_GFX_FIXED_ONE / 2) return false;
+
+    if (asteroid_gfx_vec3_add(&(asteroid_gfx_vec3_t){INT32_MAX, 0, 0},
+                              &(asteroid_gfx_vec3_t){1, 0, 0}, &result))
+        return false;
+
+    asteroid_gfx_mat4_identity(&identity);
+    translated = identity;
+    translated.m[0][3] = 3 * ASTEROID_GFX_FIXED_ONE;
+    translated.m[1][3] = -2 * ASTEROID_GFX_FIXED_ONE;
+    translated.m[2][3] = ASTEROID_GFX_FIXED_ONE;
+    if (!asteroid_gfx_mat4_multiply(&identity, &translated, &product) ||
+        product.m[0][3] != translated.m[0][3] ||
+        product.m[1][3] != translated.m[1][3] ||
+        product.m[2][3] != translated.m[2][3] ||
+        !asteroid_gfx_mat4_transform_point(&product, &a, &result) ||
+        result.x != 4 * ASTEROID_GFX_FIXED_ONE ||
+        result.y != 0 || result.z != 4 * ASTEROID_GFX_FIXED_ONE)
+        return false;
+
+    translated.m[3][3] = 0;
+    return !asteroid_gfx_mat4_transform_point(&translated, &a, &result);
+}
+
+static asteroid_framebuffer_t boot_framebuffer;
 
 void kmain(void) {
     serial_init();
@@ -1266,23 +1367,38 @@ void kmain(void) {
     __asm__ volatile ("ud2");
 #endif
 
+    if (!framebuffer_self_test()) {
+        asteroid_serial_write("ASTEROID OS: FRAMEBUFFER_SELF_TEST_FAILED\r\n");
+        halt_forever();
+    }
+    asteroid_serial_write("ASTEROID OS: FRAMEBUFFER_SELF_TEST_OK\r\n");
+
+    if (!graphics_math_self_test()) {
+        asteroid_serial_write("ASTEROID OS: GRAPHICS_MATH_SELF_TEST_FAILED\r\n");
+        halt_forever();
+    }
+    asteroid_serial_write("ASTEROID OS: GRAPHICS_MATH_SELF_TEST_OK\r\n");
+
     if (framebuffer_request.response != NULL &&
-        framebuffer_request.response->framebuffer_count > 0) {
+        framebuffer_request.response->framebuffer_count > 0 &&
+        framebuffer_request.response->framebuffers != NULL &&
+        framebuffer_request.response->framebuffers[0] != NULL) {
         struct limine_framebuffer *fb =
             framebuffer_request.response->framebuffers[0];
 
-        if (fb->memory_model == LIMINE_FRAMEBUFFER_RGB && fb->bpp == 32) {
-            volatile uint32_t *pixels = (volatile uint32_t *)fb->address;
-            for (uint64_t y = 0; y < fb->height; y++) {
-                for (uint64_t x = 0; x < fb->width; x++) {
-                    uint8_t red = (uint8_t)(32 + (x * 48 / (fb->width ? fb->width : 1)));
-                    uint8_t blue = (uint8_t)(96 + (y * 96 / (fb->height ? fb->height : 1)));
-                    pixels[y * (fb->pitch / 4) + x] =
-                        ((uint32_t)red << 16) | ((uint32_t)32 << 8) | blue;
-                }
+        if (asteroid_framebuffer_init(&boot_framebuffer, fb)) {
+            if (asteroid_gfx_scene_render(&boot_framebuffer)) {
+                asteroid_serial_write("ASTEROID OS: FRAMEBUFFER_INIT_OK\r\n");
+                asteroid_serial_write("ASTEROID OS: GRAPHICS_3D_SCENE_RENDER_OK\r\n");
+            } else {
+                asteroid_serial_write("ASTEROID OS: GRAPHICS_3D_SCENE_RENDER_FAILED\r\n");
+                halt_forever();
             }
-            asteroid_serial_write("ASTEROID OS: framebuffer initialized.\r\n");
+        } else {
+            asteroid_serial_write("ASTEROID OS: FRAMEBUFFER_FORMAT_UNSUPPORTED\r\n");
         }
+    } else {
+        asteroid_serial_write("ASTEROID OS: FRAMEBUFFER_UNAVAILABLE\r\n");
     }
 
     const char *shell_test_argv[] = {"/bin/asteroid-sh", "--self-test", NULL};

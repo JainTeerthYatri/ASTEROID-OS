@@ -1,42 +1,62 @@
 # ASTEROID OS — Project Status
 
-**Last audited:** 3 December 2026  
-**Current development branch:** `main`  
-**Current milestone:** Stage 3 foundation complete; Stage 4 has not started.
+**Last audited:** 4 December 2026  
+**Development branch:** `management-asteroid-os`  
+**Stable branch:** `main` (promoted after Stage 4B review)  
+**Backup branch:** `backup-asteroid-os` (synchronized with the promoted stable commit)
 
-## What works now
+## Current stage
 
-- The kernel boots in QEMU.
-- Memory management and isolated user processes are implemented.
-- Static ELF user programs can run.
-- The read-only initramfs and VFS work.
-- Persistent storage is integrated with the VFS.
-- The initial user-mode command shell starts.
-- Boot Pipeline and CodeQL passed on the audited main commit.
+**Stage 4A — Display Foundation: COMPLETE AND INTEGRATED.**
 
-## What is still future work
+**Stage 4B — 3D Graphics Foundation: COMPLETE (QEMU/software-reference scope).** Fixed-point math, camera/projection, clipping, bounded triangle rasterization, depth buffering, and a deterministic scene are integrated. Host tests, production QEMU boot/reboot/no-disk assertions, CI, CodeQL, and final source review passed. The scene uses aspect-correct projection for its 320×200 software target.
 
-- Graphical desktop and window manager
-- Production-ready graphics and hardware drivers
-- GPU acceleration
-- Gaming compatibility/runtime
-- AI platform and user-facing AI tools
+## Verified implemented capabilities
 
-## Hardware and storage targets
+- Limine boot and kernel initialization; QEMU bootable ISO pipeline.
+- Physical and virtual memory management, kernel heap, interrupt/exception handling, timer, and scheduler.
+- Isolated user processes, Ring 3 entry/return, syscall dispatch, process lifecycle/reaping, and static ELF64 execution.
+- Initial argument/environment stack ABI and nonblocking child wait/reap behavior.
+- Read-only ustar initramfs, VFS lookup/read/stat/list operations, and filesystem-backed static ELF launch.
+- Prototype primary-master ATA PIO LBA28 block device and writable ASTFS persistent store, exercised using a dedicated QEMU virtual disk.
+- Initial Ring 3 serial-console shell.
+- Stage 4A validated Limine RGB framebuffer API: 24/32-bit output, bounds-checked pixel writes, clipped rectangles, clear operation, and framebuffer self-tests.
 
-- Minimum RAM target: **8 GB**
-- Minimum storage target: **64 GB**
-- Maximum base OS installation target: **12 GB**
+## Stage 4A validation
 
-These are design targets, not current performance measurements.
+The integrated Stage 4A commit is `a172e79ae252c7665d19489097e323663fb51022`. The management-branch Boot Pipeline run `47150392593` completed successfully.
 
-## Important storage warning
+This validates the tested QEMU/CI path; it does not establish physical-hardware display compatibility or GPU acceleration.
 
-ASTFS and the ATA PIO driver are prototypes. Do not use them on a disk containing personal data. Formatting now checks that its reserved sectors are blank, but safe disk identification and explicit formatting authorization are still required.
+## Stage 4B validation
 
-## How to follow progress
+- Q16.16 math, camera, perspective, clipping, bounded rasterizer, and depth tests passed.
+- Production QEMU boot, persistent reboot, and no-disk boot each emitted `GRAPHICS_3D_SCENE_RENDER_OK` and `BOOT_OK`.
+- Boot Pipeline and CodeQL passed on the promoted Stage 4B commit.
+- The test scene is a software-rendered reference, not a desktop compositor or GPU driver.
 
-1. Check the latest **Boot Pipeline** and **CodeQL** runs in GitHub Actions.
-2. Read the stage document for the subsystem being changed.
-3. Treat a feature as complete only when its code is merged and its required tests pass.
-4. Stage 4 begins only after the project owner approves it.
+The two owner-approved boot and desktop visual designs are final product requirements. They must not be redesigned or treated as completed interfaces merely because their specifications exist.
+
+## Not implemented
+
+- Functional graphical desktop, compositor, window manager, and dock.
+- Hardware GPU acceleration and physical-hardware display qualification.
+- Production GPU/display drivers or hardware-accelerated graphics.
+- Game compatibility/runtime and gaming dashboard.
+- AI platform and local/cloud inference integration.
+
+## Hardware and resource targets
+
+- Minimum RAM target: **8 GB**.
+- Minimum storage target: **64 GB**.
+- Maximum base installation target: **12 GB**.
+
+These are engineering targets, not measured guarantees or current benchmarks.
+
+## Storage safety
+
+ASTFS and ATA PIO are prototypes. Do not use them on disks containing personal data. Current checks are not a substitute for reliable physical-device identification, explicit format authorization, partition discovery, and hardware qualification.
+
+## Status policy
+
+A stage is complete only when its implementation is present on the management branch and all stage-specific tests and review criteria pass. A plan, design document, compile, or successful unrelated workflow is not sufficient.

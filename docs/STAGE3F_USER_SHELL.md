@@ -1,5 +1,7 @@
 # Stage 3F — User-mode shell
 
+**Document status (4 December 2026):** Historical record of the initial user-mode shell milestone. The serial shell remains the current shell capability; it is not a graphical desktop. Current project stage and validation are tracked in [Project Status](PROJECT_STATUS.md) and [Roadmap](ROADMAP.md).
+
 ## What is implemented
 
 - A freestanding C command shell running as a normal Ring 3 ELF process.
@@ -18,7 +20,7 @@ The Boot Pipeline checks production, divide-error, and invalid-opcode QEMU varia
 - `USER_SHELL_PERSISTENT_STORAGE_OK`
 - `USER_SHELL_PERSISTENT_STORAGE_GUARDS_OK`
 
-The latest audited main-branch Boot Pipeline and CodeQL runs passed.
+For current validation, inspect the exact workflow run attached to the commit on `management-asteroid-os`. Historical references to `main` do not establish the current management-branch CI status.
 
 ## What is not included yet
 

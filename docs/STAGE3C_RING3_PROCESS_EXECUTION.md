@@ -1,3 +1,5 @@
+> **Document status (4 December 2026):** This is the historical Stage 3C implementation record. The original "Deliberate limits" section below describes the earlier Stage 3C checkpoint and is superseded by the later Stage 3D.1 and Stage 3D.4–3D.6 sections in this same document, plus the current [Project Status](PROJECT_STATUS.md) and [Roadmap](ROADMAP.md). The current tree includes static ELF64 loading, argument/environment stack setup, nonblocking WAITPID/reap behavior, and filesystem-backed executable loading. Do not read the early checkpoint limitations as the current project status.
+
 # Stage 3C — Ring 3 process execution
 
 ## Goal
@@ -31,9 +33,9 @@ Move from a boot-time Ring 3 smoke test to user-mode execution owned by ordinary
 - Tests fill all seven non-boot process/scheduler slots, verify an eighth process is rejected, then reap all seven and check process count, active task count, and PMM free pages recover.
 - Oversized user images are rejected before allocation; address-space teardown ownership rules are documented: `destroy(..., true)` is only for spaces whose mapped user pages are all owned by that space.
 
-## Deliberate limits
+## Historical Stage 3C checkpoint limits
 
-This is a small bring-up interface, not an ELF loader. User images are currently limited to one 4 KiB code page and one 4 KiB stack page. There is no filesystem-backed executable loading, general argument/environment setup, dynamic memory allocation, or full user ABI yet. Those belong to later milestones.
+At the original Stage 3C checkpoint, user images were limited to one 4 KiB code page and one 4 KiB stack page. The later Stage 3D milestones below supersede this checkpoint by adding the static ELF64 loader, argv/envp/auxv setup, nonblocking WAITPID/reap behavior, and filesystem-backed executable loading. The system remains an early kernel-managed runtime, not a full POSIX environment.
 
 ## Validation markers
 
@@ -49,7 +51,6 @@ This is a small bring-up interface, not an ELF loader. User images are currently
 
 The test starts two processes with identical virtual code/stack addresses, distinct private page-table roots, and verifies both terminate through the user EXIT syscall with exit code zero.
 
-
 ## Stage 3D.1 — Initial user-mode runtime and ELF64 loader
 
 - Added a stable initial syscall number header for GETPID, TICKS, and EXIT. Unknown calls return negative ENOSYS (-38); this is an initial kernel ABI, not yet a full libc or POSIX ABI.
@@ -57,7 +58,7 @@ The test starts two processes with identical virtual code/stack addresses, disti
 - Each load segment is mapped into the process-private address space. Segment pages are zero-initialized before file bytes are copied, so the memory tail (including BSS) starts zeroed.
 - ELF segments requesting simultaneous write and execute permissions are rejected. Executable and writable segment permissions are applied independently; the user stack is writable and non-executable.
 - The loader rejects overlapping PT_LOAD pages and images that overlap the reserved stack page. The entry point must lie inside an executable load segment.
-- Added `asteroid_process_create_elf` to create a scheduled process from an in-memory ELF image. The image source is still supplied by the kernel/test harness; filesystem loading is not implemented.
+- Added `asteroid_process_create_elf` to create a scheduled process from an in-memory ELF image. The image source is still supplied by the kernel/test harness; filesystem loading is implemented in a later integration milestone.
 - QEMU builds a minimal ELF64 executable in memory, launches it at CPL3, verifies successful EXIT and reaping with full PMM recovery, and checks malformed-image rejection without leaking resources.
 
 ### Stage 3D.1 validation markers
@@ -65,10 +66,9 @@ The test starts two processes with identical virtual code/stack addresses, disti
 - `ELF64_LOAD_EXECUTION_OK`
 - `ELF_REJECTION_ROLLBACK_OK`
 
-### Current limits
+### Stage 3D.1 limits
 
 This first loader supports static ET_EXEC x86-64 images only. It does not support ET_DYN/PIE, dynamic linking, relocations, shared libraries, interpreters, TLS, command-line arguments, environment variables, auxv, filesystem reads, or a general-purpose user runtime. The ELF image must be provided as a complete in-memory buffer.
-
 
 ## Stage 3D.4–3D.6 — Initial process ABI, wait, and multi-image validation
 
@@ -88,4 +88,4 @@ This first loader supports static ET_EXEC x86-64 images only. It does not suppor
 
 ### Remaining limitations
 
-This remains an early kernel-managed runtime. WAITPID is polling/nonblocking; there is no scheduler sleep/wakeup, filesystem-backed executable loading, ET_DYN/PIE, dynamic linker, relocations, shared libraries, TLS, signals, or libc/POSIX compatibility. User pointers passed to future syscalls will require explicit validation and copying.
+This remains an early kernel-managed runtime. WAITPID is polling/nonblocking; there is no scheduler sleep/wakeup, ET_DYN/PIE, dynamic linker, relocations, shared libraries, TLS, signals, or libc/POSIX compatibility. User pointers passed to future syscalls will require explicit validation and copying.
