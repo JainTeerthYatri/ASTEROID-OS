@@ -94,22 +94,32 @@ static int64_t clip_distance(const asteroid_gfx_vec4_t *v, unsigned plane) {
     }
 }
 
+/* Interpolate in Q16.16, then snap the constrained coordinate exactly onto
+ * the active plane. Snapping prevents truncation from leaving an intersection
+ * one fixed-point unit outside the plane that generated it. */
 static bool clip_intersection(const asteroid_gfx_vec4_t *a,
                               const asteroid_gfx_vec4_t *b,
-                              int64_t da, int64_t db,
+                              int64_t da, int64_t db, unsigned plane,
                               asteroid_gfx_vec4_t *out) {
     int64_t denominator=da-db;
     int64_t av[4]={a->x,a->y,a->z,a->w};
     int64_t bv[4]={b->x,b->y,b->z,b->w};
     int32_t result[4];
-    if (denominator==0 || out==NULL) return false;
+    if (denominator==0 || out==NULL || plane>=6u) return false;
+    int64_t t=(da*(int64_t)ASTEROID_GFX_FIXED_ONE)/denominator;
     for (unsigned i=0;i<4;i++) {
         int64_t delta=bv[i]-av[i];
-        /* t = da/(da-db), represented in Q16.16. */
-        int64_t t=(da*(int64_t)ASTEROID_GFX_FIXED_ONE)/denominator;
         int64_t value=av[i]+(delta*t)/ASTEROID_GFX_FIXED_ONE;
         if (value>INT32_MAX || value<INT32_MIN) return false;
         result[i]=(int32_t)value;
+    }
+    switch (plane) {
+        case 0: result[0]=(int32_t)(-(int64_t)result[3]); break;
+        case 1: result[0]=result[3]; break;
+        case 2: result[1]=(int32_t)(-(int64_t)result[3]); break;
+        case 3: result[1]=result[3]; break;
+        case 4: result[2]=(int32_t)(-(int64_t)result[3]); break;
+        default:result[2]=result[3]; break;
     }
     *out=(asteroid_gfx_vec4_t){result[0],result[1],result[2],result[3]};
     return true;
@@ -141,7 +151,7 @@ bool asteroid_gfx_clip_triangle(const asteroid_gfx_vec4_t triangle[3],
             bool current_inside=dc>=0, previous_inside=dp>=0;
             if (current_inside!=previous_inside) {
                 asteroid_gfx_vec4_t intersection;
-                if (!clip_intersection(previous,current,dp,dc,&intersection) ||
+                if (!clip_intersection(previous,current,dp,dc,plane,&intersection) ||
                     !append_vertex(b,&next_count,&intersection)) return false;
             }
             if (current_inside && !append_vertex(b,&next_count,current)) return false;
