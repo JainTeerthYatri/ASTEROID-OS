@@ -69,7 +69,6 @@ typedef char e1000_rx_descriptor_size_check[
 typedef char e1000_tx_descriptor_size_check[
     sizeof(e1000_tx_descriptor_t) == 16U ? 1 : -1];
 
-static const asteroid_pci_device_t *unused_device_pointer;
 static asteroid_pci_device_t active_device;
 static bool pci_device_valid;
 static bool device_initialized;
