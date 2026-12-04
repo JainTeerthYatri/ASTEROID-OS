@@ -1434,9 +1434,34 @@ void kmain(void) {
     if (!asteroid_process_get_info(child_a, &child_info_a) ||
         !asteroid_process_get_info(child_b, &child_info_b) ||
         child_info_a.state != ASTEROID_PROCESS_EXITED ||
-        child_info_b.state != ASTEROID_PROCESS_EXITED ||
-        asteroid_process_wait(child_a, &child_status_a) != 0 ||
-        asteroid_process_wait(child_b, &child_status_b) != 0 ||
+        child_info_b.state != ASTEROID_PROCESS_EXITED) {
+        asteroid_serial_write("ASTEROID OS: ELF_MULTI_EXIT_STATE_FAILED\r\n"); halt_forever();
+    }
+
+    /* EXITED is published by SYS_EXIT before the scheduler task returns from
+       its trampoline. Retry wait/reap until both scheduler slots terminate. */
+    bool child_a_reaped = false, child_b_reaped = false;
+    int32_t child_wait_a = -11, child_wait_b = -11;
+    uint64_t child_reap_deadline = asteroid_timer_ticks() + 100U;
+    __asm__ volatile("sti" : : : "memory");
+    while (asteroid_timer_ticks() < child_reap_deadline &&
+           (!child_a_reaped || !child_b_reaped)) {
+        if (!child_a_reaped) {
+            child_wait_a = asteroid_process_wait(child_a, &child_status_a);
+            if (child_wait_a == 0) child_a_reaped = true;
+            else if (child_wait_a != -11) break;
+        }
+        if (!child_b_reaped) {
+            child_wait_b = asteroid_process_wait(child_b, &child_status_b);
+            if (child_wait_b == 0) child_b_reaped = true;
+            else if (child_wait_b != -11) break;
+        }
+        if (!child_a_reaped || !child_b_reaped)
+            __asm__ volatile("hlt" : : : "memory");
+    }
+    __asm__ volatile("cli" : : : "memory");
+    if (!child_a_reaped || !child_b_reaped ||
+        child_wait_a != 0 || child_wait_b != 0 ||
         child_status_a != 0 || child_status_b != 0 ||
         asteroid_process_count() != 1U ||
         asteroid_pmm_free_pages() != pages_before_multi_elf) {
