@@ -611,7 +611,9 @@ void kmain(void) {
     if (persistent_was_formatted) {
         if (!asteroid_persistfs_format(&persistent_disk) ||
             !asteroid_persistfs_is_mounted()) {
-            asteroid_serial_write("ASTEROID OS: PERSISTFS_FORMAT_FAILED\r\n");
+            asteroid_serial_write("ASTEROID OS: PERSISTFS_FORMAT_FAILED_ERROR=");
+            serial_write_u32(asteroid_persistfs_last_error());
+            asteroid_serial_write("\r\n");
             halt_forever();
         }
         asteroid_serial_write("ASTEROID OS: PERSISTFS_FORMAT_OK\r\n");
