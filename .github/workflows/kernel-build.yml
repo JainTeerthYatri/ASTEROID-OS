@@ -206,6 +206,7 @@ jobs:
             grep -q "ASTEROID OS: PCI_BUS_SCAN_OK" "$log"
             grep -q "ASTEROID OS: E1000_DRIVER_INIT_OK" "$log"
             grep -q "ASTEROID OS: E1000_TX_SELF_TEST_OK" "$log"
+            grep -q "ASTEROID OS: E1000_LIFECYCLE_RESTART_OK" "$log"
             grep -q "ASTEROID OS: VFS_ELF_EXECUTION_OK" "$log"
             if [ "$label" = "production" ]; then
               grep -q "ASTEROID OS: FRAMEBUFFER_SELF_TEST_OK" "$log"
