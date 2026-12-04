@@ -16,7 +16,11 @@ typedef struct {
     bool initialize_result;
     uint32_t initialize_calls;
     uint32_t shutdown_calls;
+    uint32_t shutdown_tag;
 } fake_driver_t;
+
+static uint32_t shutdown_order[8];
+static uint32_t shutdown_order_count;
 
 static bool fake_initialize(void *context) {
     fake_driver_t *driver = (fake_driver_t *)context;
@@ -27,7 +31,11 @@ static bool fake_initialize(void *context) {
 
 static void fake_shutdown(void *context) {
     fake_driver_t *driver = (fake_driver_t *)context;
-    if (driver != NULL) driver->shutdown_calls++;
+    if (driver != NULL) {
+        driver->shutdown_calls++;
+        if (shutdown_order_count < 8U)
+            shutdown_order[shutdown_order_count++] = driver->shutdown_tag;
+    }
 }
 
 int main(void) {
@@ -36,10 +44,10 @@ int main(void) {
     CHECK(!asteroid_driver_manager_init());
     CHECK(asteroid_driver_count() == 0U);
 
-    fake_driver_t timer = { true, 0U, 0U };
-    fake_driver_t keyboard = { true, 0U, 0U };
-    fake_driver_t mouse = { true, 0U, 0U };
-    fake_driver_t failed = { false, 0U, 0U };
+    fake_driver_t timer = { true, 0U, 0U, 1U };
+    fake_driver_t keyboard = { true, 0U, 0U, 2U };
+    fake_driver_t mouse = { true, 0U, 0U, 3U };
+    fake_driver_t failed = { false, 0U, 0U, 4U };
 
     const asteroid_driver_resource_t timer_resources[] = {
         { ASTEROID_DRIVER_RESOURCE_IO_PORT, 0x40U, 4U, 0U },
@@ -146,12 +154,19 @@ int main(void) {
     CHECK(asteroid_driver_stop(timer_id));
     CHECK(timer.shutdown_calls == 1U);
     CHECK(!asteroid_driver_stop(timer_id));
-    CHECK(asteroid_driver_start(timer_id));
 
+    /* Deliberately start out of registration order. Shutdown must follow
+       reverse successful-start order, not reverse slot order. */
     CHECK(asteroid_driver_start(keyboard_id));
+    CHECK(asteroid_driver_start(timer_id));
     CHECK(asteroid_driver_start(mouse_id));
     CHECK(asteroid_driver_running_count() == 3U);
+    shutdown_order_count = 0U;
     asteroid_driver_shutdown_all();
+    CHECK(shutdown_order_count == 3U);
+    CHECK(shutdown_order[0] == 3U);
+    CHECK(shutdown_order[1] == 1U);
+    CHECK(shutdown_order[2] == 2U);
     CHECK(asteroid_driver_running_count() == 0U);
     CHECK(timer.shutdown_calls == 2U);
     CHECK(keyboard.shutdown_calls == 1U);
