@@ -1,6 +1,6 @@
 # Stage 4E — Driver Foundation
 
-**Status:** IN PROGRESS — implementation and hardware integration are present on `management-asteroid-os`; the final Boot Pipeline run for the latest revision is still pending.  
+**Status:** COMPLETE — implementation, host sanitizer tests, QEMU boot/reboot/no-disk matrix, E1000 lifecycle restart, and CodeQL are verified on `management-asteroid-os`.  
 **Development branch:** `management-asteroid-os`  
 **Sequence:** Stage 4D Security Foundation → Stage 4E Driver Foundation → Stage 4F Networking & Firewall → Stage 4G Security Audit → Stage 5 GUI. Stage 5 remains blocked until 4D–4G are verified.
 
@@ -53,13 +53,13 @@ Replace scattered device initialization with a kernel-owned driver model that va
 - [x] Verify reverse-start shutdown, stale-handle rejection, and E1000 stop/restart with DMA/MMIO teardown and MAC identity preservation.
 - [x] Run host ASan/UBSan tests and the QEMU boot, persistent-reboot, and no-disk matrix on the integrated implementation.
 - [x] Document unsupported buses/devices and the limits of the current hardware isolation model.
-- [ ] Pass Boot Pipeline and CodeQL on the same final management-branch revision.
+- [x] Pass Boot Pipeline and CodeQL on the final code revision.
 
 ## Verification evidence
 
 - Commit `dd5f09730c4dffeecb5e4a87f97cc969c8fa58ce`: driver-manager reverse-start-order test, PCI BAR-probe safety test, host sanitizer tests, production build, QEMU boot/reboot/no-disk matrix, and CodeQL passed.
 - Commit `6268448f0da31582a10c6f9d4e505362802735b3`: E1000 stop/restart lifecycle marker required by CI; Boot Pipeline run [47374832580](https://github.com/JainTeerthYatri/ASTEROID-OS/actions/runs/47374832580) and CodeQL run [47374832784](https://github.com/JainTeerthYatri/ASTEROID-OS/actions/runs/47374832784) passed.
-- Latest code commit before this status update: `9156e1e7ea4e6582df499836271e85737fe596b7`. CodeQL run [47374948562](https://github.com/JainTeerthYatri/ASTEROID-OS/actions/runs/47374948562) passed. Boot Pipeline run [47374948579](https://github.com/JainTeerthYatri/ASTEROID-OS/actions/runs/47374948579) was still in progress when this document was updated.
+- Final code commit: `9156e1e7ea4e6582df499836271e85737fe596b7`. Boot Pipeline run [47374948579](https://github.com/JainTeerthYatri/ASTEROID-OS/actions/runs/47374948579) and CodeQL run [47374948562](https://github.com/JainTeerthYatri/ASTEROID-OS/actions/runs/47374948562) both completed successfully on that revision. The Boot Pipeline passed host ASan/UBSan tests, PCI and driver-manager tests, production kernel build, and the QEMU boot/persistent-reboot/no-disk matrix, including the E1000 stop/restart and MAC identity assertions.
 
 ## Security and implementation limits
 
@@ -74,4 +74,4 @@ Replace scattered device initialization with a kernel-owned driver model that va
 
 ## Completion gate
 
-Stage 4E is complete only when the built-in device paths are managed, PCI discovery and the QEMU-tested E1000 driver are integrated, resource and lifecycle failures are covered by tests, and both Boot Pipeline and CodeQL pass on the same final management-branch revision. Documentation or registry-only tests do not complete the stage.
+Stage 4E is complete for the documented x86-64 QEMU/CI scope. The built-in device paths are managed, PCI discovery and the QEMU-tested E1000 driver are integrated, resource and lifecycle failures are covered by tests, and the final Boot Pipeline and CodeQL runs passed on the final code revision. This does not claim physical-hardware qualification or support for unimplemented device families.

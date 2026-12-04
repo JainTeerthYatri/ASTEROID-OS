@@ -7,7 +7,7 @@
 
 ## Current stage
 
-**Stage 4E — Driver Foundation: IMPLEMENTATION INTEGRATED; FINAL BOOT PIPELINE GATE PENDING.** The management branch includes the bounded driver registry, reverse-start lifecycle shutdown, PCI discovery/BAR probing, resource-claim validation, and a QEMU E1000 driver with DMA TX and stop/restart coverage. Host sanitizer tests and production QEMU tests passed on commit `6268448f0da31582a10c6f9d4e505362802735b3`; CodeQL passed on latest code commit `9156e1e7ea4e6582df499836271e85737fe596b7`. The latest Boot Pipeline run `47374948579` was still running at the time of this audit, so Stage 4E is not yet marked complete.
+**Stage 4E — Driver Foundation: COMPLETE (documented x86-64 QEMU/CI scope).** The management branch includes the bounded driver registry, reverse-start lifecycle shutdown, PCI discovery/BAR probing, I/O/MMIO/IRQ/DMA resource-claim validation, and a QEMU E1000 driver with DMA TX and stop/restart coverage. Final code commit `9156e1e7ea4e6582df499836271e85737fe596b7` passed Boot Pipeline run `47374948579` and CodeQL run `47374948562`. Physical-hardware qualification and unsupported device families are not claimed.
 
 
 **Stage 4A — Display Foundation: COMPLETE AND INTEGRATED.**
@@ -48,9 +48,10 @@ The two owner-approved boot and desktop visual designs are final product require
 
 ## Stage 4E validation
 
-- Boot Pipeline run `47374832580` and CodeQL run `47374832784` passed on commit `6268448f0da31582a10c6f9d4e505362802735b3`.
-- CodeQL run `47374948562` passed on latest code commit `9156e1e7ea4e6582df499836271e85737fe596b7`.
-- Boot Pipeline run `47374948579` was still in progress at this audit. Stage 4E remains in progress until it passes on the same final revision.
+- Final code commit: `9156e1e7ea4e6582df499836271e85737fe596b7`.
+- Boot Pipeline run `47374948579`: passed, including host sanitizer tests, PCI/driver-manager tests, production kernel build, QEMU boot, persistent reboot, no-disk boot, and E1000 lifecycle restart/MAC identity assertions.
+- CodeQL run `47374948562`: passed on the same code revision.
+- Stage 4E is complete for the documented QEMU/CI scope; physical-hardware qualification remains outside this claim.
 
 ## Not implemented
 

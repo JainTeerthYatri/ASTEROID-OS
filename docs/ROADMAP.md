@@ -1,7 +1,7 @@
 # ASTEROID OS roadmap
 
 **Development branch:** `management-asteroid-os`  
-**Current verified position:** Stages 4A–4D complete; Stage 4E implementation integrated and awaiting final Boot Pipeline confirmation; Stages 4F–5 not started.
+**Current verified position:** Stages 4A–4E complete for their documented test scopes; Stages 4F–5 not started.
 
 ## Stage 0 — Repository foundation
 - [x] Establish project repository and source layout
@@ -78,13 +78,13 @@ Stage 4C is a reusable compositor/input foundation, not a running desktop sessio
 
 Stage 4D is complete for the tested QEMU/CI scope. Exhaustive syscall fuzzing, SMP, DMA/IOMMU, secure boot, and physical-hardware security qualification remain explicitly out of scope or future work; see `STAGE4D_KERNEL_SECURITY_FOUNDATION.md`.
 
-### Stage 4E — Driver Foundation (implementation integrated; final CI gate pending)
+### Stage 4E — Driver Foundation (complete — tested QEMU/CI scope)
 - [x] Bounded driver registry, generation-tagged handles, resource claims, lifecycle rollback, and reverse-start shutdown
 - [x] Manage PIT, PS/2 keyboard/mouse, ATA, Limine framebuffer, PCI discovery, and QEMU E1000 through the driver manager
 - [x] Validate PCI device class/header, BAR encoding/range, and bus-master policy; map E1000 MMIO with cache controls
 - [x] Add E1000 MAC/link/TX/RX-polling operations, DMA descriptor ownership checks, and QEMU TX plus stop/restart assertions
 - [x] Add ASan/UBSan tests for duplicate and conflicting I/O/MMIO/DMA claims, failed-init rollback, stale handles, PCI BAR probing, and lifecycle order
-- [ ] Pass Boot Pipeline and CodeQL on the same final management-branch revision
+- [x] Pass Boot Pipeline run `47374948579` and CodeQL run `47374948562` on final code commit `9156e1e7ea4e6582df499836271e85737fe596b7`
 
 The E1000 hardware path is currently QEMU-focused and polling-only. Physical hardware qualification, additional NIC families, USB/audio/GPU drivers, IOMMU/DMA isolation, and network protocols/firewall policy are not claimed. See `STAGE4E_DRIVER_FOUNDATION.md`.
 
