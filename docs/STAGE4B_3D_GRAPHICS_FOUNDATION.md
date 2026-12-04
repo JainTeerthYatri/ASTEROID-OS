@@ -3,16 +3,16 @@
 ## Status
 
 - Owner approval: received on 3 December 2026.
-- Work branch: `stage4b/3d-graphics-foundation`.
-- Parent: `stage4a/display-foundation`.
-- Integration target: Stage 4A branch first; this is a stacked change and must not bypass the Stage 4A framebuffer foundation.
-- `main` and `management-asteroid-os` remain untouched by Stage 4B.
+- Development and integration branch: `management-asteroid-os`.
+- Stage 4A framebuffer foundation: already integrated and QEMU pipeline passed.
+- Stage 4B implementation: **not yet implemented**; this document defines scope and acceptance criteria only.
+- `main` and `backup-asteroid-os` remain untouched.
 
-This document defines the engineering boundary and acceptance criteria. It does not claim that a renderer or GPU driver already exists.
+This document is a specification, not evidence that a renderer or GPU driver exists.
 
 ## Product requirement
 
-ASTEROID OS has two owner-approved final visual designs: the cinematic space boot screen and the 3D glassmorphism gaming/AI desktop. They are final product requirements, not suggestions to redesign. The graphics stack must eventually reproduce those compositions while keeping controls and panels functional.
+ASTEROID OS has two owner-approved final visual designs: the cinematic space boot screen and the 3D glassmorphism gaming/AI desktop. They are final product requirements, not suggestions to redesign. The graphics stack must eventually reproduce those compositions while keeping controls and panels functional. No visual substitutions or redesigns are authorized.
 
 ## Stage 4B objective
 
