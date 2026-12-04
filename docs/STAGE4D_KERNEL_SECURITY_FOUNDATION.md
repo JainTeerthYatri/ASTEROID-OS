@@ -2,7 +2,7 @@
 
 **Status:** COMPLETE — implementation, threat model, regression coverage, Boot Pipeline, and CodeQL are verified on the management branch.  
 **Development branch:** `management-asteroid-os`  
-**Promotion policy:** Stage 4D was promoted together with Stage 4E through PR #41 after its implementation and regression checks passed. Stages 4F and 4G remain subsequent development stages.
+**Promotion policy:** Promotion to `main` is proposed together with Stage 4E in PR #41; the PR remains subject to final validation and merge. Stages 4F and 4G remain subsequent development stages.
 
 ## Objective
 
