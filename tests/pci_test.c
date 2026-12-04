@@ -57,6 +57,7 @@ int main(void) {
     CHECK(asteroid_pci_test_set_config(1U, 0U, 0U, 0x08U, 0x02000001U));
     CHECK(asteroid_pci_test_set_config(1U, 0U, 0U, 0x0CU, 0U));
     CHECK(asteroid_pci_test_set_config(1U, 0U, 0U, 0x10U, 0xFEBE0000U));
+    CHECK(asteroid_pci_test_set_bar_mask(1U, 0U, 0U, 0U, 0xFFFF8000U));
     CHECK(asteroid_pci_test_set_config(1U, 0U, 0U, 0x3CU, 0x0000010BU));
 
     CHECK(asteroid_pci_test_set_config(0U, 2U, 0U, 0x00U, 0x11111234U));
@@ -85,6 +86,12 @@ int main(void) {
     CHECK(device.class_code == 0x02U && device.subclass == 0x00U);
     CHECK(device.interrupt_line == 0x0BU && device.interrupt_pin == 1U);
     CHECK(device.bars[0] == 0xFEBE0000U);
+    CHECK(asteroid_pci_probe_bar(&device, 0U, &bar));
+    CHECK(!bar.is_io && bar.base == 0xFEBE0000ULL && bar.size == 0x8000ULL);
+    uint32_t command_after_probe = 0U;
+    CHECK(asteroid_pci_config_read32(1U, 0U, 0U, 0x04U,
+                                     &command_after_probe));
+    CHECK((command_after_probe & 0x0007U) == 0x0003U);
 
     CHECK(asteroid_pci_find_device(0x10ECU, 0x8139U, 0U, &device));
     CHECK(device.bus == 0U && device.device == 2U && device.function == 1U);
