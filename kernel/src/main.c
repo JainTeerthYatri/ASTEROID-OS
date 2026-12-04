@@ -817,6 +817,12 @@ void kmain(void) {
             asteroid_serial_write("ASTEROID OS: E1000_LIFECYCLE_RESTART_FAILED\r\n");
             halt_forever();
         }
+        for (uint32_t i = 0; i < 6U; ++i) {
+            if (restart_mac[i] != mac[i]) {
+                asteroid_serial_write("ASTEROID OS: E1000_LIFECYCLE_IDENTITY_FAILED\r\n");
+                halt_forever();
+            }
+        }
         e1000_driver_available = true;
         asteroid_serial_write("ASTEROID OS: E1000_LIFECYCLE_RESTART_OK\r\n");
         asteroid_serial_write("ASTEROID OS: E1000_DRIVER_INIT_OK\r\n");
