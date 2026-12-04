@@ -21,6 +21,7 @@
 #define ATA_STATUS_ERR 0x01U
 #define ATA_STATUS_DRQ 0x08U
 #define ATA_STATUS_DF 0x20U
+#define ATA_STATUS_DRDY 0x40U
 #define ATA_STATUS_BSY 0x80U
 #define ATA_POLL_LIMIT 1000000U
 #define ATA_LBA28_LIMIT 0x10000000ULL
@@ -112,13 +113,34 @@ static bool ata_write(asteroid_block_device_t *device, uint64_t lba,
     }
     return true;
 }
+static bool ata_wait_ready(void) {
+    for (uint32_t i = 0; i < ATA_POLL_LIMIT; i++) {
+        uint8_t status = inb(ATA_STATUS);
+        if (status == 0xFFU || status == 0U) return false;
+        if ((status & ATA_STATUS_BSY) == 0 &&
+            (status & ATA_STATUS_DRDY) != 0) return true;
+    }
+    return false;
+}
 static bool ata_flush(asteroid_block_device_t *device) {
-    if (device == NULL || !wait_not_busy()) return false;
-    outb(ATA_DRIVE, 0xE0U);
-    io_delay();
-    outb(ATA_COMMAND, ATA_CMD_FLUSH);
-    return wait_not_busy() &&
-           (inb(ATA_STATUS) & (ATA_STATUS_ERR | ATA_STATUS_DF)) == 0;
+    if (device == NULL) return false;
+    /* QEMU and real ATA devices may briefly report the previous command's
+       completion/error state while the channel settles. Retry the flush
+       command, but never report success unless the device completes it
+       without ERR/DF. */
+    for (uint32_t attempt = 0; attempt < 3U; attempt++) {
+        if (!wait_not_busy()) continue;
+        outb(ATA_DRIVE, 0xE0U);
+        io_delay();
+        if (!ata_wait_ready()) continue;
+        outb(ATA_COMMAND, ATA_CMD_FLUSH);
+        if (!wait_not_busy()) continue;
+        uint8_t status = inb(ATA_STATUS);
+        if ((status & (ATA_STATUS_ERR | ATA_STATUS_DF)) == 0) return true;
+        (void)inb(ATA_ERROR);
+        io_delay();
+    }
+    return false;
 }
 bool asteroid_ata_primary_master_init(asteroid_block_device_t *device) {
     if (device == NULL) return false;
