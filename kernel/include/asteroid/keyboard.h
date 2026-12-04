@@ -9,6 +9,7 @@
 #define ASTEROID_KEY_MOD_ALT 0x04U
 #define ASTEROID_KEY_MOD_CAPS 0x08U
 bool asteroid_keyboard_init(void);
+void asteroid_keyboard_shutdown(void);
 void asteroid_keyboard_interrupt(void);
 bool asteroid_keyboard_read_scancode(uint8_t *scancode);
 bool asteroid_keyboard_read_event(asteroid_key_event_t *event);
