@@ -56,7 +56,7 @@ The syscall dispatcher in `kernel/core/syscall.c` uses the following policy:
 | Syscall | Boundary and authorization |
 |---|---|
 | GETPID, TICKS | Read-only information; available to user processes. |
-| EXIT | User-originated only; validates the saved kernel return stack before returning to the scheduler context. |
+| EXIT | User-originated only; requires the kernel-maintained saved return-stack slot to exist and contain a nonzero continuation before returning through the trampoline. |
 | WAITPID | User-originated only; requires `ASTEROID_CAP_PROCESS_WAIT`; returns status in the saved register frame rather than accepting a user output pointer. |
 | WRITE | User-originated only; requires console-write capability; bounded to 4096 bytes and copied in fixed-size chunks. |
 | READ | User-originated only; requires console-read capability; validates a writable user destination before copy-out. |
