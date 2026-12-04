@@ -75,6 +75,9 @@ int main(void) {
     assert(pointer_capture.calls == 1U && pointer_capture.layer == 2U);
     assert(pointer_capture.event.x == 0 && pointer_capture.event.y == 0);
     assert(asteroid_compositor_focused_layer(&compositor) == 2U);
+    asteroid_mouse_decoder_t corrupted_mouse_state = {.packet_index = 255U};
+    assert(!asteroid_mouse_decode_byte(&corrupted_mouse_state, 0x08U, 4U, 4U, &pointer_event));
+    assert(corrupted_mouse_state.packet_index == 1U);
     asteroid_mouse_test_reset(4U, 4U);
     assert(!asteroid_mouse_test_feed(0x18U, &pointer_event));
     assert(!asteroid_mouse_test_feed(0xFFU, &pointer_event));
