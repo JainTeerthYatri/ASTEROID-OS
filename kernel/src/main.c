@@ -1304,7 +1304,15 @@ void kmain(void) {
             __asm__ volatile ("hlt" : : : "memory");
         __asm__ volatile ("cli" : : : "memory");
         if (!asteroid_process_get_info(pid, &reuse_info)) {
-            asteroid_serial_write("ASTEROID OS: PROCESS_REUSE_INFO_MISSING\\r\\n");
+            asteroid_serial_write("ASTEROID OS: PROCESS_REUSE_INFO_MISSING pid=");
+            serial_write_u32(pid);
+            asteroid_serial_write(" count=");
+            serial_write_u32(asteroid_process_count());
+            asteroid_serial_write(" current=");
+            serial_write_u32(asteroid_process_current_pid());
+            asteroid_serial_write(" task=");
+            serial_write_u32(asteroid_scheduler_current_task_id());
+            asteroid_serial_write("\r\n");
             halt_forever();
         }
         if (reuse_info.state != ASTEROID_PROCESS_EXITED || reuse_info.exit_code != 0) {
