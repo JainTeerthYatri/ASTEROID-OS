@@ -80,3 +80,77 @@ bool asteroid_gfx_clip_point_inside(const asteroid_gfx_vec4_t *p) {
            (int64_t)p->y>=-(int64_t)p->w && (int64_t)p->y<=p->w &&
            (int64_t)p->z>=-(int64_t)p->w && (int64_t)p->z<=p->w;
 }
+
+/* Plane distances are non-negative on the inside. Widen before negation so
+ * INT32_MIN is safe. Plane order: left, right, bottom, top, near, far. */
+static int64_t clip_distance(const asteroid_gfx_vec4_t *v, unsigned plane) {
+    switch (plane) {
+        case 0: return (int64_t)v->x + v->w;
+        case 1: return (int64_t)v->w - v->x;
+        case 2: return (int64_t)v->y + v->w;
+        case 3: return (int64_t)v->w - v->y;
+        case 4: return (int64_t)v->z + v->w;
+        default:return (int64_t)v->w - v->z;
+    }
+}
+
+static bool clip_intersection(const asteroid_gfx_vec4_t *a,
+                              const asteroid_gfx_vec4_t *b,
+                              int64_t da, int64_t db,
+                              asteroid_gfx_vec4_t *out) {
+    int64_t denominator=da-db;
+    int64_t av[4]={a->x,a->y,a->z,a->w};
+    int64_t bv[4]={b->x,b->y,b->z,b->w};
+    int32_t result[4];
+    if (denominator==0 || out==NULL) return false;
+    for (unsigned i=0;i<4;i++) {
+        int64_t delta=bv[i]-av[i];
+        /* t = da/(da-db), represented in Q16.16. */
+        int64_t t=(da*(int64_t)ASTEROID_GFX_FIXED_ONE)/denominator;
+        int64_t value=av[i]+(delta*t)/ASTEROID_GFX_FIXED_ONE;
+        if (value>INT32_MAX || value<INT32_MIN) return false;
+        result[i]=(int32_t)value;
+    }
+    *out=(asteroid_gfx_vec4_t){result[0],result[1],result[2],result[3]};
+    return true;
+}
+
+static bool append_vertex(asteroid_gfx_vec4_t *vertices, size_t *count,
+                          const asteroid_gfx_vec4_t *vertex) {
+    if (*count>=ASTEROID_GFX_CLIP_MAX_VERTICES) return false;
+    vertices[(*count)++]=*vertex;
+    return true;
+}
+
+bool asteroid_gfx_clip_triangle(const asteroid_gfx_vec4_t triangle[3],
+                                asteroid_gfx_clip_polygon_t *output) {
+    asteroid_gfx_vec4_t a[ASTEROID_GFX_CLIP_MAX_VERTICES];
+    asteroid_gfx_vec4_t b[ASTEROID_GFX_CLIP_MAX_VERTICES];
+    size_t count=3;
+    if (triangle==NULL || output==NULL) return false;
+    for (size_t i=0;i<3;i++) a[i]=triangle[i];
+
+    for (unsigned plane=0;plane<6;plane++) {
+        size_t next_count=0;
+        if (count==0) break;
+        for (size_t i=0;i<count;i++) {
+            const asteroid_gfx_vec4_t *current=&a[i];
+            const asteroid_gfx_vec4_t *previous=&a[(i+count-1u)%count];
+            int64_t dc=clip_distance(current,plane);
+            int64_t dp=clip_distance(previous,plane);
+            bool current_inside=dc>=0, previous_inside=dp>=0;
+            if (current_inside!=previous_inside) {
+                asteroid_gfx_vec4_t intersection;
+                if (!clip_intersection(previous,current,dp,dc,&intersection) ||
+                    !append_vertex(b,&next_count,&intersection)) return false;
+            }
+            if (current_inside && !append_vertex(b,&next_count,current)) return false;
+        }
+        count=next_count;
+        for (size_t i=0;i<count;i++) a[i]=b[i];
+    }
+    /* Commit output atomically: no partial polygon escapes on failure. */
+    for (size_t i=0;i<count;i++) output->vertices[i]=a[i];
+    output->count=count;
+    return true;
+}
