@@ -1081,10 +1081,10 @@ void kmain(void) {
         !asteroid_process_has_capability(user_process_a, ASTEROID_CAP_FILESYSTEM_READ) ||
         asteroid_process_has_capability(user_process_a, ASTEROID_CAP_FILESYSTEM_DELETE) ||
         asteroid_process_grant_capabilities(user_process_b, (asteroid_capability_mask_t)0x80000000U)) {
-        asteroid_serial_write("ASTEROID OS: PROCESS_CAPABILITY_POLICY_FAILED\\r\\n");
+        asteroid_serial_write("ASTEROID OS: PROCESS_CAPABILITY_POLICY_FAILED\r\n");
         halt_forever();
     }
-    asteroid_serial_write("ASTEROID OS: PROCESS_CAPABILITY_DEFAULT_DENY_OK\\r\\n");
+    asteroid_serial_write("ASTEROID OS: PROCESS_CAPABILITY_DEFAULT_DENY_OK\r\n");
 
 
     asteroid_process_info_t user_info_a, user_info_b;
