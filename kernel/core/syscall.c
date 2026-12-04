@@ -81,7 +81,9 @@ void asteroid_syscall_dispatch(void *raw_frame) {
             break;
         }
         case ASTEROID_SYS_READ: {
-            if (!from_user || !asteroid_process_has_capability(asteroid_process_current_pid(), ASTEROID_CAP_CONSOLE_READ) || frame->rsi != 1U) { frame->rax = (uint64_t)(int64_t)-1; break; }
+            if (!from_user) { frame->rax = (uint64_t)(int64_t)-1; break; }
+            if (!asteroid_process_has_capability(asteroid_process_current_pid(), ASTEROID_CAP_CONSOLE_READ)) { frame->rax = (uint64_t)(int64_t)-13; break; }
+            if (frame->rsi != 1U) { frame->rax = (uint64_t)(int64_t)-22; break; }
             if (!asteroid_process_user_buffer_writable((uintptr_t)frame->rdi, 1U)) {
                 frame->rax = (uint64_t)(int64_t)-14; break;
             }
@@ -100,7 +102,10 @@ void asteroid_syscall_dispatch(void *raw_frame) {
         case ASTEROID_SYS_LS:
         case ASTEROID_SYS_CAT: {
             if (!from_user) { frame->rax = (uint64_t)(int64_t)-1; break; }
-            if (!asteroid_process_has_capability(asteroid_process_current_pid(), ASTEROID_CAP_FILESYSTEM_READ)) { frame->rax = (uint64_t)(int64_t)-13; break; }
+            if (!asteroid_process_has_capability(asteroid_process_current_pid(), ASTEROID_CAP_FILESYSTEM_READ) ||
+                !asteroid_process_has_capability(asteroid_process_current_pid(), ASTEROID_CAP_CONSOLE_WRITE)) {
+                frame->rax = (uint64_t)(int64_t)-13; break;
+            }
             char path[ASTEROID_VFS_PATH_MAX];
             size_t n = 0;
             for (; n + 1U < sizeof(path); n++) {
