@@ -76,3 +76,8 @@ void asteroid_timer_interrupt(void) {
 uint64_t asteroid_timer_ticks(void) {
     return ticks;
 }
+
+void asteroid_timer_shutdown(void) {
+    uint8_t mask = inb(PIC1_DATA);
+    outb(PIC1_DATA, (uint8_t)(mask | 0x01U));
+}
