@@ -58,7 +58,9 @@ void asteroid_syscall_dispatch(void *raw_frame) {
         }
 
         case ASTEROID_SYS_WRITE: {
-            if (!from_user || !asteroid_process_has_capability(asteroid_process_current_pid(), ASTEROID_CAP_CONSOLE_WRITE) || frame->rsi > 4096U) { frame->rax = (uint64_t)(int64_t)-1; break; }
+            if (!from_user) { frame->rax = (uint64_t)(int64_t)-1; break; }
+            if (!asteroid_process_has_capability(asteroid_process_current_pid(), ASTEROID_CAP_CONSOLE_WRITE)) { frame->rax = (uint64_t)(int64_t)-13; break; }
+            if (frame->rsi > 4096U) { frame->rax = (uint64_t)(int64_t)-22; break; }
             char buffer[128];
             size_t total = (size_t)frame->rsi, done = 0;
             while (done < total) {
