@@ -87,6 +87,8 @@ void asteroid_mouse_test_reset(uint32_t width,uint32_t height){
  screen_width=width;screen_height=height;read_index=write_index=dropped_events=0U;
 }
 bool asteroid_mouse_test_feed(uint8_t byte,asteroid_pointer_event_t *event){
- return asteroid_mouse_decode_byte(&decoder,byte,screen_width,screen_height,event);
+ if(!asteroid_mouse_decode_byte(&decoder,byte,screen_width,screen_height,event))return false;
+ enqueue_event(event);
+ return true;
 }
 #endif
