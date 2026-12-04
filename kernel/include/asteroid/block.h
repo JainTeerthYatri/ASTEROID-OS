@@ -15,4 +15,5 @@ typedef struct asteroid_block_device {
 } asteroid_block_device_t;
 bool asteroid_ramdisk_init(asteroid_block_device_t *, const void *, size_t);
 bool asteroid_ata_primary_master_init(asteroid_block_device_t *);
+void asteroid_ata_primary_master_shutdown(asteroid_block_device_t *);
 #endif
