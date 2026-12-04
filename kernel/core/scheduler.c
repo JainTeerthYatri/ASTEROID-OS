@@ -139,11 +139,16 @@ void asteroid_scheduler_yield(void) {
     if (!initialized || current_task == NULL) return;
 
     task_t *previous = current_task;
-    if (previous->state == TASK_RUNNING) previous->state = TASK_READY;
+    task_state_t previous_state = previous->state;
+    if (previous_state == TASK_RUNNING) previous->state = TASK_READY;
 
     task_t *next = next_ready_task();
     if (next == NULL) {
-        previous->state = TASK_RUNNING;
+        /* A terminated task must never be resurrected just because the
+           ready queue is empty. Restore RUNNING only for a task that was
+           preempted while it was actually running. task_exit() will remain
+           parked if no successor exists. */
+        if (previous_state == TASK_RUNNING) previous->state = TASK_RUNNING;
         return;
     }
     if (next == previous) {
