@@ -1536,6 +1536,15 @@ void kmain(void) {
         asteroid_serial_write("ASTEROID OS: USER_SHELL_TEST_CREATE_FAILED\r\n");
         halt_forever();
     }
+    const asteroid_capability_mask_t shell_test_capabilities =
+        ASTEROID_CAP_CONSOLE_WRITE | ASTEROID_CAP_FILESYSTEM_READ |
+        ASTEROID_CAP_FILESYSTEM_WRITE | ASTEROID_CAP_FILESYSTEM_DELETE;
+    if (!asteroid_process_grant_capabilities(shell_test_pid,
+                                              shell_test_capabilities)) {
+        asteroid_serial_write("ASTEROID OS: USER_SHELL_TEST_CAPABILITIES_FAILED\r\n");
+        halt_forever();
+    }
+    asteroid_serial_write("ASTEROID OS: USER_SHELL_TEST_CAPABILITIES_OK\r\n");
     asteroid_process_info_t shell_info;
     int32_t shell_test_status = -999;
     int wait_result = -999;
@@ -1578,6 +1587,15 @@ void kmain(void) {
         asteroid_serial_write("ASTEROID OS: USER_SHELL_CREATE_FAILED\r\n");
         halt_forever();
     }
+    const asteroid_capability_mask_t shell_capabilities =
+        ASTEROID_CAP_CONSOLE_READ | ASTEROID_CAP_CONSOLE_WRITE |
+        ASTEROID_CAP_FILESYSTEM_READ | ASTEROID_CAP_FILESYSTEM_WRITE |
+        ASTEROID_CAP_FILESYSTEM_DELETE;
+    if (!asteroid_process_grant_capabilities(shell_pid, shell_capabilities)) {
+        asteroid_serial_write("ASTEROID OS: USER_SHELL_CAPABILITIES_FAILED\r\n");
+        halt_forever();
+    }
+    asteroid_serial_write("ASTEROID OS: USER_SHELL_CAPABILITIES_OK\r\n");
     asteroid_serial_write("ASTEROID OS: USER_SHELL_READY_OK\r\n");
     asteroid_serial_write("ASTEROID OS: BOOT_OK\r\n");
     __asm__ volatile("sti" : : : "memory");
