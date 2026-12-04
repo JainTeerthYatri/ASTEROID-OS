@@ -7,6 +7,9 @@
 
 ## Current stage
 
+**Stage 4E — Driver Foundation: IMPLEMENTATION INTEGRATED; FINAL BOOT PIPELINE GATE PENDING.** The management branch includes the bounded driver registry, reverse-start lifecycle shutdown, PCI discovery/BAR probing, resource-claim validation, and a QEMU E1000 driver with DMA TX and stop/restart coverage. Host sanitizer tests and production QEMU tests passed on commit `6268448f0da31582a10c6f9d4e505362802735b3`; CodeQL passed on latest code commit `9156e1e7ea4e6582df499836271e85737fe596b7`. The latest Boot Pipeline run `47374948579` was still running at the time of this audit, so Stage 4E is not yet marked complete.
+
+
 **Stage 4A — Display Foundation: COMPLETE AND INTEGRATED.**
 
 **Stage 4B — 3D Graphics Foundation: COMPLETE (QEMU/software-reference scope).** Fixed-point math, camera/projection, clipping, bounded triangle rasterization, depth buffering, and a deterministic scene are integrated. Host tests, production QEMU boot/reboot/no-disk assertions, CI, CodeQL, and final source review passed. The scene uses aspect-correct projection for its 320×200 software target.
@@ -26,6 +29,7 @@
 - Initial Ring 3 serial-console shell.
 - Stage 4A validated Limine RGB framebuffer API: 24/32-bit output, bounds-checked pixel writes, clipped rectangles, clear operation, and framebuffer self-tests.
 - Stage 4C bounded 2D compositor: alpha blending, clipping, layer z-order, damage regions, keyboard focus, pointer routing, and PS/2 mouse input foundation. Host and production QEMU self-tests pass.
+- Stage 4E driver foundation: bounded registry and lifecycle, reverse-start shutdown, I/O/MMIO/IRQ/DMA claim validation, PCI enumeration/BAR probing, E1000 MMIO/DMA mapping, and QEMU E1000 MAC/link/TX/RX-polling API. The QEMU E1000 TX and stop/restart path is tested; the latest branch revision still awaits its final Boot Pipeline result.
 
 ## Stage 4A validation
 
@@ -41,6 +45,12 @@ This validates the tested QEMU/CI path; it does not establish physical-hardware 
 - The test scene is a software-rendered reference, not a desktop compositor or GPU driver.
 
 The two owner-approved boot and desktop visual designs are final product requirements. They must not be redesigned or treated as completed interfaces merely because their specifications exist.
+
+## Stage 4E validation
+
+- Boot Pipeline run `47374832580` and CodeQL run `47374832784` passed on commit `6268448f0da31582a10c6f9d4e505362802735b3`.
+- CodeQL run `47374948562` passed on latest code commit `9156e1e7ea4e6582df499836271e85737fe596b7`.
+- Boot Pipeline run `47374948579` was still in progress at this audit. Stage 4E remains in progress until it passes on the same final revision.
 
 ## Not implemented
 
