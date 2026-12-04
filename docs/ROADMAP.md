@@ -1,7 +1,7 @@
 # ASTEROID OS roadmap
 
 **Development branch:** `management-asteroid-os`  
-**Current verified position:** Stages 4A, 4B, and 4C complete; Stage 5 not started.
+**Current verified position:** Stages 4A, 4B, 4C, and 4D complete; Stage 5 not started.
 
 ## Stage 0 — Repository foundation
 - [x] Establish project repository and source layout
@@ -66,6 +66,17 @@ Stage 4B validates the software-rendered reference path only. Hardware GPU drive
 - [x] Host tests, production kernel build, Boot Pipeline, and CodeQL
 
 Stage 4C is a reusable compositor/input foundation, not a running desktop session. The production kernel currently verifies pointer routing with a boot self-test; it does not yet instantiate the owner-approved graphical desktop or a live window manager.
+
+### Stage 4D — Kernel Security Foundation (complete)
+- [x] Document assets, untrusted inputs, trust boundaries, privilege transitions, and teardown invariants
+- [x] Harden checked user-address arithmetic and bounded user-copy paths
+- [x] Enforce syscall privilege, pointer, size, and capability checks with stable negative errors
+- [x] Implement default-deny per-process capabilities, bootstrap grants, and reap cleanup
+- [x] Preserve user/supervisor isolation, NX stacks, ELF W^X rejection, and Ring 3 fault containment
+- [x] Add host sanitizer tests and QEMU syscall, process isolation, reuse/reap, malformed ELF, and storage guard regressions
+- [x] Pass Boot Pipeline run `47364770486` (attempt 2) and CodeQL run `47364770503` on the final Stage 4D documentation/source state
+
+Stage 4D is complete for the tested QEMU/CI scope. Exhaustive syscall fuzzing, SMP, DMA/IOMMU, secure boot, and physical-hardware security qualification remain explicitly out of scope or future work; see `STAGE4D_KERNEL_SECURITY_FOUNDATION.md`.
 
 ### Later graphics work (not started)
 - [ ] Display/input/USB/audio hardware support
