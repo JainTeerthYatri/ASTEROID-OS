@@ -1727,6 +1727,27 @@ void kmain(void) {
         asteroid_serial_write("ASTEROID OS: FRAMEBUFFER_UNAVAILABLE\r\n");
     }
 
+    asteroid_driver_info_t timer_driver_info, keyboard_driver_info;
+    if (!asteroid_driver_get_info(timer_driver_id, &timer_driver_info) ||
+        !asteroid_driver_get_info(keyboard_driver_id, &keyboard_driver_info) ||
+        timer_driver_info.state != ASTEROID_DRIVER_STATE_RUNNING ||
+        keyboard_driver_info.state != ASTEROID_DRIVER_STATE_RUNNING ||
+        !boot_framebuffer.initialized ||
+        asteroid_driver_count() < 3U ||
+        asteroid_driver_running_count() < 3U) {
+        asteroid_serial_write("ASTEROID OS: DRIVER_MANAGER_BUILTINS_FAILED\r\n");
+        halt_forever();
+    }
+    if (persistent_storage_available) {
+        asteroid_driver_info_t ata_driver_info;
+        if (!asteroid_driver_get_info(ata_driver_id, &ata_driver_info) ||
+            ata_driver_info.state != ASTEROID_DRIVER_STATE_RUNNING) {
+            asteroid_serial_write("ASTEROID OS: DRIVER_MANAGER_BLOCK_STATE_FAILED\r\n");
+            halt_forever();
+        }
+    }
+    asteroid_serial_write("ASTEROID OS: DRIVER_MANAGER_BUILTINS_OK\r\n");
+
     const char *shell_test_argv[] = {"/bin/asteroid-sh", "--self-test", NULL};
     const char *shell_envp[] = {"PATH=/bin", "OS=ASTEROID", NULL};
     asteroid_pid_t shell_test_pid = asteroid_process_create_elf_from_vfs(
