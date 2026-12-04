@@ -9,7 +9,7 @@
 
 **Stage 4A — Display Foundation: COMPLETE AND INTEGRATED.**
 
-**Stage 4B — 3D Graphics Foundation: OWNER-APPROVED; IMPLEMENTATION NOT YET COMPLETE.** Its scope is documented. The renderer implementation has not yet been completed. Do not mark Stage 4B complete until its code, tests, QEMU validation, CI, CodeQL, and review criteria pass.
+**Stage 4B — 3D Graphics Foundation: IN PROGRESS.** The fixed-point graphics math slice (vector and matrix primitives) is implemented with QEMU self-tests. Camera/projection, clipping, rasterization, depth buffering, and the 3D test scene remain incomplete. Do not mark Stage 4B complete until its code, tests, QEMU validation, CI, CodeQL, and review criteria pass.
 
 ## Verified implemented capabilities
 

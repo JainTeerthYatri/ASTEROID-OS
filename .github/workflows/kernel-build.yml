@@ -162,6 +162,7 @@ jobs:
             grep -q "ASTEROID OS: VFS_ELF_EXECUTION_OK" "$log"
             if [ "$label" = "production" ]; then
               grep -q "ASTEROID OS: FRAMEBUFFER_SELF_TEST_OK" "$log"
+              grep -q "ASTEROID OS: GRAPHICS_MATH_SELF_TEST_OK" "$log"
               grep -q "ASTEROID OS: USER_SHELL_SELF_TEST_OK" "$log"
               grep -q "ASTEROID OS: USER_SHELL_READY_OK" "$log"
               grep -q "ASTEROID OS: USER_SHELL_PERSISTENT_STORAGE_OK" "$log"

@@ -16,6 +16,7 @@
 #include <asteroid/vfs.h>
 #include <asteroid/persistfs.h>
 #include <asteroid/framebuffer.h>
+#include <asteroid/graphics_math.h>
 
 extern void asteroid_enter_user_mode(uintptr_t user_rip, uintptr_t user_rsp,
                                       uintptr_t *saved_kernel_rsp);
@@ -229,6 +230,48 @@ static bool framebuffer_self_test(void) {
     if (asteroid_framebuffer_init(&test_fb, &fake)) return false;
     if (asteroid_framebuffer_init(&test_fb, NULL)) return false;
     return true;
+}
+
+static bool graphics_math_self_test(void) {
+    asteroid_gfx_vec3_t a = {ASTEROID_GFX_FIXED_ONE, 2 * ASTEROID_GFX_FIXED_ONE,
+                             3 * ASTEROID_GFX_FIXED_ONE};
+    asteroid_gfx_vec3_t b = {4 * ASTEROID_GFX_FIXED_ONE, 5 * ASTEROID_GFX_FIXED_ONE,
+                             6 * ASTEROID_GFX_FIXED_ONE};
+    asteroid_gfx_vec3_t result;
+    asteroid_gfx_fixed_t scalar;
+    asteroid_gfx_mat4_t identity, translated, product;
+
+    if (!asteroid_gfx_vec3_add(&a, &b, &result) ||
+        result.x != 5 * ASTEROID_GFX_FIXED_ONE ||
+        result.y != 7 * ASTEROID_GFX_FIXED_ONE ||
+        result.z != 9 * ASTEROID_GFX_FIXED_ONE ||
+        !asteroid_gfx_vec3_dot(&a, &b, &scalar) ||
+        scalar != 32 * ASTEROID_GFX_FIXED_ONE ||
+        !asteroid_gfx_vec3_scale(&a, ASTEROID_GFX_FIXED_ONE / 2, &result) ||
+        result.x != ASTEROID_GFX_FIXED_ONE / 2 ||
+        result.y != ASTEROID_GFX_FIXED_ONE ||
+        result.z != 3 * ASTEROID_GFX_FIXED_ONE / 2) return false;
+
+    if (asteroid_gfx_vec3_add(&(asteroid_gfx_vec3_t){INT32_MAX, 0, 0},
+                              &(asteroid_gfx_vec3_t){1, 0, 0}, &result))
+        return false;
+
+    asteroid_gfx_mat4_identity(&identity);
+    translated = identity;
+    translated.m[0][3] = 3 * ASTEROID_GFX_FIXED_ONE;
+    translated.m[1][3] = -2 * ASTEROID_GFX_FIXED_ONE;
+    translated.m[2][3] = ASTEROID_GFX_FIXED_ONE;
+    if (!asteroid_gfx_mat4_multiply(&identity, &translated, &product) ||
+        product.m[0][3] != translated.m[0][3] ||
+        product.m[1][3] != translated.m[1][3] ||
+        product.m[2][3] != translated.m[2][3] ||
+        !asteroid_gfx_mat4_transform_point(&product, &a, &result) ||
+        result.x != 4 * ASTEROID_GFX_FIXED_ONE ||
+        result.y != 0 || result.z != 4 * ASTEROID_GFX_FIXED_ONE)
+        return false;
+
+    translated.m[3][3] = 0;
+    return !asteroid_gfx_mat4_transform_point(&translated, &a, &result);
 }
 
 static asteroid_framebuffer_t boot_framebuffer;
@@ -1321,6 +1364,12 @@ void kmain(void) {
         halt_forever();
     }
     asteroid_serial_write("ASTEROID OS: FRAMEBUFFER_SELF_TEST_OK\r\n");
+
+    if (!graphics_math_self_test()) {
+        asteroid_serial_write("ASTEROID OS: GRAPHICS_MATH_SELF_TEST_FAILED\\r\\n");
+        halt_forever();
+    }
+    asteroid_serial_write("ASTEROID OS: GRAPHICS_MATH_SELF_TEST_OK\\r\\n");
 
     if (framebuffer_request.response != NULL &&
         framebuffer_request.response->framebuffer_count > 0 &&

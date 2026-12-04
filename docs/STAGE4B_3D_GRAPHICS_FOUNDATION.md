@@ -5,7 +5,7 @@
 - Owner approval: received on 3 December 2026.
 - Development and integration branch: `management-asteroid-os`.
 - Stage 4A framebuffer foundation: already integrated and QEMU pipeline passed.
-- Stage 4B implementation: **not yet implemented**; this document defines scope and acceptance criteria only.
+- Stage 4B implementation: **in progress**. The fixed-point vector/matrix math foundation is implemented and covered by a QEMU self-test; the renderer pipeline remains pending.
 - `main` and `backup-asteroid-os` remain untouched.
 
 This document is a specification, not evidence that a renderer or GPU driver exists.
@@ -29,8 +29,8 @@ Establish a small, testable 3D graphics foundation that can run before any deskt
 
 ## Planned implementation sequence
 
-- [ ] Define graphics types and coordinate conventions.
-- [ ] Implement and unit-test vector and matrix primitives.
+- [x] Define fixed-point graphics types and coordinate conventions (Q16.16; row-major matrices; column vectors; right-handed world axes).
+- [x] Implement and QEMU-test vector and matrix primitives with overflow and invalid-homogeneous-coordinate rejection.
 - [ ] Implement camera transform and projection with documented clipping rules.
 - [ ] Add a bounded software triangle/depth-buffer reference path.
 - [ ] Add a small deterministic 3D test scene rendered through the Stage 4A framebuffer.
