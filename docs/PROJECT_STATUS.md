@@ -7,9 +7,9 @@
 
 ## Current stage
 
-<badge>Stage 4A complete</badge> **Stage 4A — Display Foundation** is implemented and integrated into `management-asteroid-os`.
+**Stage 4A — Display Foundation: COMPLETE AND INTEGRATED.**
 
-<badge color="info">Stage 4B approved</badge> **Stage 4B — 3D Graphics Foundation** is the next active milestone. Its scope is documented and owner-approved; the renderer implementation has not yet been completed. Do not mark Stage 4B complete until its code, tests, QEMU validation, CI, CodeQL, and review criteria pass.
+**Stage 4B — 3D Graphics Foundation: OWNER-APPROVED; IMPLEMENTATION NOT YET COMPLETE.** Its scope is documented. The renderer implementation has not yet been completed. Do not mark Stage 4B complete until its code, tests, QEMU validation, CI, CodeQL, and review criteria pass.
 
 ## Verified implemented capabilities
 
