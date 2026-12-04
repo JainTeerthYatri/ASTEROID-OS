@@ -147,6 +147,37 @@ int main(void) {
     conflict.resources = unshared_ps2;
     CHECK(!asteroid_driver_register(&conflict, &unused_id));
 
+    const asteroid_driver_resource_t mmio_owner_resources[] = {
+        { ASTEROID_DRIVER_RESOURCE_MMIO, 0xF0000000ULL, 0x4000U, 0U }
+    };
+    const asteroid_driver_resource_t mmio_conflict_resources[] = {
+        { ASTEROID_DRIVER_RESOURCE_MMIO, 0xF0002000ULL, 0x1000U, 0U }
+    };
+    asteroid_driver_descriptor_t mmio_owner_descriptor = {
+        "mmio-owner", ASTEROID_DRIVER_CLASS_DISPLAY,
+        mmio_owner_resources, 1U, fake_initialize, fake_shutdown, &keyboard
+    };
+    asteroid_driver_id_t mmio_owner_id = 0U;
+    CHECK(asteroid_driver_register(&mmio_owner_descriptor, &mmio_owner_id));
+    conflict.name = "mmio-overlap";
+    conflict.resources = mmio_conflict_resources;
+    CHECK(!asteroid_driver_register(&conflict, &unused_id));
+    CHECK(asteroid_driver_unregister(mmio_owner_id));
+
+    const asteroid_driver_resource_t dma_owner_resources[] = {
+        { ASTEROID_DRIVER_RESOURCE_DMA, 3U, 1U, 0U }
+    };
+    asteroid_driver_descriptor_t dma_owner_descriptor = {
+        "dma-owner", ASTEROID_DRIVER_CLASS_BLOCK,
+        dma_owner_resources, 1U, fake_initialize, fake_shutdown, &keyboard
+    };
+    asteroid_driver_id_t dma_owner_id = 0U;
+    CHECK(asteroid_driver_register(&dma_owner_descriptor, &dma_owner_id));
+    conflict.name = "dma-overlap";
+    conflict.resources = dma_owner_resources;
+    CHECK(!asteroid_driver_register(&conflict, &unused_id));
+    CHECK(asteroid_driver_unregister(dma_owner_id));
+
     CHECK(asteroid_driver_start(timer_id));
     CHECK(timer.initialize_calls == 1U);
     CHECK(asteroid_driver_running_count() == 1U);
