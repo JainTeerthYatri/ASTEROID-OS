@@ -1056,7 +1056,7 @@ void kmain(void) {
         0xBE,1,0,0,0,                /* RSI = 1 byte */
         0xCD,0x80,                   /* int 0x80 */
         0x48,0x83,0xF8,0xF3,         /* expect -EACCES (-13) */
-        0x75,0x14,                   /* jne failure */
+        0x75,0x10,                   /* jne failure */
         0xB8,0,0,0,0,0xCD,0x80,      /* getpid */
         0xB8,2,0,0,0,0x31,0xFF,0xCD,0x80, /* exit(0) */
         0x0F,0x0B                    /* ud2 if exit unexpectedly returns */
