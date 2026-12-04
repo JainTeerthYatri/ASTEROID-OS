@@ -9,6 +9,7 @@
 #include <asteroid/heap.h>
 #include <asteroid/timer.h>
 #include <asteroid/keyboard.h>
+#include <asteroid/mouse.h>
 #include <asteroid/scheduler.h>
 #include <asteroid/process.h>
 #include <asteroid/syscall.h>
@@ -758,6 +759,18 @@ void kmain(void) {
         halt_forever();
     }
     asteroid_serial_write("ASTEROID OS: KEYBOARD_INIT_OK\r\n");
+    uint32_t pointer_width = 1024U, pointer_height = 768U;
+    if (framebuffer_request.response != NULL &&
+        framebuffer_request.response->framebuffer_count > 0U &&
+        framebuffer_request.response->framebuffers != NULL &&
+        framebuffer_request.response->framebuffers[0] != NULL) {
+        pointer_width = (uint32_t)framebuffer_request.response->framebuffers[0]->width;
+        pointer_height = (uint32_t)framebuffer_request.response->framebuffers[0]->height;
+    }
+    if (asteroid_mouse_init(pointer_width, pointer_height))
+        asteroid_serial_write("ASTEROID OS: PS2_MOUSE_INIT_OK\\r\\n");
+    else
+        asteroid_serial_write("ASTEROID OS: PS2_MOUSE_UNAVAILABLE_OK\\r\\n");
 
     /* Isolate IDT/stub/dispatcher from physical PIT/PIC delivery. */
     uint64_t software_start = asteroid_timer_ticks();
