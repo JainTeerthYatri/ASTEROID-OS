@@ -1,7 +1,7 @@
 # ASTEROID OS roadmap
 
 **Development branch:** `management-asteroid-os`  
-**Current verified position:** Stage 4A and Stage 4B complete; Stage 5 not started.
+**Current verified position:** Stages 4A, 4B, and 4C complete; Stage 5 not started.
 
 ## Stage 0 — Repository foundation
 - [x] Establish project repository and source layout
@@ -57,11 +57,15 @@
 
 Stage 4B validates the software-rendered reference path only. Hardware GPU drivers, physical display qualification, and the desktop compositor remain future work.
 
-### Stage 4C — 2D Compositor Foundation (in progress)
-- [ ] Bounded alpha-composited UI surfaces with clipping and host tests
-- [ ] Window/layer model, z-order, and damage-region redraw
-- [ ] Keyboard focus and pointer-event routing
-- [ ] QEMU integration and compositor boot assertions
+### Stage 4C — 2D Compositor Foundation (complete)
+- [x] Bounded alpha-composited UI surfaces with clipping and host tests
+- [x] Window/layer model, stable z-order, and bounded damage-region tracking
+- [x] Keyboard focus and pointer-event routing to focused/topmost visible layers
+- [x] PS/2 auxiliary mouse initialization, IRQ12 delivery, packet decoding, and bounded event queue
+- [x] QEMU compositor pointer-routing assertion plus production boot/reboot/no-disk checks
+- [x] Host tests, production kernel build, Boot Pipeline, and CodeQL
+
+Stage 4C is a reusable compositor/input foundation, not a running desktop session. The production kernel currently verifies pointer routing with a boot self-test; it does not yet instantiate the owner-approved graphical desktop or a live window manager.
 
 ### Later graphics work (not started)
 - [ ] Display/input/USB/audio hardware support
