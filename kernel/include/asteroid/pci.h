@@ -58,6 +58,9 @@ void asteroid_pci_test_reset(void);
 bool asteroid_pci_test_set_config(uint8_t bus, uint8_t device,
                                   uint8_t function, uint8_t offset,
                                   uint32_t value);
+bool asteroid_pci_test_set_bar_mask(uint8_t bus, uint8_t device,
+                                    uint8_t function, uint32_t bar_index,
+                                    uint32_t mask);
 #endif
 
 #endif
