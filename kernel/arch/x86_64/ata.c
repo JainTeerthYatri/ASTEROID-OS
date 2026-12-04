@@ -172,3 +172,16 @@ bool asteroid_ata_primary_master_init(asteroid_block_device_t *device) {
     device->context = NULL;
     return true;
 }
+
+void asteroid_ata_primary_master_shutdown(asteroid_block_device_t *device) {
+    if (device == NULL) return;
+    if (device->flush != NULL) (void)device->flush(device);
+    device->name = NULL;
+    device->sector_count = 0U;
+    device->sector_size = 0U;
+    device->read_sectors = NULL;
+    device->write_sectors = NULL;
+    device->flush = NULL;
+    device->context = NULL;
+    ata_sector_count = 0U;
+}
