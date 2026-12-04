@@ -1418,6 +1418,14 @@ void kmain(void) {
             asteroid_process_address_space_root(child_b)) {
         asteroid_serial_write("ASTEROID OS: ELF_MULTI_CREATE_FAILED\r\n"); halt_forever();
     }
+    /* This ELF explicitly probes WAITPID's invalid-PID error path. Grant only
+       PROCESS_WAIT so the syscall reaches the parent/child validation branch. */
+    if (!asteroid_process_grant_capabilities(child_a, ASTEROID_CAP_PROCESS_WAIT) ||
+        !asteroid_process_grant_capabilities(child_b, ASTEROID_CAP_PROCESS_WAIT)) {
+        asteroid_serial_write("ASTEROID OS: ELF_MULTI_WAIT_CAPABILITY_FAILED\r\n");
+        halt_forever();
+    }
+    asteroid_serial_write("ASTEROID OS: ELF_MULTI_WAIT_CAPABILITY_OK\r\n");
     asteroid_process_info_t child_info_a, child_info_b;
     uint64_t multi_deadline = asteroid_timer_ticks() + 300U;
     __asm__ volatile("sti" : : : "memory");
