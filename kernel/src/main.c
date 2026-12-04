@@ -483,15 +483,23 @@ void kmain(void) {
 
     void *test_page_a = asteroid_pmm_alloc_page();
     void *test_page_b = asteroid_pmm_alloc_page();
+    uint64_t test_physical_a = 0U, test_physical_b = 0U;
     if (test_page_a == NULL || test_page_b == NULL || test_page_a == test_page_b ||
         (((uintptr_t)test_page_a & (ASTEROID_PAGE_SIZE - 1)) != 0) ||
         (((uintptr_t)test_page_b & (ASTEROID_PAGE_SIZE - 1)) != 0) ||
+        !asteroid_pmm_virtual_to_physical(test_page_a, &test_physical_a) ||
+        !asteroid_pmm_virtual_to_physical(test_page_b, &test_physical_b) ||
+        test_physical_a == test_physical_b ||
+        (test_physical_a & (ASTEROID_PAGE_SIZE - 1)) != 0U ||
+        (test_physical_b & (ASTEROID_PAGE_SIZE - 1)) != 0U ||
+        asteroid_pmm_virtual_to_physical(NULL, &test_physical_a) ||
         !asteroid_pmm_free_page(test_page_a) ||
         !asteroid_pmm_free_page(test_page_b)) {
         asteroid_serial_write("ASTEROID OS: PMM_ALLOC_FREE_FAILED\r\n");
         halt_forever();
     }
     asteroid_serial_write("ASTEROID OS: PMM_ALLOC_FREE_OK\r\n");
+    asteroid_serial_write("ASTEROID OS: PMM_VIRT_TO_PHYS_OK\r\n");
 
     if (!asteroid_vmm_init(hhdm_request.response->offset)) {
         asteroid_serial_write("ASTEROID OS: VMM_INIT_FAILED\r\n");
