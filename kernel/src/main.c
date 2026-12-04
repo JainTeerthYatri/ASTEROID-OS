@@ -808,7 +808,17 @@ void kmain(void) {
             asteroid_serial_write("ASTEROID OS: E1000_TX_SELF_TEST_FAILED\r\n");
             halt_forever();
         }
+        /* Verify stop/start tears down DMA and MMIO before reinitializing. */
+        uint8_t restart_mac[6];
+        if (!asteroid_driver_stop(e1000_driver_id) ||
+            !asteroid_driver_start(e1000_driver_id) ||
+            !asteroid_e1000_get_mac(restart_mac) ||
+            !asteroid_e1000_transmit(test_frame, sizeof(test_frame))) {
+            asteroid_serial_write("ASTEROID OS: E1000_LIFECYCLE_RESTART_FAILED\r\n");
+            halt_forever();
+        }
         e1000_driver_available = true;
+        asteroid_serial_write("ASTEROID OS: E1000_LIFECYCLE_RESTART_OK\r\n");
         asteroid_serial_write("ASTEROID OS: E1000_DRIVER_INIT_OK\r\n");
         asteroid_serial_write("ASTEROID OS: E1000_TX_SELF_TEST_OK\r\n");
         asteroid_serial_write(asteroid_e1000_link_up()
