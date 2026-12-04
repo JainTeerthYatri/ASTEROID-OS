@@ -22,6 +22,7 @@
 #include <asteroid/graphics_scene.h>
 #include <asteroid/driver.h>
 #include <asteroid/pci.h>
+#include <asteroid/e1000.h>
 
 extern void asteroid_enter_user_mode(uintptr_t user_rip, uintptr_t user_rsp,
                                       uintptr_t *saved_kernel_rsp);
@@ -350,9 +351,16 @@ typedef struct {
     const struct limine_framebuffer *source;
 } framebuffer_driver_context_t;
 
+typedef struct {
+    asteroid_pci_device_t device;
+    asteroid_pci_bar_t bar;
+} e1000_driver_context_t;
+
 static uint32_t driver_timer_frequency = ASTEROID_TIMER_HZ;
 static mouse_driver_context_t mouse_driver_context;
 static framebuffer_driver_context_t framebuffer_driver_context;
+static e1000_driver_context_t e1000_driver_context;
+static asteroid_driver_resource_t e1000_driver_resources[1];
 
 static const asteroid_driver_resource_t timer_driver_resources[] = {
     { ASTEROID_DRIVER_RESOURCE_IO_PORT, 0x40U, 4U, 0U },
@@ -432,6 +440,17 @@ static bool ata_driver_initialize(void *context) {
 
 static void ata_driver_shutdown(void *context) {
     asteroid_ata_primary_master_shutdown((asteroid_block_device_t *)context);
+}
+
+static bool e1000_driver_initialize(void *context) {
+    e1000_driver_context_t *settings = (e1000_driver_context_t *)context;
+    return settings != NULL &&
+           asteroid_e1000_init(&settings->device, &settings->bar);
+}
+
+static void e1000_driver_shutdown(void *context) {
+    (void)context;
+    asteroid_e1000_shutdown();
 }
 
 static bool framebuffer_driver_initialize(void *context) {
@@ -731,6 +750,63 @@ void kmain(void) {
         halt_forever();
     }
     asteroid_serial_write("ASTEROID OS: PCI_BUS_SCAN_OK\r\n");
+
+    bool e1000_driver_available = false;
+    asteroid_driver_id_t e1000_driver_id = ASTEROID_DRIVER_ID_INVALID;
+    if (asteroid_pci_find_device(0x8086U, 0x100EU, 0U,
+                                 &e1000_driver_context.device)) {
+        if (!asteroid_pci_probe_bar(&e1000_driver_context.device, 0U,
+                                    &e1000_driver_context.bar) ||
+            e1000_driver_context.bar.is_io ||
+            e1000_driver_context.bar.size < 0x6000U ||
+            e1000_driver_context.bar.size > 0x00100000U ||
+            (e1000_driver_context.bar.base & (ASTEROID_PAGE_SIZE - 1U)) != 0U ||
+            (e1000_driver_context.bar.size & (ASTEROID_PAGE_SIZE - 1U)) != 0U) {
+            asteroid_serial_write("ASTEROID OS: E1000_BAR_VALIDATION_FAILED\r\n");
+            halt_forever();
+        }
+        e1000_driver_resources[0].kind = ASTEROID_DRIVER_RESOURCE_MMIO;
+        e1000_driver_resources[0].start = e1000_driver_context.bar.base;
+        e1000_driver_resources[0].length = e1000_driver_context.bar.size;
+        e1000_driver_resources[0].flags = 0U;
+        asteroid_driver_descriptor_t e1000_driver = {
+            "intel-e1000", ASTEROID_DRIVER_CLASS_NETWORK,
+            e1000_driver_resources, 1U, e1000_driver_initialize,
+            e1000_driver_shutdown, &e1000_driver_context
+        };
+        if (!asteroid_driver_register(&e1000_driver, &e1000_driver_id) ||
+            !asteroid_driver_start(e1000_driver_id)) {
+            asteroid_serial_write("ASTEROID OS: E1000_DRIVER_INIT_FAILED\r\n");
+            halt_forever();
+        }
+        uint8_t mac[6];
+        if (!asteroid_e1000_get_mac(mac)) {
+            asteroid_serial_write("ASTEROID OS: E1000_MAC_READ_FAILED\r\n");
+            halt_forever();
+        }
+        uint8_t test_frame[60] = {0};
+        for (uint32_t i = 0; i < 6U; ++i) {
+            test_frame[i] = 0xFFU;
+            test_frame[6U + i] = mac[i];
+        }
+        test_frame[12] = 0x88U;
+        test_frame[13] = 0xB5U;
+        static const char test_payload[] = "ASTEROID-E1000-TX-SELFTEST";
+        for (uint32_t i = 0; i < sizeof(test_payload) - 1U; ++i)
+            test_frame[14U + i] = (uint8_t)test_payload[i];
+        if (!asteroid_e1000_transmit(test_frame, sizeof(test_frame))) {
+            asteroid_serial_write("ASTEROID OS: E1000_TX_SELF_TEST_FAILED\r\n");
+            halt_forever();
+        }
+        e1000_driver_available = true;
+        asteroid_serial_write("ASTEROID OS: E1000_DRIVER_INIT_OK\r\n");
+        asteroid_serial_write("ASTEROID OS: E1000_TX_SELF_TEST_OK\r\n");
+        asteroid_serial_write(asteroid_e1000_link_up()
+            ? "ASTEROID OS: E1000_LINK_UP_OK\r\n"
+            : "ASTEROID OS: E1000_LINK_DOWN_OK\r\n");
+    } else {
+        asteroid_serial_write("ASTEROID OS: E1000_NOT_PRESENT_OK\r\n");
+    }
 
     /* Keep the boot initramfs read-only; use a separate writable disk for
        persistent settings, saves, and installed applications. */
@@ -1779,6 +1855,16 @@ void kmain(void) {
         asteroid_driver_running_count() < 4U) {
         asteroid_serial_write("ASTEROID OS: DRIVER_MANAGER_BUILTINS_FAILED\r\n");
         halt_forever();
+    }
+    if (e1000_driver_available) {
+        asteroid_driver_info_t e1000_driver_info;
+        uint8_t mac_check[6];
+        if (!asteroid_driver_get_info(e1000_driver_id, &e1000_driver_info) ||
+            e1000_driver_info.state != ASTEROID_DRIVER_STATE_RUNNING ||
+            !asteroid_e1000_get_mac(mac_check)) {
+            asteroid_serial_write("ASTEROID OS: DRIVER_MANAGER_NETWORK_STATE_FAILED\r\n");
+            halt_forever();
+        }
     }
     if (persistent_storage_available) {
         asteroid_driver_info_t ata_driver_info;
