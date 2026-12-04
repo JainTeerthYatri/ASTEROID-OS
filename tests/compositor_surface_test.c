@@ -3,6 +3,7 @@
 #include <stdio.h>
 #include <limine.h>
 #include <asteroid/compositor.h>
+#include <asteroid/keyboard.h>
 
 typedef struct { uint32_t calls; uint32_t layer; asteroid_key_event_t event; } key_capture_t;
 static void capture_key(uint32_t layer, const asteroid_key_event_t *event, void *context) {

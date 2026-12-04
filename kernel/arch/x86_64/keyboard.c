@@ -17,7 +17,10 @@ static volatile uint32_t read_index;
 static volatile uint32_t write_index;
 static volatile uint32_t dropped_scancodes;
 static bool extended_scancode;
+static bool left_shift_down;
+static bool right_shift_down;
 static uint8_t key_modifiers;
+static uint8_t pause_bytes_remaining;
 
 static inline void outb(uint16_t port, uint8_t value) {
     __asm__ volatile ("outb %0, %1" : : "a"(value), "Nd"(port));
@@ -72,7 +75,10 @@ bool asteroid_keyboard_init(void) {
     write_index = 0;
     dropped_scancodes = 0;
     extended_scancode = false;
+    left_shift_down = false;
+    right_shift_down = false;
     key_modifiers = 0U;
+    pause_bytes_remaining = 0U;
 
     /* Disable the first PS/2 port while configuring its controller. */
     if (!controller_command(0xADU)) return false;
@@ -113,14 +119,20 @@ bool asteroid_keyboard_read_event(asteroid_key_event_t *event) {
     if (event == NULL) return false;
     uint8_t code;
     while (asteroid_keyboard_read_scancode(&code)) {
+        if (pause_bytes_remaining != 0U) { --pause_bytes_remaining; continue; }
         if (code == 0xE0U) { extended_scancode = true; continue; }
-        if (code == 0xE1U) { extended_scancode = false; continue; }
+        if (code == 0xE1U) { extended_scancode = false; pause_bytes_remaining = 5U; continue; }
         bool pressed = (code & 0x80U) == 0U;
         uint8_t keycode = (uint8_t)(code & 0x7FU);
         bool extended = extended_scancode;
         extended_scancode = false;
-        if (!extended && (keycode == 0x2AU || keycode == 0x36U)) {
-            if (pressed) key_modifiers |= ASTEROID_KEY_MOD_SHIFT;
+        if (!extended && keycode == 0x2AU) {
+            left_shift_down = pressed;
+            if (left_shift_down || right_shift_down) key_modifiers |= ASTEROID_KEY_MOD_SHIFT;
+            else key_modifiers &= (uint8_t)~ASTEROID_KEY_MOD_SHIFT;
+        } else if (!extended && keycode == 0x36U) {
+            right_shift_down = pressed;
+            if (left_shift_down || right_shift_down) key_modifiers |= ASTEROID_KEY_MOD_SHIFT;
             else key_modifiers &= (uint8_t)~ASTEROID_KEY_MOD_SHIFT;
         } else if (keycode == 0x1DU) {
             if (pressed) key_modifiers |= ASTEROID_KEY_MOD_CTRL;
