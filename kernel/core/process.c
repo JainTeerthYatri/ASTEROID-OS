@@ -486,7 +486,10 @@ bool asteroid_process_has_capability(asteroid_pid_t pid,
 
 bool asteroid_process_get_info(asteroid_pid_t pid,
                                asteroid_process_info_t *out_info) {
-    if (!initialized || out_info == NULL) return false;
+    /* Process metadata is a kernel-only output API. Reject user/low addresses
+       before dereferencing so a corrupted caller cannot fault the kernel. */
+    if (!initialized || out_info == NULL ||
+        (uintptr_t)out_info < 0xFFFF800000000000ULL) return false;
     process_t *process = find_by_pid(pid);
     if (process == NULL) return false;
     *out_info = process->info;
