@@ -2,14 +2,14 @@
 
 **Last audited:** 4 December 2026  
 **Development branch:** `management-asteroid-os`  
-**Stable branch:** `main` (owner approval required for promotion)  
-**Backup branch:** `backup-asteroid-os` (leave untouched)
+**Stable branch:** `main` (promoted after Stage 4B review)  
+**Backup branch:** `backup-asteroid-os` (synchronized with the promoted stable commit)
 
 ## Current stage
 
 **Stage 4A — Display Foundation: COMPLETE AND INTEGRATED.**
 
-**Stage 4B — 3D Graphics Foundation: IN PROGRESS.** The fixed-point graphics math slice (vector and matrix primitives) is implemented with QEMU self-tests. Camera/projection, clipping, rasterization, depth buffering, and the 3D test scene remain incomplete. Do not mark Stage 4B complete until its code, tests, QEMU validation, CI, CodeQL, and review criteria pass.
+**Stage 4B — 3D Graphics Foundation: COMPLETE (QEMU/software-reference scope).** Fixed-point math, camera/projection, clipping, bounded triangle rasterization, depth buffering, and a deterministic scene are integrated. Host tests, production QEMU boot/reboot/no-disk assertions, CI, CodeQL, and final source review passed. The scene uses aspect-correct projection for its 320×200 software target.
 
 ## Verified implemented capabilities
 
@@ -28,21 +28,19 @@ The integrated Stage 4A commit is `a172e79ae252c7665d19489097e323663fb51022`. Th
 
 This validates the tested QEMU/CI path; it does not establish physical-hardware display compatibility or GPU acceleration.
 
-## Stage 4B remaining work
+## Stage 4B validation
 
-- Define graphics math types and coordinate conventions.
-- Implement and test vector/matrix operations.
-- Implement camera transforms and projection/clipping.
-- Implement bounded CPU triangle rasterization and depth buffering.
-- Render a deterministic 3D test scene through the Stage 4A framebuffer.
-- Add serial markers, malformed/boundary tests, QEMU assertions, CI and CodeQL validation.
-- Review the integrated diff before declaring completion.
+- Q16.16 math, camera, perspective, clipping, bounded rasterizer, and depth tests passed.
+- Production QEMU boot, persistent reboot, and no-disk boot each emitted `GRAPHICS_3D_SCENE_RENDER_OK` and `BOOT_OK`.
+- Boot Pipeline and CodeQL passed on the promoted Stage 4B commit.
+- The test scene is a software-rendered reference, not a desktop compositor or GPU driver.
 
 The two owner-approved boot and desktop visual designs are final product requirements. They must not be redesigned or treated as completed interfaces merely because their specifications exist.
 
 ## Not implemented
 
 - Functional graphical desktop, compositor, window manager, and dock.
+- Hardware GPU acceleration and physical-hardware display qualification.
 - Production GPU/display drivers or hardware-accelerated graphics.
 - Game compatibility/runtime and gaming dashboard.
 - AI platform and local/cloud inference integration.

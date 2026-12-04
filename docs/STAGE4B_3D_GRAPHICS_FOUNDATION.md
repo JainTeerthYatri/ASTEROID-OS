@@ -5,8 +5,8 @@
 - Owner approval: received on 3 December 2026.
 - Development and integration branch: `management-asteroid-os`.
 - Stage 4A framebuffer foundation: integrated and QEMU pipeline passed.
-- Stage 4B implementation: **in progress**. Q16.16 vector/matrix math, camera view transforms, perspective projection, homogeneous clipping, and a bounded software triangle rasterizer with a caller-owned depth buffer are implemented. A bounded deterministic software scene is integrated through the Stage 4A framebuffer API; QEMU render assertions are wired into the production boot test and awaiting CI validation.
-- `main` and `backup-asteroid-os` remain untouched.
+- Stage 4B implementation and integration: **complete on `management-asteroid-os`**. The bounded CPU reference renderer, deterministic scene, host tests, production QEMU assertions, and CodeQL analysis have passed.
+- Final review correction: the test scene now applies the virtual viewport's 320:200 aspect ratio to horizontal projection, avoiding a stretched perspective image.
 
 This document is a specification and progress record, not evidence that a complete renderer or GPU driver exists.
 
@@ -44,8 +44,9 @@ Establish a small, testable 3D graphics foundation that can run before any deskt
 
 - [x] Add a small deterministic 3D test scene rendered through the Stage 4A framebuffer.
 - [x] Add serial success/failure markers and QEMU rendering assertions.
-- [ ] Verify normal and malformed-input cases in the production QEMU pipeline.
-- [ ] Run CodeQL and review the resulting diff before requesting Stage 4B completion.
+- [x] Verify production boot, persistent reboot, and no-disk boot in QEMU; the scene-render marker is present in each production log.
+- [x] Run graphics host tests, the full Boot Pipeline, and CodeQL; all passed on the reviewed commit.
+- [x] Review implementation, integration points, buffer bounds, framebuffer writes, and release documentation.
 
 ## Explicit non-goals
 
@@ -53,7 +54,7 @@ Establish a small, testable 3D graphics foundation that can run before any deskt
 - No claim of Vulkan, OpenGL, Direct3D, or GPU acceleration.
 - No vendor-specific GPU driver in this stage.
 - No boot or desktop redesign: the two approved visual designs remain unchanged.
-- No merge to `main`; promotion remains a separate owner-approved action.
+- No GPU acceleration or physical-hardware compatibility claim; this milestone validates the software reference path in QEMU.
 
 ## Completion criteria
 

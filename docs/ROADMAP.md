@@ -1,7 +1,7 @@
 # ASTEROID OS roadmap
 
 **Development branch:** `management-asteroid-os`  
-**Current verified position:** Stage 4A complete; Stage 4B approved and awaiting implementation.
+**Current verified position:** Stage 4A and Stage 4B complete; Stage 5 not started.
 
 ## Stage 0 — Repository foundation
 - [x] Establish project repository and source layout
@@ -47,13 +47,15 @@
 - [x] Integrate into management branch and pass the integrated QEMU Boot Pipeline
 
 ### Stage 4B — 3D Graphics Foundation
-- [ ] Define graphics types and coordinate conventions
-- [ ] Implement and test vector/matrix primitives
-- [ ] Implement camera transform, projection, and clipping rules
-- [ ] Add bounded CPU triangle rasterizer and depth buffer
-- [ ] Render deterministic 3D test scene through Stage 4A framebuffer
-- [ ] Add serial markers and malformed/boundary tests
-- [ ] Pass QEMU pipeline, CI, CodeQL, and code review
+- [x] Define graphics types and coordinate conventions
+- [x] Implement and test vector/matrix primitives
+- [x] Implement camera transform, projection, and clipping rules
+- [x] Add bounded CPU triangle rasterizer and depth buffer
+- [x] Render deterministic 3D test scene through Stage 4A framebuffer
+- [x] Add serial markers and malformed/boundary tests
+- [x] Pass production QEMU boot/reboot/no-disk pipeline, CI, CodeQL, and final code review
+
+Stage 4B validates the software-rendered reference path only. Hardware GPU drivers, physical display qualification, and the desktop compositor remain future work.
 
 ### Later graphics work (not started)
 - [ ] Display/input/USB/audio hardware support
