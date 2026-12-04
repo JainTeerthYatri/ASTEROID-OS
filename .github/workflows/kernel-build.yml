@@ -63,6 +63,12 @@ jobs:
             -o build/compositor-surface-test
           build/compositor-surface-test
 
+      - name: Run checked user-address arithmetic tests
+        run: |
+          x86_64-linux-gnu-gcc -std=gnu11 -O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer -Wall -Wextra -Werror -Ikernel/include \
+            tests/user_range_test.c -o build/user-range-test
+          build/user-range-test
+
       - name: Build production kernel
         run: make -f kernel/Makefile CC=x86_64-linux-gnu-gcc LD=x86_64-linux-gnu-ld
 
