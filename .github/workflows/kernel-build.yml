@@ -44,17 +44,24 @@ jobs:
 
       - name: Run graphics camera, projection, and triangle-clipping tests
         run: |
-          x86_64-linux-gnu-gcc -std=gnu11 -O2 -Wall -Wextra -Werror -Ikernel/include \
+          x86_64-linux-gnu-gcc -std=gnu11 -O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer -Wall -Wextra -Werror -Ikernel/include \
             tests/graphics_pipeline_test.c kernel/mm/graphics_math.c kernel/mm/graphics_pipeline.c \
             -o build/graphics-pipeline-test
           build/graphics-pipeline-test
 
       - name: Run bounded software triangle rasterizer tests
         run: |
-          x86_64-linux-gnu-gcc -std=gnu11 -O2 -Wall -Wextra -Werror -Ikernel/include \
+          x86_64-linux-gnu-gcc -std=gnu11 -O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer -Wall -Wextra -Werror -Ikernel/include \
             tests/graphics_rasterizer_test.c kernel/mm/graphics_rasterizer.c \
             -o build/graphics-rasterizer-test
           build/graphics-rasterizer-test
+
+      - name: Run bounded 2D compositor surface tests
+        run: |
+          x86_64-linux-gnu-gcc -DASTEROID_KEYBOARD_TESTING -DASTEROID_MOUSE_TESTING -std=gnu11 -O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer -Wall -Wextra -Werror -Ikernel/include -Ikernel/limine-protocol/include \
+            tests/compositor_surface_test.c kernel/arch/x86_64/keyboard.c kernel/arch/x86_64/mouse.c kernel/mm/compositor.c kernel/mm/framebuffer.c \
+            -o build/compositor-surface-test
+          build/compositor-surface-test
 
       - name: Build production kernel
         run: make -f kernel/Makefile CC=x86_64-linux-gnu-gcc LD=x86_64-linux-gnu-ld
@@ -176,6 +183,7 @@ jobs:
             grep -q "ASTEROID OS: VFS_ELF_EXECUTION_OK" "$log"
             if [ "$label" = "production" ]; then
               grep -q "ASTEROID OS: FRAMEBUFFER_SELF_TEST_OK" "$log"
+              grep -q "ASTEROID OS: COMPOSITOR_POINTER_ROUTING_OK" "$log"
               grep -q "ASTEROID OS: GRAPHICS_MATH_SELF_TEST_OK" "$log"
               grep -q "ASTEROID OS: GRAPHICS_3D_SCENE_RENDER_OK" "$log"
               grep -q "ASTEROID OS: USER_SHELL_SELF_TEST_OK" "$log"

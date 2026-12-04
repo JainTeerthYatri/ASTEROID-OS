@@ -22,4 +22,7 @@ bool asteroid_persistfs_read(const char *path, uint64_t offset,
                              void *buffer, size_t capacity, size_t *read_out);
 bool asteroid_persistfs_delete(const char *path);
 bool asteroid_persistfs_is_mounted(void);
+/* Last metadata-commit failure: 0=none, 1=precondition, 2=table write,
+   3=table flush, 4=superblock write, 5=superblock flush. */
+uint32_t asteroid_persistfs_last_error(void);
 #endif

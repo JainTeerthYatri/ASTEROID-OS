@@ -11,6 +11,8 @@
 
 **Stage 4B — 3D Graphics Foundation: COMPLETE (QEMU/software-reference scope).** Fixed-point math, camera/projection, clipping, bounded triangle rasterization, depth buffering, and a deterministic scene are integrated. Host tests, production QEMU boot/reboot/no-disk assertions, CI, CodeQL, and final source review passed. The scene uses aspect-correct projection for its 320×200 software target.
 
+**Stage 4C — 2D Compositor Foundation: COMPLETE (foundation scope).** Bounded alpha-composited surfaces, layer ordering, damage tracking, keyboard focus, pointer hit-testing/callback routing, PS/2 mouse initialization/IRQ12 packet queue, host tests, and a QEMU compositor pointer-routing self-test are integrated. Boot Pipeline run `47284251114` and CodeQL run `47284251141` passed on commit `1b9562261041c062fcf05ecf1bab952835ffe1e8`. This does not instantiate a live desktop, window manager, or dock.
+
 ## Verified implemented capabilities
 
 - Limine boot and kernel initialization; QEMU bootable ISO pipeline.
@@ -21,6 +23,7 @@
 - Prototype primary-master ATA PIO LBA28 block device and writable ASTFS persistent store, exercised using a dedicated QEMU virtual disk.
 - Initial Ring 3 serial-console shell.
 - Stage 4A validated Limine RGB framebuffer API: 24/32-bit output, bounds-checked pixel writes, clipped rectangles, clear operation, and framebuffer self-tests.
+- Stage 4C bounded 2D compositor: alpha blending, clipping, layer z-order, damage regions, keyboard focus, pointer routing, and PS/2 mouse input foundation. Host and production QEMU self-tests pass.
 
 ## Stage 4A validation
 
@@ -39,7 +42,7 @@ The two owner-approved boot and desktop visual designs are final product require
 
 ## Not implemented
 
-- Functional graphical desktop, compositor, window manager, and dock.
+- Live graphical desktop session, window manager, and dock (the compositor/input foundation is complete, but is not yet instantiated as the desktop).
 - Hardware GPU acceleration and physical-hardware display qualification.
 - Production GPU/display drivers or hardware-accelerated graphics.
 - Game compatibility/runtime and gaming dashboard.
