@@ -2,7 +2,7 @@
 
 **Status:** COMPLETE — implementation, threat model, regression coverage, Boot Pipeline, and CodeQL are verified on the management branch.  
 **Development branch:** `management-asteroid-os`  
-**Promotion policy:** Stage 4D remains on the management branch until the complete revised Stage 4 (4D–4G) is finished and approved for promotion.
+**Promotion policy:** Stage 4D was promoted together with Stage 4E through PR #41 after its implementation and regression checks passed. Stages 4F and 4G remain subsequent development stages.
 
 ## Objective
 
@@ -131,7 +131,7 @@ The production, divide-by-zero, and invalid-opcode QEMU images exercise the kern
 
 ## Out of scope
 
-Networking/TCP/IP/packet filtering and a live firewall (Stage 4F); general driver framework (Stage 4E); physical firmware configuration and secure-boot enrollment. No claim of total security or immunity from unknown vulnerabilities.
+Networking/TCP/IP/packet filtering and a live firewall (Stage 4F); physical firmware configuration and secure-boot enrollment. The general driver framework is covered by the subsequent Stage 4E foundation. No claim of total security or immunity from unknown vulnerabilities.
 
 ## Completion evidence
 
