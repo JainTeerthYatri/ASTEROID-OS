@@ -4,8 +4,11 @@
 #include <limine.h>
 #include <asteroid/compositor.h>
 #include <asteroid/keyboard.h>
+#include <asteroid/mouse.h>
 
 typedef struct { uint32_t calls; uint32_t layer; asteroid_key_event_t event; } key_capture_t;
+typedef struct { uint32_t calls, layer; asteroid_pointer_event_t event; } pointer_capture_t;
+static void capture_pointer(uint32_t layer,const asteroid_pointer_event_t *event,void *context){pointer_capture_t *c=context;assert(c&&event);c->calls++;c->layer=layer;c->event=*event;}
 static void capture_key(uint32_t layer, const asteroid_key_event_t *event, void *context) {
     key_capture_t *capture = context;
     assert(capture != NULL && event != NULL);
@@ -63,6 +66,15 @@ int main(void) {
     assert(asteroid_compositor_take_damage(&compositor, &damage, &full_redraw));
     assert(!full_redraw && damage.x == 1 && damage.y == 1 && damage.width == 1 && damage.height == 1);
     assert(asteroid_compositor_add_layer(&compositor, 2, &blue_surface, 1, 1));
+    pointer_capture_t pointer_capture = {0};
+    assert(asteroid_compositor_set_pointer_handler(&compositor, 2, capture_pointer, &pointer_capture));
+    assert(asteroid_compositor_hit_test(&compositor, 1, 1) == 2U);
+    assert(asteroid_compositor_hit_test(&compositor, 0, 0) == 0U);
+    asteroid_pointer_event_t pointer_event = {1, 1, 1, -1, 1};
+    assert(asteroid_compositor_dispatch_pointer(&compositor, &pointer_event));
+    assert(pointer_capture.calls == 1U && pointer_capture.layer == 2U);
+    assert(pointer_capture.event.x == 0 && pointer_capture.event.y == 0);
+    assert(asteroid_compositor_focused_layer(&compositor) == 2U);
     assert(asteroid_compositor_focus_layer(&compositor, 2));
     assert(asteroid_compositor_focused_layer(&compositor) == 2);
     asteroid_keyboard_decoder_reset();
@@ -116,6 +128,10 @@ int main(void) {
     assert(!asteroid_compositor_dispatch_key(&compositor, &event));
     assert(capture.calls == 1);
     assert(!asteroid_compositor_focus_layer(&compositor, 2));
+    assert(asteroid_compositor_hit_test(&compositor, 1, 1) == 1U);
+    pointer_event = (asteroid_pointer_event_t){0, 0, 0, 0, 1};
+    assert(!asteroid_compositor_dispatch_pointer(&compositor, &pointer_event));
+    assert(asteroid_compositor_focused_layer(&compositor) == 0U);
     assert(asteroid_framebuffer_clear(&fb, 0, 0, 0));
     assert(asteroid_compositor_render(&compositor, &fb));
     assert(read_pixel(pixels + (1U * 4U + 1U) * 4U) == 0x00FF0000U);
@@ -152,6 +168,18 @@ int main(void) {
     assert(compositor.count == ASTEROID_COMPOSITOR_MAX_LAYERS);
     assert(!asteroid_compositor_add_layer(&compositor, 24,
                                           &red_surface, 0, 0));
+    asteroid_mouse_decoder_t mouse_decoder = {.x = 50, .y = 40};
+    asteroid_pointer_event_t mouse_event;
+    assert(!asteroid_mouse_decode_byte(&mouse_decoder, 0x00U, 100U, 80U, &mouse_event));
+    assert(!asteroid_mouse_decode_byte(&mouse_decoder, 0x09U, 100U, 80U, &mouse_event));
+    assert(!asteroid_mouse_decode_byte(&mouse_decoder, 0x05U, 100U, 80U, &mouse_event));
+    assert(asteroid_mouse_decode_byte(&mouse_decoder, 0xFEU, 100U, 80U, &mouse_event));
+    assert(mouse_event.x == 49 && mouse_event.y == 39 && mouse_event.buttons == 1U);
+    mouse_decoder.x = 0; mouse_decoder.y = 0; mouse_decoder.packet_index = 0;
+    assert(!asteroid_mouse_decode_byte(&mouse_decoder, 0x28U, 100U, 80U, &mouse_event));
+    assert(!asteroid_mouse_decode_byte(&mouse_decoder, 0xFFU, 100U, 80U, &mouse_event));
+    assert(asteroid_mouse_decode_byte(&mouse_decoder, 0xFFU, 100U, 80U, &mouse_event));
+    assert(mouse_event.x == 0 && mouse_event.y == 0);
     puts("COMPOSITOR_LAYER_TESTS_OK");
     return 0;
 }
