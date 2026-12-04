@@ -22,6 +22,21 @@ int main(void) {
     assert(asteroid_framebuffer_init(&fb, &fake));
     assert(asteroid_framebuffer_clear(&fb, 0, 0, 0));
 
+    const uint32_t alpha_pixels[] = {
+        0x00FF0000U, 0xFFFF0000U,
+        0x8000FF00U, 0xFF000000U
+    };
+    asteroid_ui_surface_t alpha_surface = {alpha_pixels, 2, 2, 2};
+    assert(asteroid_framebuffer_clear(&fb, 0, 0, 255));
+    assert(asteroid_compositor_blit(&fb, &alpha_surface, 1, 1));
+    assert(read_pixel(pixels + (1U * 4U + 1U) * 4U) == 0x000000FFU);
+    assert(read_pixel(pixels + (1U * 4U + 2U) * 4U) == 0x00FF0000U);
+    assert(read_pixel(pixels + (2U * 4U + 1U) * 4U) == 0x0000807FU);
+    assert(read_pixel(pixels + (2U * 4U + 2U) * 4U) == 0x00000000U);
+    assert(asteroid_compositor_blit(&fb, &alpha_surface, -1, -1));
+    assert(!asteroid_compositor_blit(&fb, &(asteroid_ui_surface_t){alpha_pixels, 2, 2, 1}, 0, 0));
+    assert(asteroid_compositor_blit(&fb, &alpha_surface, 99, 99));
+
     const uint32_t red[] = {0xFFFF0000U};
     const uint32_t blue[] = {0xFF0000FFU};
     const uint32_t transparent[] = {0x0000FF00U};
@@ -63,6 +78,12 @@ int main(void) {
     asteroid_ui_surface_t invalid = {red, (uint64_t)INT32_MAX + 1U, 1, (uint64_t)INT32_MAX + 1U};
     assert(!asteroid_compositor_add_layer(&compositor, 4, &invalid, 0, 0));
 
+    for (uint32_t id = 10; id < 24; ++id)
+        assert(asteroid_compositor_add_layer(&compositor, id,
+                                             &red_surface, 0, 0));
+    assert(compositor.count == ASTEROID_COMPOSITOR_MAX_LAYERS);
+    assert(!asteroid_compositor_add_layer(&compositor, 24,
+                                          &red_surface, 0, 0));
     puts("COMPOSITOR_LAYER_TESTS_OK");
     return 0;
 }
