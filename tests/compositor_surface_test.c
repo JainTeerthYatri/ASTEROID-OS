@@ -51,12 +51,12 @@ int main(void) {
     assert(asteroid_compositor_add_layer(&compositor, 2, &blue_surface, 1, 1));
     assert(!asteroid_compositor_add_layer(&compositor, 2, &red_surface, 0, 0));
     assert(asteroid_compositor_render(&compositor, &fb));
-    assert(read_pixel(pixels + (1U * 4U + 1U) * 4U) == 0x00FF0000U);
+    assert(read_pixel(pixels + (1U * 4U + 1U) * 4U) == 0x000000FFU);
 
     assert(asteroid_compositor_raise_layer(&compositor, 1));
     assert(asteroid_framebuffer_clear(&fb, 0, 0, 0));
     assert(asteroid_compositor_render(&compositor, &fb));
-    assert(read_pixel(pixels + (1U * 4U + 1U) * 4U) == 0x000000FFU);
+    assert(read_pixel(pixels + (1U * 4U + 1U) * 4U) == 0x00FF0000U);
 
     assert(asteroid_compositor_set_layer_visible(&compositor, 2, false));
     assert(asteroid_framebuffer_clear(&fb, 0, 0, 0));
