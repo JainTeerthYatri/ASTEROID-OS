@@ -768,9 +768,9 @@ void kmain(void) {
         pointer_height = (uint32_t)framebuffer_request.response->framebuffers[0]->height;
     }
     if (asteroid_mouse_init(pointer_width, pointer_height))
-        asteroid_serial_write("ASTEROID OS: PS2_MOUSE_INIT_OK\\r\\n");
+        asteroid_serial_write("ASTEROID OS: PS2_MOUSE_INIT_OK\r\n");
     else
-        asteroid_serial_write("ASTEROID OS: PS2_MOUSE_UNAVAILABLE_OK\\r\\n");
+        asteroid_serial_write("ASTEROID OS: PS2_MOUSE_UNAVAILABLE_OK\r\n");
 
     /* Isolate IDT/stub/dispatcher from physical PIT/PIC delivery. */
     uint64_t software_start = asteroid_timer_ticks();
