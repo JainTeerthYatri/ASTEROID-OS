@@ -46,6 +46,7 @@ static uint8_t metadata_table[ASTFS_TABLE_SECTORS * ASTEROID_BLOCK_SECTOR_SIZE];
 static bool mounted;
 static uint32_t active_copy;
 static uint32_t active_generation;
+static uint32_t last_persist_error;
 
 static void zero_bytes(void *memory, size_t size) {
     uint8_t *p = (uint8_t *)memory;
@@ -90,16 +91,26 @@ static int find_entry(const char *path) {
 }
 static bool persist_table(void) {
     astfs_super_t super;
+    last_persist_error = 0U;
     if (disk == NULL || disk->write_sectors == NULL || disk->flush == NULL ||
-        active_generation == UINT32_MAX) return false;
+        active_generation == UINT32_MAX) {
+        last_persist_error = 1U;
+        return false;
+    }
     uint32_t target = active_copy ^ 1U;
     uint32_t table_lba = target == 0U ? ASTFS_TABLE_A_LBA : ASTFS_TABLE_B_LBA;
     uint32_t super_lba = target == 0U ? ASTFS_SUPER_A_LBA : ASTFS_SUPER_B_LBA;
     copy_bytes(metadata_table, entries, sizeof(entries));
     /* Write and flush the inactive metadata copy before publishing its
        superblock. The previously committed copy remains mountable on failure. */
-    if (!disk->write_sectors(disk, table_lba, ASTFS_TABLE_SECTORS, metadata_table) ||
-        !disk->flush(disk)) return false;
+    if (!disk->write_sectors(disk, table_lba, ASTFS_TABLE_SECTORS, metadata_table)) {
+        last_persist_error = 2U;
+        return false;
+    }
+    if (!disk->flush(disk)) {
+        last_persist_error = 3U;
+        return false;
+    }
     zero_bytes(&super, sizeof(super));
     super.magic = ASTFS_MAGIC;
     super.version = ASTFS_VERSION;
@@ -109,8 +120,14 @@ static bool persist_table(void) {
     super.table_checksum = checksum(metadata_table, sizeof(metadata_table));
     super.generation = active_generation + 1U;
     super.table_lba = table_lba;
-    if (!disk->write_sectors(disk, super_lba, 1, &super) || !disk->flush(disk))
+    if (!disk->write_sectors(disk, super_lba, 1, &super)) {
+        last_persist_error = 4U;
         return false;
+    }
+    if (!disk->flush(disk)) {
+        last_persist_error = 5U;
+        return false;
+    }
     active_copy = target;
     active_generation = super.generation;
     return true;
@@ -332,3 +349,4 @@ bool asteroid_persistfs_delete(const char *path) {
     return true;
 }
 bool asteroid_persistfs_is_mounted(void) { return mounted; }
+uint32_t asteroid_persistfs_last_error(void) { return last_persist_error; }

@@ -3,6 +3,7 @@
 #include <asteroid/arch.h>
 #include <asteroid/timer.h>
 #include <asteroid/keyboard.h>
+#include <asteroid/mouse.h>
 #include <asteroid/scheduler.h>
 #include <asteroid/syscall.h>
 #include <asteroid/process.h>
@@ -39,6 +40,7 @@ static struct idt_entry idt[256] __attribute__((aligned(16)));
 extern void asteroid_gdt_load(const struct gdt_pointer *pointer);
 extern void asteroid_isr_stub_table(void);
 extern void asteroid_isr128(void);
+extern void asteroid_isr44(void);
 extern void asteroid_user_return_trampoline(void);
 
 static void gdt_set_tss(uint64_t base, uint32_t limit) {
@@ -96,6 +98,7 @@ void asteroid_idt_init(void) {
     for (uint16_t vector = 0; vector < 34; vector++) {
         idt_set_gate((uint8_t)vector, stubs[vector]);
     }
+    idt_set_gate(44, (uintptr_t)asteroid_isr44);
     idt_set_gate(128, (uintptr_t)asteroid_isr128);
     idt[128].type_attributes = 0xEE;
 
@@ -198,6 +201,10 @@ void asteroid_exception_dispatch(struct interrupt_frame *frame) {
     }
     if (frame->vector == 33) {
         asteroid_keyboard_interrupt();
+        return;
+    }
+    if (frame->vector == 44) {
+        asteroid_mouse_interrupt();
         return;
     }
     if (frame->vector == 128) {

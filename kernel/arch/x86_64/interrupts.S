@@ -72,6 +72,17 @@ ISR_ERR   30
 ISR_NOERR 31
 ISR_NOERR 32
 ISR_NOERR 33
+ISR_NOERR 34
+ISR_NOERR 35
+ISR_NOERR 36
+ISR_NOERR 37
+ISR_NOERR 38
+ISR_NOERR 39
+ISR_NOERR 40
+ISR_NOERR 41
+ISR_NOERR 42
+ISR_NOERR 43
+ISR_NOERR 44
 ISR_NOERR 128
 
 .type asteroid_isr_common, @function
@@ -156,6 +167,17 @@ asteroid_isr_stub_table:
     .quad asteroid_isr31
     .quad asteroid_isr32
     .quad asteroid_isr33
+    .quad asteroid_isr34
+    .quad asteroid_isr35
+    .quad asteroid_isr36
+    .quad asteroid_isr37
+    .quad asteroid_isr38
+    .quad asteroid_isr39
+    .quad asteroid_isr40
+    .quad asteroid_isr41
+    .quad asteroid_isr42
+    .quad asteroid_isr43
+    .quad asteroid_isr44
 
 .section .text
 .code64

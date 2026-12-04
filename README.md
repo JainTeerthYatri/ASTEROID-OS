@@ -2,27 +2,27 @@
 
 **MORE POWER. LESS OVERHEAD.**
 
-ASTEROID OS is an independent experimental x86-64 operating system, written in C and x86-64 Assembly. Its long-term goals include a lightweight desktop, gaming support, and AI tools.
+ASTEROID OS is an experimental x86-64 operating system written in C and x86-64 Assembly.
 
-## Current project status
+## Verified project position
 
-**Current development branch:** `management-asteroid-os`  
-**Current stage:** Stage 4A — Display Foundation, implemented and integrated.  
-**Next active milestone:** Stage 4B — 3D Graphics Foundation, owner-approved; implementation is pending/in progress only when code work begins.
+**Development branch:** `management-asteroid-os`  
+**Current milestone:** Stages 0–4 (kernel and graphics foundations).
 
-The current repository contains a bootable kernel prototype with:
+The repository includes a Limine-bootable kernel, physical and virtual memory management, interrupt/exception handling, a timer-driven scheduler, isolated Ring 3 processes, syscall dispatch, ELF64 loading, an initramfs VFS, prototype persistent storage, and a Ring 3 serial-console shell.
 
-- Limine boot and kernel initialization
-- Physical and virtual memory management
-- Isolated user processes, static ELF loading, and an initial Ring 3 runtime
-- Read-only initramfs VFS and persistent ASTFS storage through a prototype ATA PIO driver
-- Initial Ring 3 serial-console shell
-- Validated Limine RGB framebuffer driver with 24-bit and 32-bit pixel output, clipping, and framebuffer self-tests
-- Automated QEMU boot/storage/framebuffer checks and CodeQL workflow
+Stage 4 includes:
+- **4A:** validated Limine RGB framebuffer output (24/32-bit), clipped drawing primitives, and framebuffer self-tests.
+- **4B:** fixed-point graphics math, camera/projection/clipping, bounded software triangle rasterization, depth buffering, and a deterministic software-rendered scene.
+- **4C:** bounded alpha-composited surfaces, layer ordering, damage tracking, keyboard focus, pointer routing, and a PS/2 mouse input foundation.
 
-Stage 4A framebuffer foundation is integrated on the management branch. Stage 4B's scope and acceptance criteria are documented, but its 3D math, camera, software triangle/depth renderer, and deterministic 3D scene are **not implemented yet**.
+The Boot Pipeline exercises the boot, memory, scheduler, process, syscall, ELF, VFS, persistent-storage, framebuffer, graphics, compositor, and input self-tests under QEMU. Host-side graphics/compositor tests run with memory/undefined-behavior sanitizers where configured. CodeQL analysis runs separately in GitHub Actions.
 
-**Not implemented yet:** graphical desktop/window manager, the approved final boot and desktop designs as functioning interfaces, production graphics drivers, GPU acceleration, game compatibility layer, and AI platform. These remain future goals; do not describe them as working features.
+## Explicitly not implemented
+
+This milestone is **not** a complete consumer desktop OS. It does not yet provide a live graphical desktop/window manager/dock, hardware GPU acceleration, production display or general-purpose hardware drivers, game compatibility/runtime, or the AI platform. Physical hardware qualification has not been established.
+
+The ATA PIO LBA28 driver and ASTFS are prototypes validated against a QEMU virtual disk. Do not use them on disks containing personal data. Safe physical-device identification, partition discovery, explicit format authorization, and hardware qualification are prerequisites for real-disk support.
 
 ## Project targets
 
@@ -32,30 +32,27 @@ Stage 4A framebuffer foundation is integrated on the management branch. Stage 4B
 - Minimum hardware target: 8 GB RAM and 64 GB storage
 - Maximum base-installation target: 12 GB
 
-These are engineering targets, not measured guarantees.
+These are engineering targets, not measured guarantees or current benchmarks.
 
 ## Repository guide
 
-- `kernel/` — kernel, memory, process, storage, and display foundation
+- `kernel/` — kernel, memory, process, storage, display, graphics, and input foundations
 - `boot/` — boot configuration
-- `tests/` — kernel and user-mode tests
-- `docs/` — project status, roadmap, build steps, and stage specifications
-- `.github/workflows/` — automated checks
+- `rootfs/` — initial user-space files
+- `tests/` — host-side and user-mode tests
+- `docs/` — roadmap, status, build instructions, and stage specifications
+- `.github/workflows/` — automated build, QEMU, and CodeQL checks
 
 ## Development workflow
 
-- Ongoing work and integration happen directly on `management-asteroid-os`.
-- `main` is the stable/release branch and must not be changed without explicit owner approval.
-- `backup-asteroid-os` is a protected historical backup and must remain untouched.
-- Do not create stage-specific branches or PRs unless the owner explicitly changes this workflow.
+- Ongoing integration occurs on `management-asteroid-os`.
+- `main` is the stable branch; promote only after stage-wide verification and review.
+- `backup-asteroid-os` is the stable backup and should be synchronized after a promotion.
+- Read [Project Status](docs/PROJECT_STATUS.md), [Roadmap](docs/ROADMAP.md), and [Build Guide](docs/BUILD.md) before making stage claims.
 
 ## Start here
 
-1. Read [Project Status](docs/PROJECT_STATUS.md) for the verified current state.
-2. Read [Roadmap](docs/ROADMAP.md) for stage completion.
-3. Read [Build Guide](docs/BUILD.md) to build and test the OS.
-4. Read the relevant Stage document before changing a subsystem.
-
-## Safety note
-
-The current ATA driver is a prototype, not a general-purpose physical-disk driver. Do not use it on a disk containing personal data. ASTFS has guardrails, but safe device selection, explicit format authorization, partition discovery, and hardware qualification are still required before physical-disk use.
+1. [Project Status](docs/PROJECT_STATUS.md)
+2. [Roadmap](docs/ROADMAP.md)
+3. [Build Guide](docs/BUILD.md)
+4. Relevant stage specification under `docs/`
