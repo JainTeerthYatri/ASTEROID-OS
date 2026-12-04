@@ -35,6 +35,7 @@ typedef struct {
 typedef struct {
     asteroid_compositor_layer_t layers[ASTEROID_COMPOSITOR_MAX_LAYERS];
     uint32_t count;
+    uint32_t focused_layer_id;
     asteroid_compositor_damage_t damage[ASTEROID_COMPOSITOR_MAX_DAMAGE];
     uint32_t damage_count;
     bool full_damage;
@@ -60,6 +61,9 @@ bool asteroid_compositor_set_layer_visible(asteroid_compositor_t *compositor,
                                            uint32_t id, bool visible);
 bool asteroid_compositor_raise_layer(asteroid_compositor_t *compositor,
                                      uint32_t id);
+bool asteroid_compositor_focus_layer(asteroid_compositor_t *compositor,
+                                     uint32_t id);
+uint32_t asteroid_compositor_focused_layer(const asteroid_compositor_t *compositor);
 bool asteroid_compositor_take_damage(asteroid_compositor_t *compositor,
                                      asteroid_compositor_damage_t *damage,
                                      bool *full_redraw);

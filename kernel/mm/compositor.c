@@ -87,6 +87,7 @@ bool asteroid_compositor_blit(asteroid_framebuffer_t *destination,
 bool asteroid_compositor_init(asteroid_compositor_t *compositor) {
     if (compositor == NULL) return false;
     compositor->count = 0;
+    compositor->focused_layer_id = 0U;
     compositor->damage_count = 0;
     compositor->full_damage = true;
     compositor->initialized = true;
@@ -172,6 +173,7 @@ bool asteroid_compositor_remove_layer(asteroid_compositor_t *compositor,
     int32_t index = find_layer(compositor, id);
     if (index < 0) return false;
     damage_layer(compositor, &compositor->layers[index]);
+    if (compositor->focused_layer_id == id) compositor->focused_layer_id = 0U;
     for (uint32_t i = (uint32_t)index; i + 1U < compositor->count; ++i)
         compositor->layers[i] = compositor->layers[i + 1U];
     --compositor->count;
@@ -197,6 +199,8 @@ bool asteroid_compositor_set_layer_visible(asteroid_compositor_t *compositor,
     if (index < 0) return false;
     damage_layer(compositor, &compositor->layers[index]);
     compositor->layers[index].visible = visible;
+    if (!visible && compositor->focused_layer_id == id)
+        compositor->focused_layer_id = 0U;
     damage_layer(compositor, &compositor->layers[index]);
     return true;
 }
@@ -216,6 +220,24 @@ bool asteroid_compositor_raise_layer(asteroid_compositor_t *compositor,
         compositor->layers[i] = compositor->layers[i + 1U];
     compositor->layers[compositor->count - 1U] = selected;
     return true;
+}
+
+bool asteroid_compositor_focus_layer(asteroid_compositor_t *compositor,
+                                     uint32_t id) {
+    if (compositor == NULL || !compositor->initialized) return false;
+    if (id == 0U) {
+        compositor->focused_layer_id = 0U;
+        return true;
+    }
+    int32_t index = find_layer(compositor, id);
+    if (index < 0 || !compositor->layers[index].visible) return false;
+    compositor->focused_layer_id = id;
+    return true;
+}
+
+uint32_t asteroid_compositor_focused_layer(const asteroid_compositor_t *compositor) {
+    if (compositor == NULL || !compositor->initialized) return 0U;
+    return compositor->focused_layer_id;
 }
 
 bool asteroid_compositor_take_damage(asteroid_compositor_t *compositor,

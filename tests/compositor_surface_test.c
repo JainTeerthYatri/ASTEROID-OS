@@ -55,6 +55,9 @@ int main(void) {
     assert(asteroid_compositor_take_damage(&compositor, &damage, &full_redraw));
     assert(!full_redraw && damage.x == 1 && damage.y == 1 && damage.width == 1 && damage.height == 1);
     assert(asteroid_compositor_add_layer(&compositor, 2, &blue_surface, 1, 1));
+    assert(asteroid_compositor_focus_layer(&compositor, 2));
+    assert(asteroid_compositor_focused_layer(&compositor) == 2);
+    assert(!asteroid_compositor_focus_layer(&compositor, 99));
     assert(!asteroid_compositor_add_layer(&compositor, 2, &red_surface, 0, 0));
     assert(asteroid_compositor_render(&compositor, &fb));
     assert(read_pixel(pixels + (1U * 4U + 1U) * 4U) == 0x000000FFU);
@@ -65,6 +68,8 @@ int main(void) {
     assert(read_pixel(pixels + (1U * 4U + 1U) * 4U) == 0x00FF0000U);
 
     assert(asteroid_compositor_set_layer_visible(&compositor, 2, false));
+    assert(asteroid_compositor_focused_layer(&compositor) == 0);
+    assert(!asteroid_compositor_focus_layer(&compositor, 2));
     assert(asteroid_framebuffer_clear(&fb, 0, 0, 0));
     assert(asteroid_compositor_render(&compositor, &fb));
     assert(read_pixel(pixels + (1U * 4U + 1U) * 4U) == 0x00FF0000U);
@@ -80,7 +85,9 @@ int main(void) {
     assert(asteroid_framebuffer_clear(&fb, 0, 0, 0));
     assert(asteroid_compositor_render(&compositor, &fb));
     assert(read_pixel(pixels + (3U * 4U + 3U) * 4U) == 0x00FF0000U);
+    assert(asteroid_compositor_focus_layer(&compositor, 1));
     assert(asteroid_compositor_remove_layer(&compositor, 1));
+    assert(asteroid_compositor_focused_layer(&compositor) == 0);
     assert(!asteroid_compositor_remove_layer(&compositor, 1));
 
     assert(asteroid_compositor_add_layer(&compositor, 3,
