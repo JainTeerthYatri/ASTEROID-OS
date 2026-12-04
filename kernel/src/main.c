@@ -1366,10 +1366,10 @@ void kmain(void) {
     asteroid_serial_write("ASTEROID OS: FRAMEBUFFER_SELF_TEST_OK\r\n");
 
     if (!graphics_math_self_test()) {
-        asteroid_serial_write("ASTEROID OS: GRAPHICS_MATH_SELF_TEST_FAILED\\r\\n");
+        asteroid_serial_write("ASTEROID OS: GRAPHICS_MATH_SELF_TEST_FAILED\r\n");
         halt_forever();
     }
-    asteroid_serial_write("ASTEROID OS: GRAPHICS_MATH_SELF_TEST_OK\\r\\n");
+    asteroid_serial_write("ASTEROID OS: GRAPHICS_MATH_SELF_TEST_OK\r\n");
 
     if (framebuffer_request.response != NULL &&
         framebuffer_request.response->framebuffer_count > 0 &&
