@@ -196,6 +196,20 @@ bool asteroid_pmm_free_page(void *virtual_address) {
     return true;
 }
 
+bool asteroid_pmm_virtual_to_physical(const void *virtual_address,
+                                             uint64_t *physical_address) {
+    if (!initialized || virtual_address == NULL || physical_address == NULL)
+        return false;
+    uint64_t address = (uint64_t)(uintptr_t)virtual_address;
+    if (address < direct_map_offset) return false;
+    uint64_t physical = address - direct_map_offset;
+    if (physical >= highest_page * ASTEROID_PAGE_SIZE) return false;
+    uint64_t page = physical >> PAGE_SHIFT;
+    if (page == 0U || page >= highest_page || !bitmap_test(page)) return false;
+    *physical_address = physical;
+    return true;
+}
+
 uint64_t asteroid_pmm_total_pages(void) {
     return initialized ? total_page_count : 0;
 }

@@ -140,6 +140,7 @@ bool asteroid_persistfs_format(asteroid_block_device_t *device) {
         device->sector_count > UINT32_MAX) return false;
     disk = device;
     mounted = false;
+    last_persist_error = 0U;
 
     /* Refuse to format a disk whose reserved area contains any data. This
        prevents an automatic format attempt from overwriting an MBR, GPT
@@ -147,16 +148,30 @@ bool asteroid_persistfs_format(asteroid_block_device_t *device) {
        existing/unknown physical disk is not supported by this prototype. */
     uint8_t sector[ASTEROID_BLOCK_SECTOR_SIZE];
     for (uint64_t lba = 0; lba < ASTFS_DATA_LBA; lba++) {
-        if (!disk->read_sectors(disk, lba, 1, sector)) return false;
-        for (size_t i = 0; i < sizeof(sector); i++)
-            if (sector[i] != 0U) return false;
+        if (!disk->read_sectors(disk, lba, 1, sector)) {
+            last_persist_error = 10U;
+            return false;
+        }
+        for (size_t i = 0; i < sizeof(sector); i++) {
+            if (sector[i] != 0U) {
+                last_persist_error = 11U;
+                return false;
+            }
+        }
     }
 
     zero_bytes(entries, sizeof(entries));
     uint8_t blank[ASTEROID_BLOCK_SECTOR_SIZE] = {0};
-    for (uint64_t lba = 0; lba < ASTFS_DATA_LBA; lba++)
-        if (!disk->write_sectors(disk, lba, 1, blank)) return false;
-    if (!disk->flush(disk)) return false;
+    for (uint64_t lba = 0; lba < ASTFS_DATA_LBA; lba++) {
+        if (!disk->write_sectors(disk, lba, 1, blank)) {
+            last_persist_error = 12U;
+            return false;
+        }
+    }
+    if (!disk->flush(disk)) {
+        last_persist_error = 13U;
+        return false;
+    }
     active_copy = 1U;
     active_generation = 0U;
     mounted = true;

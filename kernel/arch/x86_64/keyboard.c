@@ -222,3 +222,11 @@ bool asteroid_keyboard_read_char(char *character) {
     }
     return false;
 }
+
+void asteroid_keyboard_shutdown(void) {
+    uint8_t mask = inb(PIC1_DATA);
+    outb(PIC1_DATA, (uint8_t)(mask | 0x02U));
+    (void)controller_command(0xADU);
+    read_index = 0U;
+    write_index = 0U;
+}

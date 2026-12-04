@@ -20,6 +20,9 @@
 #include <asteroid/framebuffer.h>
 #include <asteroid/graphics_math.h>
 #include <asteroid/graphics_scene.h>
+#include <asteroid/driver.h>
+#include <asteroid/pci.h>
+#include <asteroid/e1000.h>
 
 extern void asteroid_enter_user_mode(uintptr_t user_rip, uintptr_t user_rsp,
                                       uintptr_t *saved_kernel_rsp);
@@ -338,6 +341,134 @@ static bool compositor_pointer_self_test(void) {
 
 static asteroid_framebuffer_t boot_framebuffer;
 
+typedef struct {
+    uint32_t width;
+    uint32_t height;
+} mouse_driver_context_t;
+
+typedef struct {
+    asteroid_framebuffer_t *target;
+    const struct limine_framebuffer *source;
+} framebuffer_driver_context_t;
+
+typedef struct {
+    asteroid_pci_device_t device;
+    asteroid_pci_bar_t bar;
+} e1000_driver_context_t;
+
+static uint32_t driver_timer_frequency = ASTEROID_TIMER_HZ;
+static mouse_driver_context_t mouse_driver_context;
+static framebuffer_driver_context_t framebuffer_driver_context;
+static e1000_driver_context_t e1000_driver_context;
+static asteroid_driver_resource_t e1000_driver_resources[1];
+
+static const asteroid_driver_resource_t timer_driver_resources[] = {
+    { ASTEROID_DRIVER_RESOURCE_IO_PORT, 0x40U, 4U, 0U },
+    { ASTEROID_DRIVER_RESOURCE_IO_PORT, 0x20U, 2U, ASTEROID_DRIVER_RESOURCE_SHARED },
+    { ASTEROID_DRIVER_RESOURCE_IO_PORT, 0xA0U, 2U, ASTEROID_DRIVER_RESOURCE_SHARED },
+    { ASTEROID_DRIVER_RESOURCE_IRQ, 0U, 1U, 0U }
+};
+
+static const asteroid_driver_resource_t keyboard_driver_resources[] = {
+    { ASTEROID_DRIVER_RESOURCE_IO_PORT, 0x60U, 1U, ASTEROID_DRIVER_RESOURCE_SHARED },
+    { ASTEROID_DRIVER_RESOURCE_IO_PORT, 0x64U, 1U, ASTEROID_DRIVER_RESOURCE_SHARED },
+    { ASTEROID_DRIVER_RESOURCE_IO_PORT, 0x20U, 2U, ASTEROID_DRIVER_RESOURCE_SHARED },
+    { ASTEROID_DRIVER_RESOURCE_IO_PORT, 0xA0U, 2U, ASTEROID_DRIVER_RESOURCE_SHARED },
+    { ASTEROID_DRIVER_RESOURCE_IRQ, 1U, 1U, 0U }
+};
+
+static const asteroid_driver_resource_t mouse_driver_resources[] = {
+    { ASTEROID_DRIVER_RESOURCE_IO_PORT, 0x60U, 1U, ASTEROID_DRIVER_RESOURCE_SHARED },
+    { ASTEROID_DRIVER_RESOURCE_IO_PORT, 0x64U, 1U, ASTEROID_DRIVER_RESOURCE_SHARED },
+    { ASTEROID_DRIVER_RESOURCE_IO_PORT, 0x20U, 2U, ASTEROID_DRIVER_RESOURCE_SHARED },
+    { ASTEROID_DRIVER_RESOURCE_IO_PORT, 0xA0U, 2U, ASTEROID_DRIVER_RESOURCE_SHARED },
+    { ASTEROID_DRIVER_RESOURCE_IRQ, 12U, 1U, 0U }
+};
+
+static const asteroid_driver_resource_t ata_driver_resources[] = {
+    { ASTEROID_DRIVER_RESOURCE_IO_PORT, 0x1F0U, 8U, 0U },
+    { ASTEROID_DRIVER_RESOURCE_IO_PORT, 0x3F6U, 1U, 0U }
+};
+
+static const asteroid_driver_resource_t pci_driver_resources[] = {
+    { ASTEROID_DRIVER_RESOURCE_IO_PORT, 0xCF8U, 8U, 0U }
+};
+
+static bool pci_driver_initialize(void *context) {
+    (void)context;
+    return asteroid_pci_init() && asteroid_pci_scan() &&
+           asteroid_pci_device_count() != 0U;
+}
+
+static bool timer_driver_initialize(void *context) {
+    uint32_t *frequency = (uint32_t *)context;
+    if (frequency == NULL || *frequency == 0U || *frequency > 1193182U)
+        return false;
+    asteroid_timer_init(*frequency);
+    return true;
+}
+
+static void timer_driver_shutdown(void *context) {
+    (void)context;
+    asteroid_timer_shutdown();
+}
+
+static bool keyboard_driver_initialize(void *context) {
+    (void)context;
+    return asteroid_keyboard_init();
+}
+
+static void keyboard_driver_shutdown(void *context) {
+    (void)context;
+    asteroid_keyboard_shutdown();
+}
+
+static bool mouse_driver_initialize(void *context) {
+    mouse_driver_context_t *settings = (mouse_driver_context_t *)context;
+    return settings != NULL &&
+           asteroid_mouse_init(settings->width, settings->height);
+}
+
+static void mouse_driver_shutdown(void *context) {
+    (void)context;
+    asteroid_mouse_shutdown();
+}
+
+static bool ata_driver_initialize(void *context) {
+    return asteroid_ata_primary_master_init((asteroid_block_device_t *)context);
+}
+
+static void ata_driver_shutdown(void *context) {
+    asteroid_ata_primary_master_shutdown((asteroid_block_device_t *)context);
+}
+
+static bool e1000_driver_initialize(void *context) {
+    e1000_driver_context_t *settings = (e1000_driver_context_t *)context;
+    return settings != NULL &&
+           asteroid_e1000_init(&settings->device, &settings->bar);
+}
+
+static void e1000_driver_shutdown(void *context) {
+    (void)context;
+    asteroid_e1000_shutdown();
+}
+
+static bool framebuffer_driver_initialize(void *context) {
+    framebuffer_driver_context_t *settings =
+        (framebuffer_driver_context_t *)context;
+    return settings != NULL && settings->target != NULL &&
+           asteroid_framebuffer_init(settings->target, settings->source);
+}
+
+static void framebuffer_driver_shutdown(void *context) {
+    framebuffer_driver_context_t *settings =
+        (framebuffer_driver_context_t *)context;
+    if (settings != NULL && settings->target != NULL) {
+        settings->target->initialized = false;
+        settings->target->address = NULL;
+    }
+}
+
 void kmain(void) {
     serial_init();
     asteroid_serial_write("\r\nASTEROID OS: Limine handoff reached.\r\n");
@@ -371,15 +502,23 @@ void kmain(void) {
 
     void *test_page_a = asteroid_pmm_alloc_page();
     void *test_page_b = asteroid_pmm_alloc_page();
+    uint64_t test_physical_a = 0U, test_physical_b = 0U;
     if (test_page_a == NULL || test_page_b == NULL || test_page_a == test_page_b ||
         (((uintptr_t)test_page_a & (ASTEROID_PAGE_SIZE - 1)) != 0) ||
         (((uintptr_t)test_page_b & (ASTEROID_PAGE_SIZE - 1)) != 0) ||
+        !asteroid_pmm_virtual_to_physical(test_page_a, &test_physical_a) ||
+        !asteroid_pmm_virtual_to_physical(test_page_b, &test_physical_b) ||
+        test_physical_a == test_physical_b ||
+        (test_physical_a & (ASTEROID_PAGE_SIZE - 1)) != 0U ||
+        (test_physical_b & (ASTEROID_PAGE_SIZE - 1)) != 0U ||
+        asteroid_pmm_virtual_to_physical(NULL, &test_physical_a) ||
         !asteroid_pmm_free_page(test_page_a) ||
         !asteroid_pmm_free_page(test_page_b)) {
         asteroid_serial_write("ASTEROID OS: PMM_ALLOC_FREE_FAILED\r\n");
         halt_forever();
     }
     asteroid_serial_write("ASTEROID OS: PMM_ALLOC_FREE_OK\r\n");
+    asteroid_serial_write("ASTEROID OS: PMM_VIRT_TO_PHYS_OK\r\n");
 
     if (!asteroid_vmm_init(hhdm_request.response->offset)) {
         asteroid_serial_write("ASTEROID OS: VMM_INIT_FAILED\r\n");
@@ -594,11 +733,119 @@ void kmain(void) {
         halt_forever();
     }
     asteroid_serial_write("ASTEROID OS: VFS_ROOT_LIST_OK\r\n");
+    if (!asteroid_driver_manager_init()) {
+        asteroid_serial_write("ASTEROID OS: DRIVER_MANAGER_INIT_FAILED\r\n");
+        halt_forever();
+    }
+    asteroid_serial_write("ASTEROID OS: DRIVER_MANAGER_INIT_OK\r\n");
+
+    asteroid_driver_descriptor_t pci_driver = {
+        "pci-config-mechanism1", ASTEROID_DRIVER_CLASS_PLATFORM,
+        pci_driver_resources, 1U, pci_driver_initialize, NULL, NULL
+    };
+    asteroid_driver_id_t pci_driver_id = ASTEROID_DRIVER_ID_INVALID;
+    if (!asteroid_driver_register(&pci_driver, &pci_driver_id) ||
+        !asteroid_driver_start(pci_driver_id)) {
+        asteroid_serial_write("ASTEROID OS: PCI_BUS_SCAN_FAILED\r\n");
+        halt_forever();
+    }
+    asteroid_serial_write("ASTEROID OS: PCI_BUS_SCAN_OK\r\n");
+
+    bool e1000_driver_available = false;
+    asteroid_driver_id_t e1000_driver_id = ASTEROID_DRIVER_ID_INVALID;
+    if (asteroid_pci_find_device(0x8086U, 0x100EU, 0U,
+                                 &e1000_driver_context.device)) {
+        /* Bind only the supported endpoint class/header and a usable legacy
+           interrupt line. The current driver polls and does not enable IRQs. */
+        if (e1000_driver_context.device.class_code != 0x02U ||
+            e1000_driver_context.device.subclass != 0x00U ||
+            (e1000_driver_context.device.header_type & 0x7FU) != 0U ||
+            (e1000_driver_context.device.interrupt_line != 0xFFU &&
+             e1000_driver_context.device.interrupt_line >= 16U)) {
+            asteroid_serial_write("ASTEROID OS: E1000_PCI_ID_VALIDATION_FAILED\r\n");
+            halt_forever();
+        }
+        if (!asteroid_pci_probe_bar(&e1000_driver_context.device, 0U,
+                                    &e1000_driver_context.bar) ||
+            e1000_driver_context.bar.is_io ||
+            e1000_driver_context.bar.size < 0x6000U ||
+            e1000_driver_context.bar.size > 0x00100000U ||
+            (e1000_driver_context.bar.base & (ASTEROID_PAGE_SIZE - 1U)) != 0U ||
+            (e1000_driver_context.bar.size & (ASTEROID_PAGE_SIZE - 1U)) != 0U) {
+            asteroid_serial_write("ASTEROID OS: E1000_BAR_VALIDATION_FAILED\r\n");
+            halt_forever();
+        }
+        e1000_driver_resources[0].kind = ASTEROID_DRIVER_RESOURCE_MMIO;
+        e1000_driver_resources[0].start = e1000_driver_context.bar.base;
+        e1000_driver_resources[0].length = e1000_driver_context.bar.size;
+        e1000_driver_resources[0].flags = 0U;
+        asteroid_driver_descriptor_t e1000_driver = {
+            "intel-e1000", ASTEROID_DRIVER_CLASS_NETWORK,
+            e1000_driver_resources, 1U, e1000_driver_initialize,
+            e1000_driver_shutdown, &e1000_driver_context
+        };
+        if (!asteroid_driver_register(&e1000_driver, &e1000_driver_id) ||
+            !asteroid_driver_start(e1000_driver_id)) {
+            asteroid_serial_write("ASTEROID OS: E1000_DRIVER_INIT_FAILED\r\n");
+            halt_forever();
+        }
+        uint8_t mac[6];
+        if (!asteroid_e1000_get_mac(mac)) {
+            asteroid_serial_write("ASTEROID OS: E1000_MAC_READ_FAILED\r\n");
+            halt_forever();
+        }
+        uint8_t test_frame[60] = {0};
+        for (uint32_t i = 0; i < 6U; ++i) {
+            test_frame[i] = 0xFFU;
+            test_frame[6U + i] = mac[i];
+        }
+        test_frame[12] = 0x88U;
+        test_frame[13] = 0xB5U;
+        static const char test_payload[] = "ASTEROID-E1000-TX-SELFTEST";
+        for (uint32_t i = 0; i < sizeof(test_payload) - 1U; ++i)
+            test_frame[14U + i] = (uint8_t)test_payload[i];
+        if (!asteroid_e1000_transmit(test_frame, sizeof(test_frame))) {
+            asteroid_serial_write("ASTEROID OS: E1000_TX_SELF_TEST_FAILED\r\n");
+            halt_forever();
+        }
+        /* Verify stop/start tears down DMA and MMIO before reinitializing. */
+        uint8_t restart_mac[6];
+        if (!asteroid_driver_stop(e1000_driver_id) ||
+            !asteroid_driver_start(e1000_driver_id) ||
+            !asteroid_e1000_get_mac(restart_mac) ||
+            !asteroid_e1000_transmit(test_frame, sizeof(test_frame))) {
+            asteroid_serial_write("ASTEROID OS: E1000_LIFECYCLE_RESTART_FAILED\r\n");
+            halt_forever();
+        }
+        for (uint32_t i = 0; i < 6U; ++i) {
+            if (restart_mac[i] != mac[i]) {
+                asteroid_serial_write("ASTEROID OS: E1000_LIFECYCLE_IDENTITY_FAILED\r\n");
+                halt_forever();
+            }
+        }
+        e1000_driver_available = true;
+        asteroid_serial_write("ASTEROID OS: E1000_LIFECYCLE_RESTART_OK\r\n");
+        asteroid_serial_write("ASTEROID OS: E1000_DRIVER_INIT_OK\r\n");
+        asteroid_serial_write("ASTEROID OS: E1000_TX_SELF_TEST_OK\r\n");
+        asteroid_serial_write(asteroid_e1000_link_up()
+            ? "ASTEROID OS: E1000_LINK_UP_OK\r\n"
+            : "ASTEROID OS: E1000_LINK_DOWN_OK\r\n");
+    } else {
+        asteroid_serial_write("ASTEROID OS: E1000_NOT_PRESENT_OK\r\n");
+    }
+
     /* Keep the boot initramfs read-only; use a separate writable disk for
        persistent settings, saves, and installed applications. */
-    asteroid_block_device_t persistent_disk;
+    asteroid_block_device_t persistent_disk = {0};
+    asteroid_driver_descriptor_t ata_driver = {
+        "ata-primary-master", ASTEROID_DRIVER_CLASS_BLOCK,
+        ata_driver_resources, 2U, ata_driver_initialize,
+        ata_driver_shutdown, &persistent_disk
+    };
+    asteroid_driver_id_t ata_driver_id = ASTEROID_DRIVER_ID_INVALID;
     bool persistent_storage_available =
-        asteroid_ata_primary_master_init(&persistent_disk);
+        asteroid_driver_register(&ata_driver, &ata_driver_id) &&
+        asteroid_driver_start(ata_driver_id);
     if (!persistent_storage_available) {
         /* Persistent data storage is optional: the read-only initramfs must
            still boot on systems without a legacy ATA primary-master device. */
@@ -611,7 +858,9 @@ void kmain(void) {
     if (persistent_was_formatted) {
         if (!asteroid_persistfs_format(&persistent_disk) ||
             !asteroid_persistfs_is_mounted()) {
-            asteroid_serial_write("ASTEROID OS: PERSISTFS_FORMAT_FAILED\r\n");
+            asteroid_serial_write("ASTEROID OS: PERSISTFS_FORMAT_FAILED_ERROR=");
+            serial_write_u32(asteroid_persistfs_last_error());
+            asteroid_serial_write("\r\n");
             halt_forever();
         }
         asteroid_serial_write("ASTEROID OS: PERSISTFS_FORMAT_OK\r\n");
@@ -804,10 +1053,27 @@ void kmain(void) {
     }
     asteroid_serial_write("ASTEROID OS: HEAP_ARENA_RECLAIM_OK\r\n");
 
-    asteroid_timer_init(ASTEROID_TIMER_HZ);
+    asteroid_driver_descriptor_t timer_driver = {
+        "pit-timer", ASTEROID_DRIVER_CLASS_TIMER,
+        timer_driver_resources, 4U, timer_driver_initialize,
+        timer_driver_shutdown, &driver_timer_frequency
+    };
+    asteroid_driver_id_t timer_driver_id = ASTEROID_DRIVER_ID_INVALID;
+    if (!asteroid_driver_register(&timer_driver, &timer_driver_id) ||
+        !asteroid_driver_start(timer_driver_id)) {
+        asteroid_serial_write("ASTEROID OS: PIT_DRIVER_INIT_FAILED\r\n");
+        halt_forever();
+    }
     asteroid_serial_write("ASTEROID OS: PIT_TIMER_INIT_OK\r\n");
 
-    if (!asteroid_keyboard_init()) {
+    asteroid_driver_descriptor_t keyboard_driver = {
+        "ps2-keyboard", ASTEROID_DRIVER_CLASS_INPUT,
+        keyboard_driver_resources, 5U, keyboard_driver_initialize,
+        keyboard_driver_shutdown, NULL
+    };
+    asteroid_driver_id_t keyboard_driver_id = ASTEROID_DRIVER_ID_INVALID;
+    if (!asteroid_driver_register(&keyboard_driver, &keyboard_driver_id) ||
+        !asteroid_driver_start(keyboard_driver_id)) {
         asteroid_serial_write("ASTEROID OS: KEYBOARD_INIT_FAILED\r\n");
         halt_forever();
     }
@@ -820,7 +1086,16 @@ void kmain(void) {
         pointer_width = (uint32_t)framebuffer_request.response->framebuffers[0]->width;
         pointer_height = (uint32_t)framebuffer_request.response->framebuffers[0]->height;
     }
-    if (asteroid_mouse_init(pointer_width, pointer_height))
+    mouse_driver_context.width = pointer_width;
+    mouse_driver_context.height = pointer_height;
+    asteroid_driver_descriptor_t mouse_driver = {
+        "ps2-mouse", ASTEROID_DRIVER_CLASS_INPUT,
+        mouse_driver_resources, 5U, mouse_driver_initialize,
+        mouse_driver_shutdown, &mouse_driver_context
+    };
+    asteroid_driver_id_t mouse_driver_id = ASTEROID_DRIVER_ID_INVALID;
+    if (asteroid_driver_register(&mouse_driver, &mouse_driver_id) &&
+        asteroid_driver_start(mouse_driver_id))
         asteroid_serial_write("ASTEROID OS: PS2_MOUSE_INIT_OK\r\n");
     else
         asteroid_serial_write("ASTEROID OS: PS2_MOUSE_UNAVAILABLE_OK\r\n");
@@ -1051,7 +1326,13 @@ void kmain(void) {
 
     /* Two independent processes execute identical code at identical user VAs. */
     static const uint8_t process_user_program[] = {
-        0xB8,0,0,0,0,0xCD,0x80,       /* getpid */
+        0xB8,4,0,0,0,                /* SYS_WRITE */
+        0x31,0xFF,                   /* RDI = invalid/unused buffer (denied before copy) */
+        0xBE,1,0,0,0,                /* RSI = 1 byte */
+        0xCD,0x80,                   /* int 0x80 */
+        0x48,0x83,0xF8,0xF3,         /* expect -EACCES (-13) */
+        0x75,0x10,                   /* jne failure */
+        0xB8,0,0,0,0,0xCD,0x80,      /* getpid */
         0xB8,2,0,0,0,0x31,0xFF,0xCD,0x80, /* exit(0) */
         0x0F,0x0B                    /* ud2 if exit unexpectedly returns */
     };
@@ -1067,6 +1348,19 @@ void kmain(void) {
         halt_forever();
     }
     asteroid_serial_write("ASTEROID OS: RING3_PROCESS_SPACES_READY_OK\r\n");
+    if (asteroid_process_has_capability(user_process_a, ASTEROID_CAP_CONSOLE_WRITE) ||
+        asteroid_process_has_capability(user_process_a, ASTEROID_CAP_FILESYSTEM_READ) ||
+        !asteroid_process_grant_capabilities(user_process_a,
+            ASTEROID_CAP_FILESYSTEM_READ) ||
+        asteroid_process_has_capability(user_process_a, ASTEROID_CAP_CONSOLE_WRITE) ||
+        !asteroid_process_has_capability(user_process_a, ASTEROID_CAP_FILESYSTEM_READ) ||
+        asteroid_process_has_capability(user_process_a, ASTEROID_CAP_FILESYSTEM_DELETE) ||
+        asteroid_process_grant_capabilities(user_process_b, (asteroid_capability_mask_t)0x80000000U)) {
+        asteroid_serial_write("ASTEROID OS: PROCESS_CAPABILITY_POLICY_FAILED\r\n");
+        halt_forever();
+    }
+    asteroid_serial_write("ASTEROID OS: PROCESS_CAPABILITY_DEFAULT_DENY_OK\r\n");
+
 
     asteroid_process_info_t user_info_a, user_info_b;
     uint64_t user_process_deadline = asteroid_timer_ticks() + 200U;
@@ -1091,6 +1385,18 @@ void kmain(void) {
         halt_forever();
     }
     asteroid_serial_write("ASTEROID OS: RING3_PROCESS_EXECUTION_OK\r\n");
+    /* EXITED processes cannot exercise capabilities. The Ring 3 program
+       above verified SYS_WRITE denial while each process was live. Once
+       exited, neither process may retain an effective capability. */
+    if (asteroid_process_has_capability(user_process_a, ASTEROID_CAP_CONSOLE_WRITE) ||
+        asteroid_process_has_capability(user_process_a, ASTEROID_CAP_FILESYSTEM_READ) ||
+        asteroid_process_has_capability(user_process_a, ASTEROID_CAP_FILESYSTEM_DELETE) ||
+        asteroid_process_has_capability(user_process_b, ASTEROID_CAP_CONSOLE_WRITE) ||
+        asteroid_process_has_capability(user_process_b, ASTEROID_CAP_FILESYSTEM_READ)) {
+        asteroid_serial_write("ASTEROID OS: SYSCALL_CAPABILITY_ENFORCEMENT_FAILED\r\n");
+        halt_forever();
+    }
+    asteroid_serial_write("ASTEROID OS: SYSCALL_CAPABILITY_ENFORCEMENT_OK\r\n");
 
     /* Reap only after the scheduler has marked both tasks TERMINATED. */
     if (!asteroid_process_reap(user_process_a) ||
@@ -1102,6 +1408,12 @@ void kmain(void) {
         asteroid_serial_write("ASTEROID OS: RING3_PROCESS_REAP_FAILED\r\n");
         halt_forever();
     }
+    if (asteroid_process_has_capability(user_process_a, ASTEROID_CAP_FILESYSTEM_READ) ||
+        asteroid_process_has_capability(user_process_b, ASTEROID_CAP_FILESYSTEM_READ)) {
+        asteroid_serial_write("ASTEROID OS: PROCESS_CAPABILITY_REAP_CLEAR_FAILED\r\n");
+        halt_forever();
+    }
+    asteroid_serial_write("ASTEROID OS: PROCESS_CAPABILITY_REAP_CLEAR_OK\r\n");
     asteroid_serial_write("ASTEROID OS: RING3_PROCESS_REAP_OK\r\n");
 
     /* Repeated create/execute/exit/reap cycles exercise process-record and
@@ -1114,7 +1426,9 @@ void kmain(void) {
             asteroid_serial_write("ASTEROID OS: PROCESS_REUSE_CREATE_FAILED\r\n");
             halt_forever();
         }
-        asteroid_process_info_t reuse_info;
+        /* Keep the metadata buffer at a stable kernel address while the
+           boot thread is preempted by the user process under test. */
+        static asteroid_process_info_t reuse_info;
         uint64_t deadline = asteroid_timer_ticks() + 200U;
         __asm__ volatile ("sti" : : : "memory");
         while (asteroid_process_get_info(pid, &reuse_info) &&
@@ -1122,14 +1436,36 @@ void kmain(void) {
                asteroid_timer_ticks() < deadline)
             __asm__ volatile ("hlt" : : : "memory");
         __asm__ volatile ("cli" : : : "memory");
-        if (!asteroid_process_get_info(pid, &reuse_info) ||
-            reuse_info.state != ASTEROID_PROCESS_EXITED ||
-            reuse_info.exit_code != 0 ||
-            !asteroid_process_reap(pid) ||
-            asteroid_process_get_info(pid, &reuse_info) ||
-            asteroid_process_count() != 1U ||
-            asteroid_pmm_free_pages() != pages_before_cycle) {
-            asteroid_serial_write("ASTEROID OS: PROCESS_REUSE_CYCLE_FAILED\r\n");
+        if (!asteroid_process_get_info(pid, &reuse_info)) {
+            asteroid_serial_write("ASTEROID OS: PROCESS_REUSE_INFO_MISSING pid=");
+            serial_write_u32(pid);
+            asteroid_serial_write(" count=");
+            serial_write_u32(asteroid_process_count());
+            asteroid_serial_write(" current=");
+            serial_write_u32(asteroid_process_current_pid());
+            asteroid_serial_write(" task=");
+            serial_write_u32(asteroid_scheduler_current_task_id());
+            asteroid_serial_write("\r\n");
+            halt_forever();
+        }
+        if (reuse_info.state != ASTEROID_PROCESS_EXITED || reuse_info.exit_code != 0) {
+            asteroid_serial_write("ASTEROID OS: PROCESS_REUSE_EXIT_STATE_FAILED\\r\\n");
+            halt_forever();
+        }
+        if (!asteroid_process_reap(pid)) {
+            asteroid_serial_write("ASTEROID OS: PROCESS_REUSE_REAP_FAILED\\r\\n");
+            halt_forever();
+        }
+        if (asteroid_process_get_info(pid, &reuse_info)) {
+            asteroid_serial_write("ASTEROID OS: PROCESS_REUSE_STALE_INFO_FAILED\\r\\n");
+            halt_forever();
+        }
+        if (asteroid_process_count() != 1U) {
+            asteroid_serial_write("ASTEROID OS: PROCESS_REUSE_COUNT_FAILED\\r\\n");
+            halt_forever();
+        }
+        if (asteroid_pmm_free_pages() != pages_before_cycle) {
+            asteroid_serial_write("ASTEROID OS: PROCESS_REUSE_MEMORY_FAILED\\r\\n");
             halt_forever();
         }
     }
@@ -1363,6 +1699,14 @@ void kmain(void) {
             asteroid_process_address_space_root(child_b)) {
         asteroid_serial_write("ASTEROID OS: ELF_MULTI_CREATE_FAILED\r\n"); halt_forever();
     }
+    /* This ELF explicitly probes WAITPID's invalid-PID error path. Grant only
+       PROCESS_WAIT so the syscall reaches the parent/child validation branch. */
+    if (!asteroid_process_grant_capabilities(child_a, ASTEROID_CAP_PROCESS_WAIT) ||
+        !asteroid_process_grant_capabilities(child_b, ASTEROID_CAP_PROCESS_WAIT)) {
+        asteroid_serial_write("ASTEROID OS: ELF_MULTI_WAIT_CAPABILITY_FAILED\r\n");
+        halt_forever();
+    }
+    asteroid_serial_write("ASTEROID OS: ELF_MULTI_WAIT_CAPABILITY_OK\r\n");
     asteroid_process_info_t child_info_a, child_info_b;
     uint64_t multi_deadline = asteroid_timer_ticks() + 300U;
     __asm__ volatile("sti" : : : "memory");
@@ -1379,13 +1723,55 @@ void kmain(void) {
     if (!asteroid_process_get_info(child_a, &child_info_a) ||
         !asteroid_process_get_info(child_b, &child_info_b) ||
         child_info_a.state != ASTEROID_PROCESS_EXITED ||
-        child_info_b.state != ASTEROID_PROCESS_EXITED ||
-        asteroid_process_wait(child_a, &child_status_a) != 0 ||
-        asteroid_process_wait(child_b, &child_status_b) != 0 ||
-        child_status_a != 0 || child_status_b != 0 ||
-        asteroid_process_count() != 1U ||
-        asteroid_pmm_free_pages() != pages_before_multi_elf) {
-        asteroid_serial_write("ASTEROID OS: ELF_MULTI_WAIT_FAILED\r\n"); halt_forever();
+        child_info_b.state != ASTEROID_PROCESS_EXITED) {
+        asteroid_serial_write("ASTEROID OS: ELF_MULTI_EXIT_STATE_FAILED\r\n"); halt_forever();
+    }
+
+    /* EXITED is published by SYS_EXIT before the scheduler task returns from
+       its trampoline. Retry wait/reap until both scheduler slots terminate. */
+    bool child_a_reaped = false, child_b_reaped = false;
+    int32_t child_wait_a = -11, child_wait_b = -11;
+    uint64_t child_reap_deadline = asteroid_timer_ticks() + 100U;
+    __asm__ volatile("sti" : : : "memory");
+    while (asteroid_timer_ticks() < child_reap_deadline &&
+           (!child_a_reaped || !child_b_reaped)) {
+        if (!child_a_reaped) {
+            child_wait_a = asteroid_process_wait(child_a, &child_status_a);
+            if (child_wait_a == 0) child_a_reaped = true;
+            else if (child_wait_a != -11) break;
+        }
+        if (!child_b_reaped) {
+            child_wait_b = asteroid_process_wait(child_b, &child_status_b);
+            if (child_wait_b == 0) child_b_reaped = true;
+            else if (child_wait_b != -11) break;
+        }
+        if (!child_a_reaped || !child_b_reaped)
+            __asm__ volatile("hlt" : : : "memory");
+    }
+    __asm__ volatile("cli" : : : "memory");
+    if (!child_a_reaped || !child_b_reaped) {
+        asteroid_serial_write("ASTEROID OS: ELF_MULTI_REAP_NOT_READY A=");
+        serial_write_u32((uint32_t)child_wait_a);
+        asteroid_serial_write(" B=");
+        serial_write_u32((uint32_t)child_wait_b);
+        asteroid_serial_write("\r\n");
+        halt_forever();
+    }
+    if (child_status_a != 0 || child_status_b != 0) {
+        asteroid_serial_write("ASTEROID OS: ELF_MULTI_EXIT_CODE_FAILED A=");
+        serial_write_u32((uint32_t)child_status_a);
+        asteroid_serial_write(" B=");
+        serial_write_u32((uint32_t)child_status_b);
+        asteroid_serial_write("\r\n");
+        halt_forever();
+    }
+    if (asteroid_process_count() != 1U) {
+        asteroid_serial_write("ASTEROID OS: ELF_MULTI_COUNT_FAILED\r\n");
+        halt_forever();
+    }
+    if (asteroid_pmm_free_pages() != pages_before_multi_elf) {
+        asteroid_serial_write("ASTEROID OS: ELF_MULTI_MEMORY_FAILED\r\n");
+        halt_forever();
     }
     asteroid_serial_write("ASTEROID OS: ELF_ARGV_ENVP_OK\r\n");
     asteroid_serial_write("ASTEROID OS: WAITPID_SYSCALL_ABI_OK\r\n");
@@ -1458,7 +1844,16 @@ void kmain(void) {
         struct limine_framebuffer *fb =
             framebuffer_request.response->framebuffers[0];
 
-        if (asteroid_framebuffer_init(&boot_framebuffer, fb)) {
+        framebuffer_driver_context.target = &boot_framebuffer;
+        framebuffer_driver_context.source = fb;
+        asteroid_driver_descriptor_t framebuffer_driver = {
+            "limine-framebuffer", ASTEROID_DRIVER_CLASS_DISPLAY,
+            NULL, 0U, framebuffer_driver_initialize,
+            framebuffer_driver_shutdown, &framebuffer_driver_context
+        };
+        asteroid_driver_id_t framebuffer_driver_id = ASTEROID_DRIVER_ID_INVALID;
+        if (asteroid_driver_register(&framebuffer_driver, &framebuffer_driver_id) &&
+            asteroid_driver_start(framebuffer_driver_id)) {
             if (asteroid_gfx_scene_render(&boot_framebuffer)) {
                 asteroid_serial_write("ASTEROID OS: FRAMEBUFFER_INIT_OK\r\n");
                 asteroid_serial_write("ASTEROID OS: GRAPHICS_3D_SCENE_RENDER_OK\r\n");
@@ -1473,6 +1868,40 @@ void kmain(void) {
         asteroid_serial_write("ASTEROID OS: FRAMEBUFFER_UNAVAILABLE\r\n");
     }
 
+    asteroid_driver_info_t pci_driver_info, timer_driver_info, keyboard_driver_info;
+    if (!asteroid_driver_get_info(pci_driver_id, &pci_driver_info) ||
+        !asteroid_driver_get_info(timer_driver_id, &timer_driver_info) ||
+        !asteroid_driver_get_info(keyboard_driver_id, &keyboard_driver_info) ||
+        pci_driver_info.state != ASTEROID_DRIVER_STATE_RUNNING ||
+        timer_driver_info.state != ASTEROID_DRIVER_STATE_RUNNING ||
+        keyboard_driver_info.state != ASTEROID_DRIVER_STATE_RUNNING ||
+        asteroid_pci_device_count() == 0U ||
+        !boot_framebuffer.initialized ||
+        asteroid_driver_count() < 4U ||
+        asteroid_driver_running_count() < 4U) {
+        asteroid_serial_write("ASTEROID OS: DRIVER_MANAGER_BUILTINS_FAILED\r\n");
+        halt_forever();
+    }
+    if (e1000_driver_available) {
+        asteroid_driver_info_t e1000_driver_info;
+        uint8_t mac_check[6];
+        if (!asteroid_driver_get_info(e1000_driver_id, &e1000_driver_info) ||
+            e1000_driver_info.state != ASTEROID_DRIVER_STATE_RUNNING ||
+            !asteroid_e1000_get_mac(mac_check)) {
+            asteroid_serial_write("ASTEROID OS: DRIVER_MANAGER_NETWORK_STATE_FAILED\r\n");
+            halt_forever();
+        }
+    }
+    if (persistent_storage_available) {
+        asteroid_driver_info_t ata_driver_info;
+        if (!asteroid_driver_get_info(ata_driver_id, &ata_driver_info) ||
+            ata_driver_info.state != ASTEROID_DRIVER_STATE_RUNNING) {
+            asteroid_serial_write("ASTEROID OS: DRIVER_MANAGER_BLOCK_STATE_FAILED\r\n");
+            halt_forever();
+        }
+    }
+    asteroid_serial_write("ASTEROID OS: DRIVER_MANAGER_BUILTINS_OK\r\n");
+
     const char *shell_test_argv[] = {"/bin/asteroid-sh", "--self-test", NULL};
     const char *shell_envp[] = {"PATH=/bin", "OS=ASTEROID", NULL};
     asteroid_pid_t shell_test_pid = asteroid_process_create_elf_from_vfs(
@@ -1481,6 +1910,15 @@ void kmain(void) {
         asteroid_serial_write("ASTEROID OS: USER_SHELL_TEST_CREATE_FAILED\r\n");
         halt_forever();
     }
+    const asteroid_capability_mask_t shell_test_capabilities =
+        ASTEROID_CAP_CONSOLE_WRITE | ASTEROID_CAP_FILESYSTEM_READ |
+        ASTEROID_CAP_FILESYSTEM_WRITE | ASTEROID_CAP_FILESYSTEM_DELETE;
+    if (!asteroid_process_grant_capabilities(shell_test_pid,
+                                              shell_test_capabilities)) {
+        asteroid_serial_write("ASTEROID OS: USER_SHELL_TEST_CAPABILITIES_FAILED\r\n");
+        halt_forever();
+    }
+    asteroid_serial_write("ASTEROID OS: USER_SHELL_TEST_CAPABILITIES_OK\r\n");
     asteroid_process_info_t shell_info;
     int32_t shell_test_status = -999;
     int wait_result = -999;
@@ -1523,6 +1961,15 @@ void kmain(void) {
         asteroid_serial_write("ASTEROID OS: USER_SHELL_CREATE_FAILED\r\n");
         halt_forever();
     }
+    const asteroid_capability_mask_t shell_capabilities =
+        ASTEROID_CAP_CONSOLE_READ | ASTEROID_CAP_CONSOLE_WRITE |
+        ASTEROID_CAP_FILESYSTEM_READ | ASTEROID_CAP_FILESYSTEM_WRITE |
+        ASTEROID_CAP_FILESYSTEM_DELETE;
+    if (!asteroid_process_grant_capabilities(shell_pid, shell_capabilities)) {
+        asteroid_serial_write("ASTEROID OS: USER_SHELL_CAPABILITIES_FAILED\r\n");
+        halt_forever();
+    }
+    asteroid_serial_write("ASTEROID OS: USER_SHELL_CAPABILITIES_OK\r\n");
     asteroid_serial_write("ASTEROID OS: USER_SHELL_READY_OK\r\n");
     asteroid_serial_write("ASTEROID OS: BOOT_OK\r\n");
     __asm__ volatile("sti" : : : "memory");

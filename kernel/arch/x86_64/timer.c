@@ -14,6 +14,11 @@ static volatile uint64_t ticks;
 static inline void outb(uint16_t port, uint8_t value) {
     __asm__ volatile ("outb %0, %1" : : "a"(value), "Nd"(port));
 }
+static inline uint8_t inb(uint16_t port) {
+    uint8_t value;
+    __asm__ volatile ("inb %1, %0" : "=a"(value) : "Nd"(port));
+    return value;
+}
 
 static inline void io_wait(void) {
     /* Traditional 8259/PIT I/O delay; port 0x80 is the POST delay port. */
@@ -75,4 +80,9 @@ void asteroid_timer_interrupt(void) {
 
 uint64_t asteroid_timer_ticks(void) {
     return ticks;
+}
+
+void asteroid_timer_shutdown(void) {
+    uint8_t mask = inb(PIC1_DATA);
+    outb(PIC1_DATA, (uint8_t)(mask | 0x01U));
 }

@@ -10,8 +10,24 @@
 typedef uint32_t asteroid_pid_t;
 typedef void (*asteroid_process_entry_t)(void *argument);
 typedef enum { ASTEROID_PROCESS_UNUSED=0, ASTEROID_PROCESS_READY, ASTEROID_PROCESS_RUNNING, ASTEROID_PROCESS_EXITED } asteroid_process_state_t;
+/* Explicit per-process privileges; newly created user processes get none. */
+typedef uint32_t asteroid_capability_mask_t;
+enum {
+    ASTEROID_CAP_CONSOLE_WRITE = 1U << 0,
+    ASTEROID_CAP_CONSOLE_READ = 1U << 1,
+    ASTEROID_CAP_FILESYSTEM_READ = 1U << 2,
+    ASTEROID_CAP_FILESYSTEM_WRITE = 1U << 3,
+    ASTEROID_CAP_FILESYSTEM_DELETE = 1U << 4,
+    ASTEROID_CAP_PROCESS_WAIT = 1U << 5
+};
+#define ASTEROID_CAP_ALL ((asteroid_capability_mask_t)((1U << 6) - 1U))
 typedef struct { asteroid_pid_t pid; asteroid_pid_t parent_pid; asteroid_process_state_t state; int32_t exit_code; char name[ASTEROID_PROCESS_NAME_MAX]; } asteroid_process_info_t;
 bool asteroid_process_init(void);
+/* Only the kernel bootstrap context (PID 1) can grant rights to READY tasks. */
+bool asteroid_process_grant_capabilities(asteroid_pid_t pid,
+                                         asteroid_capability_mask_t capabilities);
+bool asteroid_process_has_capability(asteroid_pid_t pid,
+                                     asteroid_capability_mask_t capability);
 asteroid_pid_t asteroid_process_create(const char *name, asteroid_process_entry_t entry, void *argument);
 asteroid_pid_t asteroid_process_create_user(const char *name, const void *code, size_t code_size);
 asteroid_pid_t asteroid_process_create_elf(const char *name, const void *image, size_t image_size);

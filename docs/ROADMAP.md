@@ -1,7 +1,7 @@
 # ASTEROID OS roadmap
 
 **Development branch:** `management-asteroid-os`  
-**Current verified position:** Stages 4A, 4B, and 4C complete; Stage 5 not started.
+**Current verified position:** Stages 4A–4E complete for their documented test scopes; Stages 4F–5 not started.
 
 ## Stage 0 — Repository foundation
 - [x] Establish project repository and source layout
@@ -66,6 +66,27 @@ Stage 4B validates the software-rendered reference path only. Hardware GPU drive
 - [x] Host tests, production kernel build, Boot Pipeline, and CodeQL
 
 Stage 4C is a reusable compositor/input foundation, not a running desktop session. The production kernel currently verifies pointer routing with a boot self-test; it does not yet instantiate the owner-approved graphical desktop or a live window manager.
+
+### Stage 4D — Kernel Security Foundation (complete)
+- [x] Document assets, untrusted inputs, trust boundaries, privilege transitions, and teardown invariants
+- [x] Harden checked user-address arithmetic and bounded user-copy paths
+- [x] Enforce syscall privilege, pointer, size, and capability checks with stable negative errors
+- [x] Implement default-deny per-process capabilities, bootstrap grants, and reap cleanup
+- [x] Preserve user/supervisor isolation, NX stacks, ELF W^X rejection, and Ring 3 fault containment
+- [x] Add host sanitizer tests and QEMU syscall, process isolation, reuse/reap, malformed ELF, and storage guard regressions
+- [x] Pass Boot Pipeline run `47366227400` and CodeQL run `47366227522` on the final Stage 4D implementation
+
+Stage 4D is complete for the tested QEMU/CI scope. Exhaustive syscall fuzzing, SMP, DMA/IOMMU, secure boot, and physical-hardware security qualification remain explicitly out of scope or future work; see `STAGE4D_KERNEL_SECURITY_FOUNDATION.md`.
+
+### Stage 4E — Driver Foundation (complete — tested QEMU/CI scope)
+- [x] Bounded driver registry, generation-tagged handles, resource claims, lifecycle rollback, and reverse-start shutdown
+- [x] Manage PIT, PS/2 keyboard/mouse, ATA, Limine framebuffer, PCI discovery, and QEMU E1000 through the driver manager
+- [x] Validate PCI device class/header, BAR encoding/range, and bus-master policy; map E1000 MMIO with cache controls
+- [x] Add E1000 MAC/link/TX/RX-polling operations, DMA descriptor ownership checks, and QEMU TX plus stop/restart assertions
+- [x] Add ASan/UBSan tests for duplicate and conflicting I/O/MMIO/DMA claims, failed-init rollback, stale handles, PCI BAR probing, and lifecycle order
+- [x] Pass Boot Pipeline run `47374948579` and CodeQL run `47374948562` on final code commit `9156e1e7ea4e6582df499836271e85737fe596b7`
+
+The E1000 hardware path is currently QEMU-focused and polling-only. Physical hardware qualification, additional NIC families, USB/audio/GPU drivers, IOMMU/DMA isolation, and network protocols/firewall policy are not claimed. See `STAGE4E_DRIVER_FOUNDATION.md`.
 
 ### Later graphics work (not started)
 - [ ] Display/input/USB/audio hardware support

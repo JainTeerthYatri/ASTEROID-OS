@@ -14,6 +14,7 @@ bool asteroid_mouse_decode_byte(asteroid_mouse_decoder_t *decoder, uint8_t byte,
                                 uint32_t screen_width, uint32_t screen_height,
                                 asteroid_pointer_event_t *event);
 bool asteroid_mouse_init(uint32_t screen_width, uint32_t screen_height);
+void asteroid_mouse_shutdown(void);
 void asteroid_mouse_interrupt(void);
 bool asteroid_mouse_read_event(asteroid_pointer_event_t *event);
 uint32_t asteroid_mouse_dispatch_pending(asteroid_compositor_t *compositor);

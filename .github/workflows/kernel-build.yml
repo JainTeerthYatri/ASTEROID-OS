@@ -63,6 +63,24 @@ jobs:
             -o build/compositor-surface-test
           build/compositor-surface-test
 
+      - name: Run checked user-address arithmetic tests
+        run: |
+          x86_64-linux-gnu-gcc -std=gnu11 -O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer -Wall -Wextra -Werror -Ikernel/include \
+            tests/user_range_test.c -o build/user-range-test
+          build/user-range-test
+
+      - name: Run kernel driver manager registry tests
+        run: |
+          x86_64-linux-gnu-gcc -std=gnu11 -O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer -Wall -Wextra -Werror -Ikernel/include \
+            tests/driver_manager_test.c kernel/core/driver.c -o build/driver-manager-test
+          build/driver-manager-test
+
+      - name: Run PCI discovery and BAR validation tests
+        run: |
+          x86_64-linux-gnu-gcc -std=gnu11 -O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer -Wall -Wextra -Werror -DASTEROID_PCI_TESTING -Ikernel/include \
+            tests/pci_test.c kernel/core/pci.c -o build/pci-test
+          build/pci-test
+
       - name: Build production kernel
         run: make -f kernel/Makefile CC=x86_64-linux-gnu-gcc LD=x86_64-linux-gnu-ld
 
@@ -117,6 +135,7 @@ jobs:
             set +e
             timeout 10s qemu-system-x86_64 \
               -machine pc -cpu qemu64,-apic -m 512M -cdrom "$iso" -boot d \
+              -netdev user,id=net0 -device e1000,netdev=net0 \
               -drive "file=$disk,format=raw,if=ide,index=0" \
               -display none -serial "file:$log" -monitor none \
               -no-reboot -no-shutdown \
@@ -129,6 +148,7 @@ jobs:
             grep -q "ASTEROID OS: IDT_INIT_OK" "$log"
             grep -q "ASTEROID OS: PMM_INIT_OK" "$log"
             grep -q "ASTEROID OS: PMM_ALLOC_FREE_OK" "$log"
+            grep -q "ASTEROID OS: PMM_VIRT_TO_PHYS_OK" "$log"
             grep -q "ASTEROID OS: VMM_INIT_OK" "$log"
             grep -q "ASTEROID OS: VMM_MAP_TRANSLATE_OK" "$log"
             grep -q "ASTEROID OS: VMM_UNMAP_OK" "$log"
@@ -159,6 +179,9 @@ jobs:
             grep -q "ASTEROID OS: RING3_SYSCALL_EXIT_RETURN_OK" "$log"
             grep -q "ASTEROID OS: RING3_PROCESS_SPACES_READY_OK" "$log"
             grep -q "ASTEROID OS: RING3_PROCESS_EXECUTION_OK" "$log"
+            grep -q "ASTEROID OS: PROCESS_CAPABILITY_DEFAULT_DENY_OK" "$log"
+            grep -q "ASTEROID OS: SYSCALL_CAPABILITY_ENFORCEMENT_OK" "$log"
+            grep -q "ASTEROID OS: PROCESS_CAPABILITY_REAP_CLEAR_OK" "$log"
             grep -q "ASTEROID OS: PROCESS_REAP_KERNEL_OK" "$log"
             grep -q "ASTEROID OS: RING3_PROCESS_REAP_OK" "$log"
             grep -q "ASTEROID OS: PROCESS_REUSE_STRESS_OK" "$log"
@@ -180,12 +203,17 @@ jobs:
             grep -q "ASTEROID OS: RAMDISK_BOUNDS_OK" "$log"
             grep -q "ASTEROID OS: VFS_PATH_REJECTION_OK" "$log"
             grep -q "ASTEROID OS: VFS_ROOT_LIST_OK" "$log"
+            grep -q "ASTEROID OS: PCI_BUS_SCAN_OK" "$log"
+            grep -q "ASTEROID OS: E1000_DRIVER_INIT_OK" "$log"
+            grep -q "ASTEROID OS: E1000_TX_SELF_TEST_OK" "$log"
+            grep -q "ASTEROID OS: E1000_LIFECYCLE_RESTART_OK" "$log"
             grep -q "ASTEROID OS: VFS_ELF_EXECUTION_OK" "$log"
             if [ "$label" = "production" ]; then
               grep -q "ASTEROID OS: FRAMEBUFFER_SELF_TEST_OK" "$log"
               grep -q "ASTEROID OS: COMPOSITOR_POINTER_ROUTING_OK" "$log"
               grep -q "ASTEROID OS: GRAPHICS_MATH_SELF_TEST_OK" "$log"
               grep -q "ASTEROID OS: GRAPHICS_3D_SCENE_RENDER_OK" "$log"
+              grep -q "ASTEROID OS: DRIVER_MANAGER_BUILTINS_OK" "$log"
               grep -q "ASTEROID OS: USER_SHELL_SELF_TEST_OK" "$log"
               grep -q "ASTEROID OS: USER_SHELL_READY_OK" "$log"
               grep -q "ASTEROID OS: USER_SHELL_PERSISTENT_STORAGE_OK" "$log"
@@ -202,6 +230,7 @@ jobs:
             set +e
             timeout 10s qemu-system-x86_64 \
               -machine pc -cpu qemu64,-apic -m 512M -cdrom "$iso" -boot d \
+              -netdev user,id=net0 -device e1000,netdev=net0 \
               -drive "file=$disk,format=raw,if=ide,index=0" \
               -display none -serial "file:$log2" -monitor none \
               -no-reboot -no-shutdown \
@@ -223,6 +252,7 @@ jobs:
               set +e
               timeout 10s qemu-system-x86_64 \
                 -machine pc -cpu qemu64,-apic -m 512M -cdrom "$iso" -boot d \
+              -netdev user,id=net0 -device e1000,netdev=net0 \
                 -display none -serial "file:$nodisk_log" -monitor none \
                 -no-reboot -no-shutdown \
                 -d int,cpu_reset,guest_errors -D "build/production-no-disk-qemu-trace.log"
@@ -234,6 +264,8 @@ jobs:
                 exit 1
               fi
               grep -q "ASTEROID OS: USER_SHELL_PERSISTENT_STORAGE_UNAVAILABLE_OK" "$nodisk_log"
+              grep -q "ASTEROID OS: E1000_DRIVER_INIT_OK" "$nodisk_log"
+              grep -q "ASTEROID OS: E1000_TX_SELF_TEST_OK" "$nodisk_log"
               grep -q "ASTEROID OS: PERSISTFS_UNAVAILABLE_READ_ONLY_BOOT_OK" "$nodisk_log"
               grep -q "ASTEROID OS: BOOT_OK" "$nodisk_log"
             fi

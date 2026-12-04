@@ -8,6 +8,7 @@
 #include <asteroid/vfs.h>
 #include <asteroid/heap.h>
 #include <asteroid/persistfs.h>
+#include <asteroid/user_range.h>
 
 struct asteroid_interrupt_frame {
     uint64_t r15, r14, r13, r12, r11, r10, r9, r8;
@@ -22,7 +23,9 @@ static int32_t user_exit_code;
 static bool copy_user_path(uintptr_t address, char *path, size_t capacity) {
     if (address == 0 || path == NULL || capacity < 2U) return false;
     for (size_t i = 0; i < capacity; i++) {
-        if (!asteroid_process_copy_from_user(&path[i], address + i, 1U))
+        uintptr_t source;
+        if (!asteroid_user_address_add(address, i, &source) ||
+            !asteroid_process_copy_from_user(&path[i], source, 1U))
             return false;
         if (path[i] == '\0') return i != 0;
     }
@@ -45,6 +48,7 @@ void asteroid_syscall_dispatch(void *raw_frame) {
             break;
         case ASTEROID_SYS_WAITPID: {
             if (!from_user) { frame->rax = (uint64_t)(int64_t)-1; break; }
+            if (!asteroid_process_has_capability(asteroid_process_current_pid(), ASTEROID_CAP_PROCESS_WAIT)) { frame->rax = (uint64_t)(int64_t)-13; break; }
             int32_t child_status = 0;
             int32_t wait_result = asteroid_process_wait((asteroid_pid_t)frame->rdi,
                                                         &child_status);
@@ -54,14 +58,22 @@ void asteroid_syscall_dispatch(void *raw_frame) {
         }
 
         case ASTEROID_SYS_WRITE: {
-            if (!from_user || frame->rsi > 4096U) { frame->rax = (uint64_t)(int64_t)-1; break; }
+            if (!from_user) { frame->rax = (uint64_t)(int64_t)-1; break; }
+            if (!asteroid_process_has_capability(asteroid_process_current_pid(), ASTEROID_CAP_CONSOLE_WRITE)) { frame->rax = (uint64_t)(int64_t)-13; break; }
+            if (frame->rsi > 4096U) { frame->rax = (uint64_t)(int64_t)-22; break; }
             char buffer[128];
             size_t total = (size_t)frame->rsi, done = 0;
             while (done < total) {
                 size_t chunk = total - done;
                 if (chunk > sizeof(buffer)) chunk = sizeof(buffer);
-                if (!asteroid_process_copy_from_user(buffer, (uintptr_t)frame->rdi + done, chunk)) {
-                    frame->rax = (uint64_t)(int64_t)-14; done = 0; break;
+                uintptr_t source;
+                if (!asteroid_user_address_add((uintptr_t)frame->rdi, done, &source) ||
+                    !asteroid_process_copy_from_user(buffer, source, chunk)) {
+                    /* A later chunk may fault after earlier bytes were emitted.
+                       Report the completed byte count, or EFAULT if none were
+                       copied, rather than leaking the syscall number in RAX. */
+                    frame->rax = done != 0U ? done : (uint64_t)(int64_t)-14;
+                    break;
                 }
                 for (size_t i = 0; i < chunk; i++) {
                     char one[2] = {buffer[i], '\0'};
@@ -73,7 +85,9 @@ void asteroid_syscall_dispatch(void *raw_frame) {
             break;
         }
         case ASTEROID_SYS_READ: {
-            if (!from_user || frame->rsi != 1U) { frame->rax = (uint64_t)(int64_t)-1; break; }
+            if (!from_user) { frame->rax = (uint64_t)(int64_t)-1; break; }
+            if (!asteroid_process_has_capability(asteroid_process_current_pid(), ASTEROID_CAP_CONSOLE_READ)) { frame->rax = (uint64_t)(int64_t)-13; break; }
+            if (frame->rsi != 1U) { frame->rax = (uint64_t)(int64_t)-22; break; }
             if (!asteroid_process_user_buffer_writable((uintptr_t)frame->rdi, 1U)) {
                 frame->rax = (uint64_t)(int64_t)-14; break;
             }
@@ -92,14 +106,15 @@ void asteroid_syscall_dispatch(void *raw_frame) {
         case ASTEROID_SYS_LS:
         case ASTEROID_SYS_CAT: {
             if (!from_user) { frame->rax = (uint64_t)(int64_t)-1; break; }
-            char path[ASTEROID_VFS_PATH_MAX];
-            size_t n = 0;
-            for (; n + 1U < sizeof(path); n++) {
-                if (!asteroid_process_copy_from_user(&path[n], (uintptr_t)frame->rdi + n, 1U)) break;
-                if (path[n] == '\0') break;
+            if (!asteroid_process_has_capability(asteroid_process_current_pid(), ASTEROID_CAP_FILESYSTEM_READ) ||
+                !asteroid_process_has_capability(asteroid_process_current_pid(), ASTEROID_CAP_CONSOLE_WRITE)) {
+                frame->rax = (uint64_t)(int64_t)-13; break;
             }
-            if (n == 0 || n + 1U >= sizeof(path)) { frame->rax = (uint64_t)(int64_t)-14; break; }
-            path[n] = '\0';
+            char path[ASTEROID_VFS_PATH_MAX];
+            if (!copy_user_path((uintptr_t)frame->rdi, path, sizeof(path))) {
+                frame->rax = (uint64_t)(int64_t)-14;
+                break;
+            }
             if ((asteroid_syscall_number_t)frame->rax == ASTEROID_SYS_LS) {
                 asteroid_vfs_dirent_t entries[4];
                 size_t count = asteroid_vfs_list(path, entries, 4U);
@@ -129,6 +144,7 @@ void asteroid_syscall_dispatch(void *raw_frame) {
         }
         case ASTEROID_SYS_WRITEFILE: {
             if (!from_user) { frame->rax = (uint64_t)(int64_t)-1; break; }
+            if (!asteroid_process_has_capability(asteroid_process_current_pid(), ASTEROID_CAP_FILESYSTEM_WRITE)) { frame->rax = (uint64_t)(int64_t)-13; break; }
             char path[ASTEROID_VFS_PATH_MAX];
             if (!copy_user_path((uintptr_t)frame->rdi, path, sizeof(path))) {
                 frame->rax = (uint64_t)(int64_t)-14;
@@ -157,6 +173,7 @@ void asteroid_syscall_dispatch(void *raw_frame) {
         }
         case ASTEROID_SYS_DELETEFILE: {
             if (!from_user) { frame->rax = (uint64_t)(int64_t)-1; break; }
+            if (!asteroid_process_has_capability(asteroid_process_current_pid(), ASTEROID_CAP_FILESYSTEM_DELETE)) { frame->rax = (uint64_t)(int64_t)-13; break; }
             char path[ASTEROID_VFS_PATH_MAX];
             if (!copy_user_path((uintptr_t)frame->rdi, path, sizeof(path))) {
                 frame->rax = (uint64_t)(int64_t)-14;

@@ -94,3 +94,13 @@ bool asteroid_mouse_test_feed(uint8_t byte,asteroid_pointer_event_t *event){
  return true;
 }
 #endif
+
+void asteroid_mouse_shutdown(void){
+ uint8_t slave_mask=(uint8_t)(inb(PIC2_DATA)|0x10U);
+ uint8_t master_mask=inb(PIC1_DATA);
+ outb(PIC2_DATA,slave_mask);
+ if(slave_mask==0xFFU)master_mask|=0x04U;else master_mask&=(uint8_t)~0x04U;
+ outb(PIC1_DATA,master_mask);
+ (void)controller_command(0xA7U);
+ read_index=write_index=0U;
+}

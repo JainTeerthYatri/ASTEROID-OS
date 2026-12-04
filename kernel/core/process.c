@@ -25,6 +25,7 @@ typedef struct {
     uintptr_t user_entry;
     uintptr_t user_stack_top;
     bool user_mode;
+    asteroid_capability_mask_t capabilities;
     asteroid_address_space_t address_space;
 } process_t;
 
@@ -105,6 +106,7 @@ bool asteroid_process_init(void) {
         processes[i].user_entry = 0;
         processes[i].user_stack_top = 0;
         processes[i].user_mode = false;
+        processes[i].capabilities = 0U;
         processes[i].address_space.root = NULL;
         processes[i].address_space.root_physical = 0;
         processes[i].address_space.initialized = false;
@@ -137,6 +139,7 @@ static void reset_process_record(process_t *process) {
     process->user_entry = 0;
     process->user_stack_top = 0;
     process->user_mode = false;
+    process->capabilities = 0U;
     process->address_space.root = NULL;
     process->address_space.root_physical = 0;
     process->address_space.initialized = false;
@@ -203,6 +206,7 @@ static asteroid_pid_t create_process_internal(const char *name,
         ((uintptr_t)kernel_stack + ASTEROID_PROCESS_KERNEL_STACK_SIZE) &
         ~(uintptr_t)0xFULL;
     process->user_mode = user_code != NULL;
+    process->capabilities = 0U;
     process->user_entry = user_code != NULL ? 0x00400000ULL : 0;
     process->user_stack_top = user_code != NULL ? 0x00501000ULL : 0;
     process->user_return_rsp = 0;
@@ -309,6 +313,7 @@ asteroid_pid_t asteroid_process_create_elf_with_args(const char *name,
     process->kernel_stack_top = ((uintptr_t)kernel_stack +
         ASTEROID_PROCESS_KERNEL_STACK_SIZE) & ~(uintptr_t)0xFULL;
     process->user_mode = true;
+    process->capabilities = 0U;
     process->user_entry = entry;
     process->user_stack_top = user_stack;
     process->user_return_rsp = 0;
@@ -453,8 +458,37 @@ bool asteroid_process_reap(asteroid_pid_t pid) {
     return true;
 }
 
+bool asteroid_process_grant_capabilities(asteroid_pid_t pid,
+                                         asteroid_capability_mask_t capabilities) {
+    if (!initialized || asteroid_process_current_pid() != 1U ||
+        (capabilities & ~ASTEROID_CAP_ALL) != 0U)
+        return false;
+    process_t *process = find_by_pid(pid);
+    if (process == NULL || !process->user_mode ||
+        process->info.state != ASTEROID_PROCESS_READY)
+        return false;
+    process->capabilities |= capabilities;
+    return true;
+}
+
+bool asteroid_process_has_capability(asteroid_pid_t pid,
+                                     asteroid_capability_mask_t capability) {
+    if (!initialized || capability == 0U ||
+        (capability & (capability - 1U)) != 0U ||
+        (capability & ~ASTEROID_CAP_ALL) != 0U)
+        return false;
+    process_t *process = find_by_pid(pid);
+    return process != NULL && process->user_mode &&
+           (process->info.state == ASTEROID_PROCESS_READY ||
+            process->info.state == ASTEROID_PROCESS_RUNNING) &&
+           (process->capabilities & capability) == capability;
+}
+
 bool asteroid_process_get_info(asteroid_pid_t pid,
                                asteroid_process_info_t *out_info) {
+    /* This is a kernel-internal API, not a syscall. Kernel callers may use
+       either high-half direct-map memory or valid low-half identity mappings
+       (including the boot stack), so address-half heuristics are invalid. */
     if (!initialized || out_info == NULL) return false;
     process_t *process = find_by_pid(pid);
     if (process == NULL) return false;
