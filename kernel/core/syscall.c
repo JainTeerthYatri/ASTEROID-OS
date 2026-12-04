@@ -69,7 +69,11 @@ void asteroid_syscall_dispatch(void *raw_frame) {
                 uintptr_t source;
                 if (!asteroid_user_address_add((uintptr_t)frame->rdi, done, &source) ||
                     !asteroid_process_copy_from_user(buffer, source, chunk)) {
-                    frame->rax = (uint64_t)(int64_t)-14; done = 0; break;
+                    /* A later chunk may fault after earlier bytes were emitted.
+                       Report the completed byte count, or EFAULT if none were
+                       copied, rather than leaking the syscall number in RAX. */
+                    frame->rax = done != 0U ? done : (uint64_t)(int64_t)-14;
+                    break;
                 }
                 for (size_t i = 0; i < chunk; i++) {
                     char one[2] = {buffer[i], '\0'};
@@ -107,15 +111,10 @@ void asteroid_syscall_dispatch(void *raw_frame) {
                 frame->rax = (uint64_t)(int64_t)-13; break;
             }
             char path[ASTEROID_VFS_PATH_MAX];
-            size_t n = 0;
-            for (; n + 1U < sizeof(path); n++) {
-                uintptr_t source;
-                if (!asteroid_user_address_add((uintptr_t)frame->rdi, n, &source) ||
-                    !asteroid_process_copy_from_user(&path[n], source, 1U)) break;
-                if (path[n] == '\0') break;
+            if (!copy_user_path((uintptr_t)frame->rdi, path, sizeof(path))) {
+                frame->rax = (uint64_t)(int64_t)-14;
+                break;
             }
-            if (n == 0 || n + 1U >= sizeof(path)) { frame->rax = (uint64_t)(int64_t)-14; break; }
-            path[n] = '\0';
             if ((asteroid_syscall_number_t)frame->rax == ASTEROID_SYS_LS) {
                 asteroid_vfs_dirent_t entries[4];
                 size_t count = asteroid_vfs_list(path, entries, 4U);
