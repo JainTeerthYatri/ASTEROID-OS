@@ -51,7 +51,7 @@ int main(void) {
     CHECK(asteroid_pci_test_set_config(0U, 1U, 0U, 0x00U, 0x24488086U));
     CHECK(asteroid_pci_test_set_config(0U, 1U, 0U, 0x08U, 0x06040001U));
     CHECK(asteroid_pci_test_set_config(0U, 1U, 0U, 0x0CU, 0x00010000U));
-    CHECK(asteroid_pci_test_set_config(0U, 1U, 0U, 0x18U, 0x00010100U));
+    CHECK(asteroid_pci_test_set_config(0U, 1U, 0U, 0x18U, 0x00020100U));
 
     CHECK(asteroid_pci_test_set_config(1U, 0U, 0U, 0x00U, 0x100E8086U));
     CHECK(asteroid_pci_test_set_config(1U, 0U, 0U, 0x08U, 0x02000001U));
@@ -66,10 +66,14 @@ int main(void) {
     CHECK(asteroid_pci_test_set_config(0U, 2U, 1U, 0x08U, 0x02000001U));
     CHECK(asteroid_pci_test_set_config(0U, 2U, 1U, 0x0CU, 0U));
 
+    CHECK(asteroid_pci_test_set_config(2U, 0U, 0U, 0x00U, 0x100F8086U));
+    CHECK(asteroid_pci_test_set_config(2U, 0U, 0U, 0x08U, 0x02000001U));
+    CHECK(asteroid_pci_test_set_config(2U, 0U, 0U, 0x0CU, 0U));
+
     CHECK(asteroid_pci_init());
     CHECK(!asteroid_pci_init());
     CHECK(asteroid_pci_scan());
-    CHECK(asteroid_pci_device_count() == 5U);
+    CHECK(asteroid_pci_device_count() == 6U);
 
     asteroid_pci_device_t device;
     CHECK(asteroid_pci_get_device(0U, &device));
@@ -84,6 +88,8 @@ int main(void) {
 
     CHECK(asteroid_pci_find_device(0x10ECU, 0x8139U, 0U, &device));
     CHECK(device.bus == 0U && device.device == 2U && device.function == 1U);
+    CHECK(asteroid_pci_find_device(0x8086U, 0x100FU, 0U, &device));
+    CHECK(device.bus == 2U && device.device == 0U && device.function == 0U);
     CHECK(!asteroid_pci_find_device(0xFFFFU, 0xFFFFU, 0U, &device));
     CHECK(!asteroid_pci_get_device(ASTEROID_PCI_MAX_DEVICES, &device));
     CHECK(!asteroid_pci_get_device(0U, NULL));
