@@ -74,7 +74,7 @@ Stage 4C is a reusable compositor/input foundation, not a running desktop sessio
 - [x] Implement default-deny per-process capabilities, bootstrap grants, and reap cleanup
 - [x] Preserve user/supervisor isolation, NX stacks, ELF W^X rejection, and Ring 3 fault containment
 - [x] Add host sanitizer tests and QEMU syscall, process isolation, reuse/reap, malformed ELF, and storage guard regressions
-- [x] Pass Boot Pipeline run `47364770486` (attempt 2) and CodeQL run `47364770503` on the final Stage 4D documentation/source state
+- [x] Pass Boot Pipeline run `47366227400` and CodeQL run `47366227522` on the final Stage 4D implementation
 
 Stage 4D is complete for the tested QEMU/CI scope. Exhaustive syscall fuzzing, SMP, DMA/IOMMU, secure boot, and physical-hardware security qualification remain explicitly out of scope or future work; see `STAGE4D_KERNEL_SECURITY_FOUNDATION.md`.
 
