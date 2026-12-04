@@ -165,6 +165,8 @@ bool asteroid_compositor_add_layer(asteroid_compositor_t *compositor,
     layer->visible = true;
     layer->key_handler = NULL;
     layer->key_context = NULL;
+    layer->pointer_handler = NULL;
+    layer->pointer_context = NULL;
     damage_layer(compositor, layer);
     return true;
 }
@@ -303,5 +305,54 @@ bool asteroid_compositor_render(asteroid_compositor_t *compositor,
             !asteroid_compositor_blit(destination, &layer->surface,
                                       layer->x, layer->y)) return false;
     }
+    return true;
+}
+
+bool asteroid_compositor_set_pointer_handler(asteroid_compositor_t *compositor,
+                                              uint32_t id,
+                                              asteroid_layer_pointer_handler_t handler,
+                                              void *context) {
+    if (compositor == NULL || !compositor->initialized) return false;
+    int32_t index = find_layer(compositor, id);
+    if (index < 0) return false;
+    compositor->layers[index].pointer_handler = handler;
+    compositor->layers[index].pointer_context = handler != NULL ? context : NULL;
+    return true;
+}
+
+uint32_t asteroid_compositor_hit_test(const asteroid_compositor_t *compositor,
+                                      int32_t x, int32_t y) {
+    if (compositor == NULL || !compositor->initialized) return 0U;
+    for (uint32_t n = compositor->count; n > 0U; --n) {
+        const asteroid_compositor_layer_t *layer = &compositor->layers[n - 1U];
+        int64_t right = (int64_t)layer->x + (int64_t)layer->surface.width;
+        int64_t bottom = (int64_t)layer->y + (int64_t)layer->surface.height;
+        if (layer->visible && (int64_t)x >= layer->x && (int64_t)y >= layer->y &&
+            (int64_t)x < right && (int64_t)y < bottom) return layer->id;
+    }
+    return 0U;
+}
+
+bool asteroid_compositor_dispatch_pointer(asteroid_compositor_t *compositor,
+                                           const asteroid_pointer_event_t *event) {
+    if (compositor == NULL || !compositor->initialized || event == NULL) return false;
+    uint32_t target = asteroid_compositor_hit_test(compositor, event->x, event->y);
+    if ((event->buttons & 0x01U) != 0U) {
+        if (target != 0U) {
+            if (!asteroid_compositor_focus_layer(compositor, target) ||
+                !asteroid_compositor_raise_layer(compositor, target)) return false;
+        } else {
+            (void)asteroid_compositor_focus_layer(compositor, 0U);
+        }
+    }
+    if (target == 0U) return false;
+    int32_t index = find_layer(compositor, target);
+    if (index < 0) return false;
+    asteroid_compositor_layer_t *layer = &compositor->layers[index];
+    if (!layer->visible || layer->pointer_handler == NULL) return false;
+    asteroid_pointer_event_t local = *event;
+    local.x -= layer->x;
+    local.y -= layer->y;
+    layer->pointer_handler(layer->id, &local, layer->pointer_context);
     return true;
 }
