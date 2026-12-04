@@ -1,5 +1,6 @@
 #include <asteroid/graphics_pipeline.h>
 #include <limits.h>
+#include <stddef.h>
 #include <stdint.h>
 
 #define GFX_BASIS_TOLERANCE ((asteroid_gfx_fixed_t)256)
