@@ -5,7 +5,7 @@
 - Owner approval: received on 3 December 2026.
 - Development and integration branch: `management-asteroid-os`.
 - Stage 4A framebuffer foundation: integrated and QEMU pipeline passed.
-- Stage 4B implementation: **in progress**. Q16.16 vector/matrix math, camera view transforms, perspective projection, homogeneous clip-point classification, and six-plane triangle clipping are implemented. The bounded software rasterizer remains pending.
+- Stage 4B implementation: **in progress**. Q16.16 vector/matrix math, camera view transforms, perspective projection, homogeneous clipping, and a bounded software triangle rasterizer with a caller-owned depth buffer are implemented. Deterministic scene integration and QEMU render assertions remain pending.
 - `main` and `backup-asteroid-os` remain untouched.
 
 This document is a specification and progress record, not evidence that a complete renderer or GPU driver exists.
@@ -28,20 +28,20 @@ Establish a small, testable 3D graphics foundation that can run before any deskt
 6. **Memory safety:** all dimensions, strides, buffer sizes, and index calculations must be overflow-checked; allocations must have explicit ownership and bounded failure behavior.
 7. **Performance:** correctness comes first. Add measurable frame-time/pixel-count instrumentation before optimization. No unsupported FPS promises.
 
-## Implemented and tested
+## Implemented and tested in source
 
 - [x] Q16.16 fixed-point types, vector operations, matrix multiply, and homogeneous vector transform.
 - [x] Camera view matrix construction with orthonormal-basis validation.
 - [x] Right-handed perspective projection with caller-supplied horizontal/vertical scales and positive near/far planes.
 - [x] Homogeneous clip-point classification, including invalid/non-positive `w`.
-- [x] Sutherland-Hodgman triangle clipping against left, right, bottom, top, near, and far homogeneous planes.
+- [x] Sutherland-Hodgman triangle clipping against all six homogeneous planes.
 - [x] Bounded polygon buffers, checked intersection arithmetic, and output atomicity on failure.
-- [x] Host tests for each clipping plane, inside/outside triangles, degenerate input, and signed-coordinate boundaries.
-- [x] Freestanding kernel build includes the shared clipping implementation.
+- [x] Bounded integer-edge software triangle rasterizer with winding normalization, viewport clipping, constant RGB output, and caller-owned Q16.16 depth buffer.
+- [x] Host tests for camera/projection/clipping and rasterizer coverage, winding, depth ordering, degenerate input, and invalid targets.
+- [x] Freestanding kernel build includes the shared math, clipping, and rasterizer implementations.
 
 ## Remaining implementation sequence
 
-- [ ] Add a bounded software triangle rasterizer and depth buffer.
 - [ ] Add a small deterministic 3D test scene rendered through the Stage 4A framebuffer.
 - [ ] Add serial success/failure markers and QEMU rendering assertions.
 - [ ] Verify normal and malformed-input cases in the production QEMU pipeline.
