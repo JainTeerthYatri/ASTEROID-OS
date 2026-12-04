@@ -31,7 +31,7 @@ bool asteroid_mouse_decode_byte(asteroid_mouse_decoder_t *state,uint8_t byte,uin
  state->packet_index=0U;
  uint8_t flags=state->packet[0];
  if((flags&0xC0U)!=0U)return false;
- int32_t dx=(int8_t)state->packet[1],dy=(int8_t)state->packet[2];
+ int32_t dx=state->packet[1],dy=state->packet[2];
  if((flags&0x10U)!=0U)dx-=256;
  if((flags&0x20U)!=0U)dy-=256;
  int64_t x=(int64_t)state->x+dx,y=(int64_t)state->y-dy;
@@ -66,7 +66,7 @@ void asteroid_mouse_interrupt(void){
  if((status&PS2_OUTPUT_FULL)!=0U&&(status&PS2_AUX_DATA)!=0U){
   asteroid_pointer_event_t event;uint8_t byte=inb(PS2_DATA);
   if(asteroid_mouse_decode_byte(&decoder,byte,screen_width,screen_height,&event))enqueue_event(&event);
- }else if((status&PS2_OUTPUT_FULL)!=0U){(void)inb(PS2_DATA);}
+ }
  outb(PIC2_COMMAND,0x20U);outb(PIC1_COMMAND,0x20U);
 }
 bool asteroid_mouse_read_event(asteroid_pointer_event_t *event){
