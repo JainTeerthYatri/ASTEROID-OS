@@ -90,6 +90,8 @@ int main(void) {
 
     queue_frame(0U, ASTEROID_NET_ETHERTYPE_IPV4, 60U);
     queue_frame(1U, ASTEROID_NET_ETHERTYPE_ARP, 60U);
+    make_valid_ipv4(rx_frames[0]);
+    make_valid_arp_request(1U);
     rx_count = 2U;
     assert(asteroid_net_poll() == 2U);
     asteroid_net_get_stats(&stats);
