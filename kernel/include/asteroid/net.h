@@ -12,7 +12,10 @@ typedef struct {
     uint64_t policy_allowed_unhandled;
     uint64_t arp_valid;
     uint64_t ipv4_valid;
+    uint64_t udp_valid;
+    uint64_t icmp_echo_valid;
     uint64_t malformed_network;
+    uint64_t malformed_transport;
     uint64_t transmitted;
     uint64_t transmit_dropped;
     uint64_t transmit_errors;
