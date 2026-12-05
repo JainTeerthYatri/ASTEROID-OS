@@ -1,5 +1,6 @@
 #include <asteroid/firewall.h>
 #include <asteroid/conntrack.h>
+#include <asteroid/net_guard.h>
 
 static asteroid_firewall_rule_t rules[ASTEROID_FIREWALL_MAX_RULES];
 static uint32_t rules_used;
@@ -25,6 +26,7 @@ void asteroid_firewall_reset(void) {
     statistics.dropped = 0U;
     statistics.invalid = 0U;
     asteroid_conntrack_reset();
+    asteroid_net_guard_reset();
 }
 
 bool asteroid_firewall_add_rule(asteroid_firewall_direction_t direction,
@@ -113,6 +115,10 @@ bool asteroid_firewall_evaluate_packet(
             increment_saturating(&statistics.dropped);
             return false;
         }
+        if (!asteroid_net_guard_rate_limit(direction, packet_info)) {
+            increment_saturating(&statistics.dropped);
+            return false;
+        }
         asteroid_conntrack_result_t tracked = asteroid_conntrack_process(
             direction, packet_info, true);
         if (tracked == ASTEROID_CONNTRACK_DROP) {
@@ -128,6 +134,10 @@ bool asteroid_firewall_evaluate_packet(
        explicit ALLOW rule above. */
     if (asteroid_conntrack_process(direction, packet_info, false) ==
         ASTEROID_CONNTRACK_ALLOW) {
+        if (!asteroid_net_guard_rate_limit(direction, packet_info)) {
+            increment_saturating(&statistics.dropped);
+            return false;
+        }
         increment_saturating(&statistics.allowed);
         return true;
     }

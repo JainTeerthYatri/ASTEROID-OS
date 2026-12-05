@@ -84,7 +84,7 @@ jobs:
       - name: Run ASTEROID Ethernet and firewall tests
         run: |
           x86_64-linux-gnu-gcc -std=gnu11 -O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer -Wall -Wextra -Werror -Ikernel/include \
-            tests/asteroid_firewall_test.c kernel/net/ethernet.c kernel/net/firewall.c kernel/net/conntrack.c \
+            tests/asteroid_firewall_test.c kernel/net/ethernet.c kernel/net/firewall.c kernel/net/conntrack.c kernel/net/net_guard.c \
             -o build/asteroid-firewall-test
           build/asteroid-firewall-test
 
@@ -116,6 +116,13 @@ jobs:
             -o build/asteroid-conntrack-test
           build/asteroid-conntrack-test
 
+      - name: Run ASTEROID anti-spoof and rate-limit tests
+        run: |
+          x86_64-linux-gnu-gcc -std=gnu11 -O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer -Wall -Wextra -Werror -Ikernel/include \
+            tests/asteroid_net_guard_test.c kernel/net/net_guard.c \
+            -o build/asteroid-net-guard-test
+          build/asteroid-net-guard-test
+
       - name: Run ASTEROID TCP parser tests
         run: |
           x86_64-linux-gnu-gcc -std=gnu11 -O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer -Wall -Wextra -Werror -Ikernel/include \
@@ -126,7 +133,7 @@ jobs:
       - name: Run ASTEROID E1000 ingress/egress firewall path tests
         run: |
           x86_64-linux-gnu-gcc -std=gnu11 -O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer -Wall -Wextra -Werror -Ikernel/include \
-            tests/asteroid_net_path_test.c kernel/net/net.c kernel/net/netbuf.c kernel/net/conntrack.c \
+            tests/asteroid_net_path_test.c kernel/net/net.c kernel/net/netbuf.c kernel/net/conntrack.c kernel/net/net_guard.c \
             kernel/net/ethernet.c kernel/net/firewall.c kernel/net/arp.c \
             kernel/net/ipv4.c kernel/net/udp.c kernel/net/icmp.c kernel/net/tcp.c \
             -o build/asteroid-net-path-test

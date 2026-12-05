@@ -20,6 +20,8 @@ typedef enum {
 
 typedef struct {
     bool ipv4_valid;
+    bool source_address_valid;
+    bool arp_probe;
     uint32_t source_ipv4;
     uint32_t destination_ipv4;
     uint8_t ip_protocol;

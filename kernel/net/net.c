@@ -9,6 +9,7 @@
 #include <asteroid/icmp.h>
 #include <asteroid/tcp.h>
 #include <asteroid/timer.h>
+#include <asteroid/net_guard.h>
 
 static asteroid_net_stats_t statistics;
 
@@ -37,6 +38,10 @@ static bool validate_network_payload(const uint8_t *frame,
             increment_saturating(&stats->malformed_network);
             return false;
         }
+        info->source_address_valid = true;
+        info->source_ipv4 = ipv4_to_u32(arp.sender_protocol);
+        info->destination_ipv4 = ipv4_to_u32(arp.target_protocol);
+        info->arp_probe = arp.operation == 1U && info->source_ipv4 == 0U;
         increment_saturating(&stats->arp_valid);
     } else if (parsed->ether_type == ASTEROID_NET_ETHERTYPE_IPV4) {
         asteroid_ipv4_packet_t ipv4;
@@ -47,6 +52,7 @@ static bool validate_network_payload(const uint8_t *frame,
         }
         increment_saturating(&stats->ipv4_valid);
         info->ipv4_valid = true;
+        info->source_address_valid = true;
         info->source_ipv4 = ipv4_to_u32(ipv4.source);
         info->destination_ipv4 = ipv4_to_u32(ipv4.destination);
         info->ip_protocol = ipv4.protocol;
@@ -131,6 +137,11 @@ uint32_t asteroid_net_poll(void) {
             (void)asteroid_netbuf_release(handle);
             continue;
         }
+        if (!asteroid_net_guard_validate(&parsed, &packet_info)) {
+            increment_saturating(&statistics.spoof_dropped);
+            (void)asteroid_netbuf_release(handle);
+            continue;
+        }
         if (!asteroid_firewall_evaluate_packet(ASTEROID_FIREWALL_INGRESS,
                                                &parsed, &packet_info)) {
             increment_saturating(&statistics.firewall_dropped);
@@ -159,6 +170,11 @@ int asteroid_net_send(const uint8_t *frame, uint32_t length) {
     }
     asteroid_firewall_packet_info_t packet_info;
     if (!validate_network_payload(frame, &parsed, &statistics, &packet_info)) {
+        increment_saturating(&statistics.transmit_dropped);
+        return -1;
+    }
+    if (!asteroid_net_guard_validate(&parsed, &packet_info)) {
+        increment_saturating(&statistics.spoof_dropped);
         increment_saturating(&statistics.transmit_dropped);
         return -1;
     }

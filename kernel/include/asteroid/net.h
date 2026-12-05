@@ -9,6 +9,7 @@ typedef struct {
     uint64_t received;
     uint64_t malformed;
     uint64_t firewall_dropped;
+    uint64_t spoof_dropped;
     uint64_t policy_allowed_unhandled;
     uint64_t arp_valid;
     uint64_t ipv4_valid;

@@ -14,6 +14,8 @@ Build ASTEROID's own kernel networking stack and firewall. This is not Linux and
 - Fixed eight-slot packet-buffer pool with generation-tagged handles and bounded frame capacity.
 - Ordered firewall rules (maximum 32), ingress/egress direction, EtherType matching, masked IPv4 source/destination selectors, protocol and exact TCP/UDP port selectors.
 - Fixed 64-entry connection tracking for UDP flows and TCP SYN/SYN-ACK/ACK handshake progression, reverse-direction admission, idle expiry, RST teardown, and fail-closed table exhaustion. Static DROP rules retain precedence; connection state cannot override a matching explicit DROP.
+- IPv4 source/destination address-class anti-spoof validation, including rejection of unspecified, loopback, multicast, reserved, and limited-broadcast addresses. ARP sender MAC consistency remains enforced; zero-source ARP is accepted only as a request probe targeting a unicast IPv4 address.
+- Fixed 64-entry per-source/protocol/direction token buckets with a 256-packet burst, four-token-per-tick refill at the 100 Hz PIT tick rate, 60-second idle expiry, and fail-closed bucket-table exhaustion. This is a basic traffic limiter, not a complete DDoS defense.
 - First-match rule evaluation, no-match DROP, saturating counters, and fail-closed invalid metadata handling.
 - ARP parser restricted to Ethernet/IPv4 ARP with source-MAC consistency checks.
 - IPv4 parser restricted to a 20-byte header profile, checksum/length/TTL validation, and rejection of fragments/options until explicitly supported.
@@ -28,7 +30,7 @@ Build ASTEROID's own kernel networking stack and firewall. This is not Linux and
 1. **ARP/IPv4 delivery:** bounded ARP cache, validated ARP request/reply generation, local IPv4 addressing, packet destination checks, and explicit protocol dispatch.
 2. **ICMP/UDP services:** ICMP Echo response generation; bounded UDP endpoint table, bind/unbind lifecycle, datagram delivery, and process-facing API.
 3. **Stateful firewall:** complete bounded state handling, sequence-window/retransmission policy, deterministic lifecycle and expiry regression, and no implicit established bypass. The current tracker implements UDP flow expiry and the initial TCP handshake/established/closing states but is not a complete transport stack.
-4. **Anti-spoofing and rate limiting:** ingress source validation, invalid/reserved address policy, per-source/protocol token buckets with fixed memory, and overflow-safe counters.
+4. **Anti-spoofing and rate limiting:** expand the current IPv4/ARP address-class checks with interface/subnet-aware validation, ARP cache conflict handling, configurable bucket policy, and sustained-load/eviction tests.
 5. **Process boundary:** explicit per-process network capability, validated syscall/API buffers, bounded copy paths, and no user access to DMA or NIC registers.
 6. **TCP state machine:** only after bounded SYN/SYN-ACK/ACK, FIN/RST, sequence-window, timeout, retransmission, and resource-exhaustion behavior is designed and tested.
 7. **Secure transport:** peer authentication, authenticated key establishment, AEAD, replay protection, downgrade resistance, key rotation/erasure, and fail-closed negotiation.
