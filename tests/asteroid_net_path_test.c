@@ -35,10 +35,15 @@ bool asteroid_e1000_transmit(const uint8_t *frame, uint32_t length) {
 static void make_valid_ipv4(uint8_t *frame) {
     uint8_t *p = frame + 14U;
     p[0] = 0x45U;
-    p[2] = 0U; p[3] = 20U;
+    p[2] = 0U; p[3] = 32U;
     p[4] = 0x12U; p[5] = 0x34U;
     p[6] = 0x40U; p[7] = 0U;
     p[8] = 64U; p[9] = 17U;
+    p[20] = 0x12U; p[21] = 0x34U;
+    p[22] = 0U; p[23] = 53U;
+    p[24] = 0U; p[25] = 12U;
+    p[26] = 0U; p[27] = 0U;
+    p[28] = 0xAAU; p[29] = 0xBBU; p[30] = 0xCCU; p[31] = 0xDDU;
     p[12] = 192U; p[13] = 168U; p[14] = 1U; p[15] = 2U;
     p[16] = 192U; p[17] = 168U; p[18] = 1U; p[19] = 1U;
     uint32_t sum = 0U;
