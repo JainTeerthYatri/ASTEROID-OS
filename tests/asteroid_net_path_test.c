@@ -74,12 +74,15 @@ static void queue_frame(uint32_t slot, uint16_t ether_type, uint32_t length) {
         rx_frames[slot][i] = 0U;
     rx_frames[slot][12] = (uint8_t)(ether_type >> 8);
     rx_frames[slot][13] = (uint8_t)ether_type;
+    rx_frames[slot][0] = 0x02U;
+    rx_frames[slot][6] = 0x02U;
     rx_lengths[slot] = length;
 }
 
 int main(void) {
     asteroid_net_stats_t stats;
     uint8_t outbound[60] = {0};
+    outbound[0] = 0x02U; outbound[6] = 0x02U;
     outbound[12] = 0x08U;
     outbound[13] = 0x00U;
     make_valid_ipv4(outbound);
