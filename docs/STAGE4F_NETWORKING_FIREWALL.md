@@ -13,7 +13,7 @@ Build ASTEROID's own kernel networking stack and firewall. This is an ASTEROID i
 ## Architecture and trust boundaries
 
 1. **NIC boundary:** E1000 DMA buffers remain kernel-owned. The driver returns a bounded frame copy; untrusted wire data is never treated as a trusted C structure.
-2. **Link layer:** Ethernet II parsing with explicit optional VLAN handling. Length, offsets, and supported EtherTypes are validated before protocol dispatch.
+2. **Link layer:** Ethernet II parsing with explicit optional VLAN handling. Length, offsets, supported EtherTypes, nonzero destination MAC, and unicast nonzero source MAC are validated before protocol dispatch.
 3. **Network layer:** ARP and IPv4 parsing with strict header/length/checksum checks, bounded fragmentation policy, and source/destination validation.
 4. **Transport layer:** ICMP and UDP first; TCP only after bounded state tracking, timeout, retransmission, and resource-exhaustion rules are designed and tested.
 5. **ASTEROID Firewall:** ordered bounded rules, ingress/egress direction, Ethernet selectors, masked IPv4 source/destination selectors, IP protocol and exact TCP/UDP port selectors, default-deny behavior, counters, and no user process bypass.
@@ -37,7 +37,7 @@ The increments are engineering gates within the approved Stage 4F scope, not cla
 
 ### Implementation status — 2026-12-05
 
-- **4F.1 complete for its documented scope:** Ethernet II/VLAN parser, 32-entry first-match firewall rule engine, default deny, saturating counters, fixed eight-buffer pool, and host sanitizer tests.
+- **4F.1 complete for its documented scope:** Ethernet II/VLAN parser, invalid Ethernet source/destination MAC rejection, 32-entry first-match firewall rule engine, default deny, saturating counters, fixed eight-buffer pool, and host sanitizer tests.
 - **4F.1a implemented, pending current CI verification:** E1000 receive polling now copies frames into the bounded kernel packet pool and evaluates ingress policy; the egress API evaluates policy before calling the E1000 transmitter. The kernel idle loop polls with a budget of eight frames per pass. Host tests use a mocked E1000 interface to exercise ingress/egress allow/drop behavior.
 - **4F.2 parser foundation implemented, pending current CI verification:** strict Ethernet/IPv4 ARP parsing validates hardware/protocol types, address lengths, operation, sender-MAC consistency, and reply target MAC. IPv4 parsing validates version, fixed 20-byte header profile, total length, TTL, header checksum, and rejects fragments and options until separately designed. Dedicated ASan/UBSan parser tests cover valid and malformed cases.
 - **4F.3 transport parser foundation implemented, pending current CI verification:** UDP validates protocol, exact datagram length, port/header bounds, and its IPv4 pseudo-header checksum when present (zero checksum remains allowed for IPv4). ICMP currently accepts checksum-valid Echo Request/Reply only. No socket API, UDP endpoint delivery, ICMP response generation, or network service is enabled.
