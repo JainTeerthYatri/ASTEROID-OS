@@ -58,6 +58,12 @@ $(BUILD_DIR)/netbuf.o: kernel/net/netbuf.c | $(BUILD_DIR)
 $(BUILD_DIR)/net.o: kernel/net/net.c | $(BUILD_DIR)
 	$(CC) $(CFLAGS) -c $< -o $@
 
+$(BUILD_DIR)/arp.o: kernel/net/arp.c | $(BUILD_DIR)
+	$(CC) $(CFLAGS) -c $< -o $@
+
+$(BUILD_DIR)/ipv4.o: kernel/net/ipv4.c | $(BUILD_DIR)
+	$(CC) $(CFLAGS) -c $< -o $@
+
 $(BUILD_DIR)/interrupts.o: kernel/arch/x86_64/interrupts.S | $(BUILD_DIR)
 	$(CC) $(ASFLAGS) -c $< -o $@
 
@@ -109,7 +115,7 @@ $(BUILD_DIR)/scheduler.o: kernel/core/scheduler.c | $(BUILD_DIR)
 $(BUILD_DIR)/context.o: kernel/arch/x86_64/context.S | $(BUILD_DIR)
 	$(CC) $(ASFLAGS) -c $< -o $@
 
-$(BUILD_DIR)/asteroid-kernel.elf: $(BUILD_DIR)/main.o $(BUILD_DIR)/framebuffer.o $(BUILD_DIR)/compositor.o $(BUILD_DIR)/graphics_math.o $(BUILD_DIR)/graphics_pipeline.o $(BUILD_DIR)/graphics_rasterizer.o $(BUILD_DIR)/graphics_scene.o $(BUILD_DIR)/descriptors.o $(BUILD_DIR)/driver.o $(BUILD_DIR)/pci.o $(BUILD_DIR)/e1000.o $(BUILD_DIR)/ethernet.o $(BUILD_DIR)/firewall.o $(BUILD_DIR)/netbuf.o $(BUILD_DIR)/net.o $(BUILD_DIR)/interrupts.o $(BUILD_DIR)/pmm.o $(BUILD_DIR)/vmm.o $(BUILD_DIR)/address_space.o $(BUILD_DIR)/heap.o $(BUILD_DIR)/timer.o $(BUILD_DIR)/keyboard.o $(BUILD_DIR)/mouse.o $(BUILD_DIR)/scheduler.o $(BUILD_DIR)/process.o $(BUILD_DIR)/elf.o $(BUILD_DIR)/vfs_tar.o $(BUILD_DIR)/ramdisk.o $(BUILD_DIR)/ata.o $(BUILD_DIR)/persistfs.o $(BUILD_DIR)/syscall.o $(BUILD_DIR)/context.o kernel/linker.ld
+$(BUILD_DIR)/asteroid-kernel.elf: $(BUILD_DIR)/main.o $(BUILD_DIR)/framebuffer.o $(BUILD_DIR)/compositor.o $(BUILD_DIR)/graphics_math.o $(BUILD_DIR)/graphics_pipeline.o $(BUILD_DIR)/graphics_rasterizer.o $(BUILD_DIR)/graphics_scene.o $(BUILD_DIR)/descriptors.o $(BUILD_DIR)/driver.o $(BUILD_DIR)/pci.o $(BUILD_DIR)/e1000.o $(BUILD_DIR)/ethernet.o $(BUILD_DIR)/firewall.o $(BUILD_DIR)/netbuf.o $(BUILD_DIR)/net.o $(BUILD_DIR)/arp.o $(BUILD_DIR)/ipv4.o $(BUILD_DIR)/interrupts.o $(BUILD_DIR)/pmm.o $(BUILD_DIR)/vmm.o $(BUILD_DIR)/address_space.o $(BUILD_DIR)/heap.o $(BUILD_DIR)/timer.o $(BUILD_DIR)/keyboard.o $(BUILD_DIR)/mouse.o $(BUILD_DIR)/scheduler.o $(BUILD_DIR)/process.o $(BUILD_DIR)/elf.o $(BUILD_DIR)/vfs_tar.o $(BUILD_DIR)/ramdisk.o $(BUILD_DIR)/ata.o $(BUILD_DIR)/persistfs.o $(BUILD_DIR)/syscall.o $(BUILD_DIR)/context.o kernel/linker.ld
 	$(LD) $(LDFLAGS) -o $@ $(BUILD_DIR)/main.o $(BUILD_DIR)/framebuffer.o $(BUILD_DIR)/compositor.o $(BUILD_DIR)/graphics_math.o $(BUILD_DIR)/graphics_pipeline.o $(BUILD_DIR)/graphics_rasterizer.o $(BUILD_DIR)/graphics_scene.o $(BUILD_DIR)/descriptors.o $(BUILD_DIR)/driver.o $(BUILD_DIR)/pci.o $(BUILD_DIR)/e1000.o $(BUILD_DIR)/ethernet.o $(BUILD_DIR)/firewall.o $(BUILD_DIR)/netbuf.o $(BUILD_DIR)/net.o $(BUILD_DIR)/interrupts.o $(BUILD_DIR)/pmm.o $(BUILD_DIR)/vmm.o $(BUILD_DIR)/address_space.o $(BUILD_DIR)/heap.o $(BUILD_DIR)/timer.o $(BUILD_DIR)/keyboard.o $(BUILD_DIR)/mouse.o $(BUILD_DIR)/scheduler.o $(BUILD_DIR)/process.o $(BUILD_DIR)/elf.o $(BUILD_DIR)/vfs_tar.o $(BUILD_DIR)/ramdisk.o $(BUILD_DIR)/ata.o $(BUILD_DIR)/persistfs.o $(BUILD_DIR)/syscall.o $(BUILD_DIR)/context.o
 
 clean:
