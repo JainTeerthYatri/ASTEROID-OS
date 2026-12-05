@@ -39,7 +39,8 @@ The increments are engineering gates within the approved Stage 4F scope, not cla
 
 - **4F.1 complete for its documented scope:** Ethernet II/VLAN parser, 32-entry first-match firewall rule engine, default deny, saturating counters, fixed eight-buffer pool, and host sanitizer tests.
 - **4F.1a implemented, pending current CI verification:** E1000 receive polling now copies frames into the bounded kernel packet pool and evaluates ingress policy; the egress API evaluates policy before calling the E1000 transmitter. The kernel idle loop polls with a budget of eight frames per pass. Host tests use a mocked E1000 interface to exercise ingress/egress allow/drop behavior.
-- Policy-allowed ingress frames are deliberately discarded and counted until validated ARP/IPv4 handlers exist. This prevents a premature protocol delivery path from bypassing later validation.
+- **4F.2 parser foundation implemented, pending current CI verification:** strict Ethernet/IPv4 ARP parsing validates hardware/protocol types, address lengths, operation, sender-MAC consistency, and reply target MAC. IPv4 parsing validates version, fixed 20-byte header profile, total length, TTL, header checksum, and rejects fragments and options until separately designed. Dedicated ASan/UBSan parser tests cover valid and malformed cases.
+- Policy-allowed ARP/IPv4 ingress frames are parsed and validated, then counted and discarded. No ARP cache, ARP reply generation, IPv4 routing, ICMP, UDP, TCP, or user-facing socket delivery is implemented yet.
 - User processes still cannot call the kernel network API; the network capability is reserved and tested as default-deny, but a syscall/API integration is not yet implemented.
 
 ## Post-quantum cryptography requirement
