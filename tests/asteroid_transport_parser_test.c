@@ -4,10 +4,6 @@
 #include <asteroid/icmp.h>
 #include <asteroid/udp.h>
 
-static uint16_t read_be16(const uint8_t *p) {
-    return (uint16_t)(((uint16_t)p[0] << 8) | p[1]);
-}
-
 static uint16_t checksum(const uint8_t *p, uint32_t n) {
     uint32_t sum = 0U;
     uint32_t i = 0U;
