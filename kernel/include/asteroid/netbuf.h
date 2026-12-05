@@ -9,7 +9,7 @@
 
 typedef struct {
     uint16_t slot;
-    uint16_t generation;
+    uint32_t generation;
 } asteroid_netbuf_handle_t;
 
 #define ASTEROID_NETBUF_INVALID ((asteroid_netbuf_handle_t){UINT16_MAX, 0U})
