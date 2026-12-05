@@ -1,7 +1,7 @@
 #include <asteroid/netbuf.h>
 
 typedef struct {
-    uint16_t generation;
+    uint32_t generation;
     uint16_t length;
     bool used;
     uint8_t bytes[ASTEROID_NET_FRAME_MAX];
