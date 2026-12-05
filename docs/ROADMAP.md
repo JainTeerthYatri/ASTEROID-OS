@@ -94,7 +94,8 @@ The E1000 hardware path is currently QEMU-focused and polling-only. Physical har
 - [x] Add bounded firewall rule core and host sanitizer test suite
 - [x] Enforce firewall decisions on E1000 ingress and egress; add bounded polling and mocked-device tests
 - [ ] Integrate receive/transmit packet path with E1000 and enforce ingress/egress policy
-- [ ] Add ARP, IPv4, ICMP, UDP, and carefully bounded TCP support
+- [x] Add strict ARP and IPv4 header parsing with checksum and fragmentation rejection
+- [ ] Add ARP cache/reply policy, IPv4 delivery, ICMP, UDP, and carefully bounded TCP support
 - [ ] Add stateful firewall selectors, anti-spoof checks, and rate limiting
 - [ ] Integrate standards-based authenticated encryption and post-quantum key establishment/signatures after crypto review
 - [ ] Complete malformed-packet, fuzz, QEMU network, Boot Pipeline, and CodeQL verification
