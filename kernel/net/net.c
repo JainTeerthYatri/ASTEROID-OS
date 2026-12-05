@@ -15,9 +15,19 @@ static void increment_saturating(uint64_t *value) {
     if (*value != UINT64_MAX) ++*value;
 }
 
+static uint32_t ipv4_to_u32(const uint8_t address[4]) {
+    return ((uint32_t)address[0] << 24) |
+           ((uint32_t)address[1] << 16) |
+           ((uint32_t)address[2] << 8) |
+           (uint32_t)address[3];
+}
+
 static bool validate_network_payload(const uint8_t *frame,
                                      const asteroid_ethernet_frame_t *parsed,
-                                     asteroid_net_stats_t *stats) {
+                                     asteroid_net_stats_t *stats,
+                                     asteroid_firewall_packet_info_t *info) {
+    if (info == 0) return false;
+    *info = (asteroid_firewall_packet_info_t){0};
     if (parsed->ether_type == ASTEROID_NET_ETHERTYPE_ARP) {
         asteroid_arp_packet_t arp;
         if (!asteroid_arp_parse(frame + parsed->payload_offset,
@@ -34,6 +44,10 @@ static bool validate_network_payload(const uint8_t *frame,
             return false;
         }
         increment_saturating(&stats->ipv4_valid);
+        info->ipv4_valid = true;
+        info->source_ipv4 = ipv4_to_u32(ipv4.source);
+        info->destination_ipv4 = ipv4_to_u32(ipv4.destination);
+        info->ip_protocol = ipv4.protocol;
         const uint8_t *transport = frame + parsed->payload_offset + 20U;
         uint32_t transport_length = (uint32_t)ipv4.total_length - 20U;
         if (ipv4.protocol == 17U) {
@@ -43,6 +57,9 @@ static bool validate_network_payload(const uint8_t *frame,
                 return false;
             }
             increment_saturating(&stats->udp_valid);
+            info->ports_valid = true;
+            info->source_port = udp.source_port;
+            info->destination_port = udp.destination_port;
         } else if (ipv4.protocol == 1U) {
             asteroid_icmp_echo_t icmp;
             if (!asteroid_icmp_parse_echo(transport, transport_length,
@@ -59,6 +76,9 @@ static bool validate_network_payload(const uint8_t *frame,
                 return false;
             }
             increment_saturating(&stats->tcp_valid);
+            info->ports_valid = true;
+            info->source_port = tcp.source_port;
+            info->destination_port = tcp.destination_port;
         } else {
             increment_saturating(&stats->policy_allowed_unhandled);
         }
@@ -100,16 +120,21 @@ uint32_t asteroid_net_poll(void) {
             continue;
         }
 
-        if (!asteroid_firewall_evaluate(ASTEROID_FIREWALL_INGRESS,
-                                        &parsed)) {
+        asteroid_firewall_packet_info_t packet_info;
+        if (!validate_network_payload(frame, &parsed, &statistics,
+                                      &packet_info)) {
+            (void)asteroid_netbuf_release(handle);
+            continue;
+        }
+        if (!asteroid_firewall_evaluate_packet(ASTEROID_FIREWALL_INGRESS,
+                                               &parsed, &packet_info)) {
             increment_saturating(&statistics.firewall_dropped);
             (void)asteroid_netbuf_release(handle);
             continue;
         }
 
-        (void)validate_network_payload(frame, &parsed, &statistics);
-        /* Validated L3 packets are counted but not dispatched until ARP
-           cache policy and transport validation are implemented. */
+        /* Policy-approved packets are validated but not dispatched until
+           ARP cache, routing, and endpoint delivery are implemented. */
         (void)asteroid_netbuf_release(handle);
     }
     return processed;
@@ -127,11 +152,13 @@ int asteroid_net_send(const uint8_t *frame, uint32_t length) {
         increment_saturating(&statistics.transmit_dropped);
         return -1;
     }
-    if (!asteroid_firewall_evaluate(ASTEROID_FIREWALL_EGRESS, &parsed)) {
+    asteroid_firewall_packet_info_t packet_info;
+    if (!validate_network_payload(frame, &parsed, &statistics, &packet_info)) {
         increment_saturating(&statistics.transmit_dropped);
         return -1;
     }
-    if (!validate_network_payload(frame, &parsed, &statistics)) {
+    if (!asteroid_firewall_evaluate_packet(ASTEROID_FIREWALL_EGRESS,
+                                           &parsed, &packet_info)) {
         increment_saturating(&statistics.transmit_dropped);
         return -1;
     }
