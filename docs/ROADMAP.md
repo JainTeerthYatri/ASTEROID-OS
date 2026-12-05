@@ -94,10 +94,11 @@ The E1000 hardware path is currently QEMU-focused and polling-only. Physical har
 - [x] 4F.2 strict ARP and IPv4 parser foundation with malformed/boundary tests
 - [x] 4F.3 checksum/length parser foundation for ICMP Echo, UDP, and TCP (parser-only; no endpoint delivery or TCP state machine)
 - [ ] 4F.4 ARP cache/reply, IPv4 delivery, ICMP response generation, and UDP endpoint delivery
-- [ ] 4F.5 stateful connection tracking, anti-spoof policy, rate limiting, and process-capability-gated network APIs
-- [ ] 4F.6 bounded TCP connection state machine and socket-facing API, only after timeout/exhaustion tests
-- [ ] 4F.7 authenticated secure transport and standards-based post-quantum cryptographic integration
-- [ ] 4F.8 full QEMU packet-flow validation, sanitizer regression, CodeQL, and security review
+- [x] 4F.5 fixed-capacity, direction-aware UDP tracking and TCP SYN/SYN-ACK/ACK state tracking, reverse-flow admission, idle expiry, RST teardown, and fail-closed table exhaustion
+- [ ] 4F.6 anti-spoof policy, rate limiting, and process-capability-gated network APIs
+- [ ] 4F.7 bounded TCP connection state machine and socket-facing API, only after timeout/exhaustion tests
+- [ ] 4F.8 authenticated secure transport and standards-based post-quantum cryptographic integration
+- [ ] 4F.9 full QEMU packet-flow validation, sanitizer regression, CodeQL, and security review
 
 The checked items above describe the integrated foundation; parser support does not imply packet delivery, TCP sessions, stateful filtering, or secure transport. See `STAGE4F_NETWORKING_FIREWALL.md`.
 

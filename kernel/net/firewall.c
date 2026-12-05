@@ -1,4 +1,5 @@
 #include <asteroid/firewall.h>
+#include <asteroid/conntrack.h>
 
 static asteroid_firewall_rule_t rules[ASTEROID_FIREWALL_MAX_RULES];
 static uint32_t rules_used;
@@ -23,6 +24,7 @@ void asteroid_firewall_reset(void) {
     statistics.allowed = 0U;
     statistics.dropped = 0U;
     statistics.invalid = 0U;
+    asteroid_conntrack_reset();
 }
 
 bool asteroid_firewall_add_rule(asteroid_firewall_direction_t direction,
@@ -107,16 +109,28 @@ bool asteroid_firewall_evaluate_packet(
         }
 
         increment_saturating(&rule->matches);
-        if (rule->action == ASTEROID_FIREWALL_ALLOW) {
-            increment_saturating(&statistics.allowed);
-            return true;
+        if (rule->action == ASTEROID_FIREWALL_DROP) {
+            increment_saturating(&statistics.dropped);
+            return false;
         }
-        increment_saturating(&statistics.dropped);
-        return false;
+        asteroid_conntrack_result_t tracked = asteroid_conntrack_process(
+            direction, packet_info, true);
+        if (tracked == ASTEROID_CONNTRACK_DROP) {
+            increment_saturating(&statistics.dropped);
+            return false;
+        }
+        increment_saturating(&statistics.allowed);
+        return true;
     }
 
-    /* No matching rule means deny. There is deliberately no implicit
-       trusted-network or loopback exception. */
+    /* An existing, valid connection may pass without a new static allow
+       rule. No unmatched packet can create state: creation requires an
+       explicit ALLOW rule above. */
+    if (asteroid_conntrack_process(direction, packet_info, false) ==
+        ASTEROID_CONNTRACK_ALLOW) {
+        increment_saturating(&statistics.allowed);
+        return true;
+    }
     increment_saturating(&statistics.dropped);
     return false;
 }

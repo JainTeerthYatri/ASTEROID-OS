@@ -13,6 +13,8 @@ static uint32_t rx_count, rx_index;
 static uint32_t tx_count;
 static bool device_ready;
 
+uint64_t asteroid_timer_ticks(void) { return 100U; }
+
 bool asteroid_e1000_receive(uint8_t *frame, uint32_t capacity,
                             uint32_t *length_out) {
     if (!device_ready || frame == 0 || length_out == 0 ||

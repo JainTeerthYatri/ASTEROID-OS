@@ -26,6 +26,10 @@ typedef struct {
     bool ports_valid;
     uint16_t source_port;
     uint16_t destination_port;
+    uint16_t tcp_flags;
+    uint32_t tcp_sequence;
+    uint32_t tcp_acknowledgement;
+    uint64_t now_ticks;
 } asteroid_firewall_packet_info_t;
 
 typedef struct {

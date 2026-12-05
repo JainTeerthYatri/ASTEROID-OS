@@ -8,6 +8,7 @@
 #include <asteroid/udp.h>
 #include <asteroid/icmp.h>
 #include <asteroid/tcp.h>
+#include <asteroid/timer.h>
 
 static asteroid_net_stats_t statistics;
 
@@ -28,6 +29,7 @@ static bool validate_network_payload(const uint8_t *frame,
                                      asteroid_firewall_packet_info_t *info) {
     if (info == 0) return false;
     *info = (asteroid_firewall_packet_info_t){0};
+    info->now_ticks = asteroid_timer_ticks();
     if (parsed->ether_type == ASTEROID_NET_ETHERTYPE_ARP) {
         asteroid_arp_packet_t arp;
         if (!asteroid_arp_parse(frame + parsed->payload_offset,
@@ -79,6 +81,9 @@ static bool validate_network_payload(const uint8_t *frame,
             info->ports_valid = true;
             info->source_port = tcp.source_port;
             info->destination_port = tcp.destination_port;
+            info->tcp_flags = tcp.flags;
+            info->tcp_sequence = tcp.sequence;
+            info->tcp_acknowledgement = tcp.acknowledgement;
         } else {
             increment_saturating(&stats->policy_allowed_unhandled);
         }
