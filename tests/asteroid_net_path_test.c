@@ -113,10 +113,14 @@ int main(void) {
 
     assert(asteroid_net_send(outbound, sizeof(outbound)) != 0);
     assert(tx_count == 0U);
-    assert(asteroid_firewall_add_rule(ASTEROID_FIREWALL_EGRESS,
-        ASTEROID_NET_ETHERTYPE_IPV4, ASTEROID_FIREWALL_ALLOW));
+    assert(asteroid_firewall_add_ipv4_rule(ASTEROID_FIREWALL_EGRESS,
+        0xC0A80102U, 0xFFFFFFFFU, 0xC0A80101U, 0xFFFFFFFFU,
+        17U, 0x1234U, 53U, ASTEROID_FIREWALL_ALLOW));
     assert(asteroid_net_send(outbound, sizeof(outbound)) == 0);
     assert(tx_count == 1U);
+    outbound[36] = 0U; outbound[37] = 80U;
+    assert(asteroid_net_send(outbound, sizeof(outbound)) != 0);
+    outbound[36] = 0U; outbound[37] = 53U;
     outbound[24] ^= 0xFFU;
     assert(asteroid_net_send(outbound, sizeof(outbound)) != 0);
     outbound[24] ^= 0xFFU;
@@ -124,9 +128,9 @@ int main(void) {
     assert(asteroid_net_send(outbound, 13U) != 0);
     asteroid_net_get_stats(&stats);
     assert(stats.transmitted == 1U);
-    assert(stats.udp_valid == 1U);
+    assert(stats.udp_valid == 2U);
     assert(stats.malformed_transport == 0U);
-    assert(stats.transmit_dropped == 3U);
+    assert(stats.transmit_dropped == 4U);
     assert(stats.malformed_network == 1U);
     assert(asteroid_netbuf_in_use() == 0U);
 
