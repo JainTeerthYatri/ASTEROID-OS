@@ -25,6 +25,7 @@ Build ASTEROID's own kernel networking stack and firewall. This is an ASTEROID i
 | Increment | Scope | Acceptance gate |
 |---|---|---|
 | 4F.1 | Ethernet II parser, one 802.1Q VLAN tag, bounded frame size, firewall rule core, default-deny policy, counters | ASan/UBSan host tests for malformed frames, bounds, rule ordering, capacity, and default deny |
+| 4F.1a | E1000 ingress polling and egress send gate through the firewall; fixed packet pool and bounded poll budget | ASan/UBSan host tests with mocked E1000 RX/TX, default-deny ingress/egress, allowed-rule path, buffer release, and QEMU boot marker |
 | 4F.2 | Bounded packet buffers/queues, ARP validation/cache, IPv4 parser and checksum | malformed/boundary matrix; no unbounded allocation |
 | 4F.3 | ICMP diagnostics and UDP parsing/dispatch | packet checksum/length tests and QEMU loopback/network tests |
 | 4F.4 | Minimal TCP state machine and socket-facing kernel API, only if resource and test budget permits | state-transition, timeout, malformed-sequence, and exhaustion tests |
@@ -33,6 +34,13 @@ Build ASTEROID's own kernel networking stack and firewall. This is an ASTEROID i
 | 4F.7 | Post-quantum key establishment/signatures and full regression | standards-conformance vectors, interoperability tests, code review, QEMU/CI and Stage 4G audit inputs |
 
 The increments are engineering gates within the approved Stage 4F scope, not claims that every feature is already implemented.
+
+### Implementation status — 2026-12-05
+
+- **4F.1 complete for its documented scope:** Ethernet II/VLAN parser, 32-entry first-match firewall rule engine, default deny, saturating counters, fixed eight-buffer pool, and host sanitizer tests.
+- **4F.1a implemented, pending current CI verification:** E1000 receive polling now copies frames into the bounded kernel packet pool and evaluates ingress policy; the egress API evaluates policy before calling the E1000 transmitter. The kernel idle loop polls with a budget of eight frames per pass. Host tests use a mocked E1000 interface to exercise ingress/egress allow/drop behavior.
+- Policy-allowed ingress frames are deliberately discarded and counted until validated ARP/IPv4 handlers exist. This prevents a premature protocol delivery path from bypassing later validation.
+- User processes still cannot call the kernel network API; the network capability is reserved and tested as default-deny, but a syscall/API integration is not yet implemented.
 
 ## Post-quantum cryptography requirement
 
@@ -48,7 +56,7 @@ The target is standards-based post-quantum cryptography, not a custom cipher:
 
 ## Firewall policy invariants
 
-- Initial policy is default deny; no implicit allow for a LAN, loopback, broadcast, or established connection.
+- Initial policy is default deny; no implicit allow for a LAN, loopback, broadcast, or established connection. Both E1000 ingress and egress paths call the policy engine before any protocol handling or transmission.
 - Rules are bounded and deterministic. First matching rule wins; no match drops.
 - Invalid rule inputs, malformed packet metadata, unsupported encapsulation, and resource exhaustion fail closed.
 - Counters saturate rather than wrap.
