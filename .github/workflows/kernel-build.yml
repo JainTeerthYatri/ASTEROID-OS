@@ -86,6 +86,11 @@ jobs:
           x86_64-linux-gnu-gcc -std=gnu11 -O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer -Wall -Wextra -Werror -Ikernel/include tests/asteroid_netbuf_test.c kernel/net/netbuf.c -o build/asteroid-netbuf-test
           build/asteroid-netbuf-test
 
+      - name: Run ASTEROID E1000 ingress and egress firewall path tests
+        run: |
+          x86_64-linux-gnu-gcc -std=gnu11 -O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer -Wall -Wextra -Werror -Ikernel/include tests/asteroid_net_path_test.c kernel/net/net.c kernel/net/netbuf.c kernel/net/ethernet.c kernel/net/firewall.c -o build/asteroid-net-path-test
+          build/asteroid-net-path-test
+
       - name: Run PCI discovery and BAR validation tests
         run: |
           x86_64-linux-gnu-gcc -std=gnu11 -O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer -Wall -Wextra -Werror -DASTEROID_PCI_TESTING -Ikernel/include \
@@ -216,6 +221,7 @@ jobs:
             grep -q "ASTEROID OS: VFS_ROOT_LIST_OK" "$log"
             grep -q "ASTEROID OS: NETBUF_POOL_READY_OK" "$log"
             grep -q "ASTEROID OS: FIREWALL_DEFAULT_DENY_READY_OK" "$log"
+            grep -Eq "ASTEROID OS: NETWORK_FIREWALL_(PATH_READY|NO_NIC)_OK" "$log"
             grep -q "ASTEROID OS: PROCESS_NETWORK_CAPABILITY_DEFAULT_DENY_OK" "$log"
             grep -q "ASTEROID OS: PCI_BUS_SCAN_OK" "$log"
             grep -q "ASTEROID OS: E1000_DRIVER_INIT_OK" "$log"
@@ -280,6 +286,7 @@ jobs:
               grep -q "ASTEROID OS: USER_SHELL_PERSISTENT_STORAGE_UNAVAILABLE_OK" "$nodisk_log"
               grep -q "ASTEROID OS: NETBUF_POOL_READY_OK" "$nodisk_log"
               grep -q "ASTEROID OS: FIREWALL_DEFAULT_DENY_READY_OK" "$nodisk_log"
+              grep -Eq "ASTEROID OS: NETWORK_FIREWALL_(PATH_READY|NO_NIC)_OK" "$nodisk_log"
               grep -q "ASTEROID OS: E1000_DRIVER_INIT_OK" "$nodisk_log"
               grep -q "ASTEROID OS: E1000_TX_SELF_TEST_OK" "$nodisk_log"
               grep -q "ASTEROID OS: PERSISTFS_UNAVAILABLE_READ_ONLY_BOOT_OK" "$nodisk_log"
