@@ -32,6 +32,19 @@ bool asteroid_e1000_transmit(const uint8_t *frame, uint32_t length) {
     return true;
 }
 
+static void make_valid_arp_request(uint32_t slot) {
+    static const uint8_t mac[6] = {0x02U,0x11U,0x22U,0x33U,0x44U,0x55U};
+    uint8_t *p = rx_frames[slot] + 14U;
+    for (uint32_t i = 0; i < 6U; ++i) {
+        rx_frames[slot][6U+i] = mac[i];
+        p[8U+i] = mac[i];
+    }
+    p[1] = 1U; p[2] = 0x08U; p[3] = 0x00U;
+    p[4] = 6U; p[5] = 4U; p[7] = 1U;
+    p[14] = 192U; p[15] = 168U; p[16] = 1U; p[17] = 2U;
+    p[24] = 192U; p[25] = 168U; p[26] = 1U; p[27] = 1U;
+}
+
 static void queue_frame(uint32_t slot, uint16_t ether_type, uint32_t length) {
     for (uint32_t i = 0; i < length && i < sizeof(rx_frames[slot]); ++i)
         rx_frames[slot][i] = 0U;
@@ -63,11 +76,13 @@ int main(void) {
     assert(asteroid_firewall_add_rule(ASTEROID_FIREWALL_INGRESS,
         ASTEROID_NET_ETHERTYPE_ARP, ASTEROID_FIREWALL_ALLOW));
     queue_frame(0U, ASTEROID_NET_ETHERTYPE_ARP, 60U);
+    make_valid_arp_request(0U);
     rx_index = 0U;
     rx_count = 1U;
     assert(asteroid_net_poll() == 1U);
     asteroid_net_get_stats(&stats);
-    assert(stats.policy_allowed_unhandled == 1U);
+    assert(stats.arp_valid == 1U);
+    assert(stats.malformed_network == 0U);
 
     assert(asteroid_net_send(outbound, sizeof(outbound)) != 0);
     assert(tx_count == 0U);
