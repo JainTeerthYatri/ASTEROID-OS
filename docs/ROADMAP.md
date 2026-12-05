@@ -100,7 +100,8 @@ The E1000 hardware path is currently QEMU-focused and polling-only. Physical har
 - [ ] Add ICMP response policy and UDP endpoint delivery
 - [x] Add strict TCP header/options/checksum parser
 - [ ] Implement bounded TCP state machine, connection tracking, and socket-facing API
-- [ ] Add stateful firewall selectors, anti-spoof checks, and rate limiting
+- [x] Add ordered stateless IPv4 source/destination, protocol, and TCP/UDP port selectors
+- [ ] Add connection tracking, anti-spoof checks, and rate limiting
 - [ ] Integrate standards-based authenticated encryption and post-quantum key establishment/signatures after crypto review
 - [ ] Complete malformed-packet, fuzz, QEMU network, Boot Pipeline, and CodeQL verification
 
