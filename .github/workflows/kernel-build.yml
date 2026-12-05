@@ -5,6 +5,7 @@ on:
     branches:
       - main
       - management-asteroid-os
+      - stage-4f-networking-firewall
   pull_request:
     branches: [main, management-asteroid-os]
   workflow_dispatch:
@@ -74,6 +75,13 @@ jobs:
           x86_64-linux-gnu-gcc -std=gnu11 -O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer -Wall -Wextra -Werror -Ikernel/include \
             tests/driver_manager_test.c kernel/core/driver.c -o build/driver-manager-test
           build/driver-manager-test
+
+      - name: Run ASTEROID Ethernet parser and firewall policy tests
+        run: |
+          x86_64-linux-gnu-gcc -std=gnu11 -O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer -Wall -Wextra -Werror -Ikernel/include \\
+            tests/asteroid_firewall_test.c kernel/net/ethernet.c kernel/net/firewall.c \\
+            -o build/asteroid-firewall-test
+          build/asteroid-firewall-test
 
       - name: Run PCI discovery and BAR validation tests
         run: |
