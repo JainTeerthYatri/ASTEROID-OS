@@ -478,11 +478,11 @@ void kmain(void) {
     asteroid_firewall_reset();
     if (asteroid_netbuf_in_use() != 0U ||
         asteroid_firewall_rule_count() != 0U) {
-        asteroid_serial_write("ASTEROID OS: NETWORK_SECURITY_INIT_FAILED\\r\\n");
+        asteroid_serial_write("ASTEROID OS: NETWORK_SECURITY_INIT_FAILED\r\n");
         halt_forever();
     }
-    asteroid_serial_write("ASTEROID OS: NETBUF_POOL_READY_OK\\r\\n");
-    asteroid_serial_write("ASTEROID OS: FIREWALL_DEFAULT_DENY_READY_OK\\r\\n");
+    asteroid_serial_write("ASTEROID OS: NETBUF_POOL_READY_OK\r\n");
+    asteroid_serial_write("ASTEROID OS: FIREWALL_DEFAULT_DENY_READY_OK\r\n");
     asteroid_serial_write("\r\nASTEROID OS: Limine handoff reached.\r\n");
 
     if (!LIMINE_BASE_REVISION_SUPPORTED(base_revision)) {
@@ -1461,23 +1461,23 @@ void kmain(void) {
             halt_forever();
         }
         if (reuse_info.state != ASTEROID_PROCESS_EXITED || reuse_info.exit_code != 0) {
-            asteroid_serial_write("ASTEROID OS: PROCESS_REUSE_EXIT_STATE_FAILED\\r\\n");
+            asteroid_serial_write("ASTEROID OS: PROCESS_REUSE_EXIT_STATE_FAILED\r\n");
             halt_forever();
         }
         if (!asteroid_process_reap(pid)) {
-            asteroid_serial_write("ASTEROID OS: PROCESS_REUSE_REAP_FAILED\\r\\n");
+            asteroid_serial_write("ASTEROID OS: PROCESS_REUSE_REAP_FAILED\r\n");
             halt_forever();
         }
         if (asteroid_process_get_info(pid, &reuse_info)) {
-            asteroid_serial_write("ASTEROID OS: PROCESS_REUSE_STALE_INFO_FAILED\\r\\n");
+            asteroid_serial_write("ASTEROID OS: PROCESS_REUSE_STALE_INFO_FAILED\r\n");
             halt_forever();
         }
         if (asteroid_process_count() != 1U) {
-            asteroid_serial_write("ASTEROID OS: PROCESS_REUSE_COUNT_FAILED\\r\\n");
+            asteroid_serial_write("ASTEROID OS: PROCESS_REUSE_COUNT_FAILED\r\n");
             halt_forever();
         }
         if (asteroid_pmm_free_pages() != pages_before_cycle) {
-            asteroid_serial_write("ASTEROID OS: PROCESS_REUSE_MEMORY_FAILED\\r\\n");
+            asteroid_serial_write("ASTEROID OS: PROCESS_REUSE_MEMORY_FAILED\r\n");
             halt_forever();
         }
     }
