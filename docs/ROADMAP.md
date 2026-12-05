@@ -1,7 +1,7 @@
 # ASTEROID OS roadmap
 
 **Development branch:** `management-asteroid-os`  
-**Current verified position:** Stages 4A–4E complete for their documented test scopes; Stages 4F–5 not started.
+**Current verified position:** Stages 4A–4E complete for their documented test scopes; Stage 4F approved and in progress; Stages 4G–5 not started.
 
 ## Stage 0 — Repository foundation
 - [x] Establish project repository and source layout
@@ -87,6 +87,18 @@ Stage 4D is complete for the tested QEMU/CI scope. Exhaustive syscall fuzzing, S
 - [x] Pass Boot Pipeline run `47374948579` and CodeQL run `47374948562` on final code commit `9156e1e7ea4e6582df499836271e85737fe596b7`
 
 The E1000 hardware path is currently QEMU-focused and polling-only. Physical hardware qualification, additional NIC families, USB/audio/GPU drivers, IOMMU/DMA isolation, and network protocols/firewall policy are not claimed. See `STAGE4E_DRIVER_FOUNDATION.md`.
+
+### Stage 4F — Networking & Firewall (approved — in progress)
+- [x] Freeze initial architecture: bounded Ethernet parsing, default-deny ASTEROID Firewall, explicit rule ordering, counters, and fail-closed invalid-input handling
+- [x] Add Ethernet II parser with one 802.1Q VLAN tag and reject unsupported stacked tags/length frames
+- [x] Add bounded firewall rule core and host sanitizer test suite
+- [ ] Integrate receive/transmit packet path with E1000 and enforce ingress/egress policy
+- [ ] Add ARP, IPv4, ICMP, UDP, and carefully bounded TCP support
+- [ ] Add stateful firewall selectors, anti-spoof checks, and rate limiting
+- [ ] Integrate standards-based authenticated encryption and post-quantum key establishment/signatures after crypto review
+- [ ] Complete malformed-packet, fuzz, QEMU network, Boot Pipeline, and CodeQL verification
+
+See `STAGE4F_NETWORKING_FIREWALL.md` for the approved architecture, crypto requirements, limitations, and completion gate. The checked items describe committed code, not yet passing CI.
 
 ### Later graphics work (not started)
 - [ ] Display/input/USB/audio hardware support
