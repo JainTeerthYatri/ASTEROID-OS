@@ -3,6 +3,8 @@
 #include <asteroid/ethernet.h>
 #include <asteroid/firewall.h>
 #include <asteroid/netbuf.h>
+#include <asteroid/arp.h>
+#include <asteroid/ipv4.h>
 
 static asteroid_net_stats_t statistics;
 
@@ -49,9 +51,25 @@ uint32_t asteroid_net_poll(void) {
             continue;
         }
 
-        /* Deliberately do not expose accepted bytes to a caller yet. The
-           protocol dispatcher is added with validated ARP/IPv4 handlers. */
-        increment_saturating(&statistics.policy_allowed_unhandled);
+        if (parsed.ether_type == ASTEROID_NET_ETHERTYPE_ARP) {
+            asteroid_arp_packet_t arp;
+            if (asteroid_arp_parse(frame + parsed.payload_offset,
+                    parsed.payload_length, parsed.source, &arp))
+                increment_saturating(&statistics.arp_valid);
+            else
+                increment_saturating(&statistics.malformed_network);
+        } else if (parsed.ether_type == ASTEROID_NET_ETHERTYPE_IPV4) {
+            asteroid_ipv4_packet_t ipv4;
+            if (asteroid_ipv4_parse(frame + parsed.payload_offset,
+                    parsed.payload_length, &ipv4))
+                increment_saturating(&statistics.ipv4_valid);
+            else
+                increment_saturating(&statistics.malformed_network);
+        } else {
+            increment_saturating(&statistics.policy_allowed_unhandled);
+        }
+        /* Validated L3 packets are counted but not dispatched until ARP
+           cache policy and transport validation are implemented. */
         (void)asteroid_netbuf_release(handle);
     }
     return processed;
