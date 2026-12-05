@@ -7,6 +7,7 @@
 static void test_ethernet_parse(void) {
     uint8_t frame[64] = {0};
     asteroid_ethernet_frame_t parsed;
+    frame[0] = 0x02U; frame[6] = 0x02U;
     frame[12] = 0x08U;
     frame[13] = 0x00U;
     assert(asteroid_ethernet_parse(frame, 60U, &parsed));
@@ -29,6 +30,12 @@ static void test_ethernet_parse(void) {
     assert(!asteroid_ethernet_parse(frame, 17U, &parsed));
     assert(!asteroid_ethernet_parse(frame, 1523U, &parsed));
     assert(!asteroid_ethernet_parse(frame, 60U, 0));
+    frame[6] = 0x01U;
+    assert(!asteroid_ethernet_parse(frame, 60U, &parsed));
+    frame[6] = 0x02U;
+    frame[0] = 0U;
+    assert(!asteroid_ethernet_parse(frame, 60U, &parsed));
+    frame[0] = 0x02U;
     frame[16] = 0x81U;
     frame[17] = 0x00U;
     assert(!asteroid_ethernet_parse(frame, 60U, &parsed));
