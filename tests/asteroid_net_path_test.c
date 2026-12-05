@@ -32,6 +32,25 @@ bool asteroid_e1000_transmit(const uint8_t *frame, uint32_t length) {
     return true;
 }
 
+static void make_valid_ipv4(uint8_t *frame) {
+    uint8_t *p = frame + 14U;
+    p[0] = 0x45U;
+    p[2] = 0U; p[3] = 20U;
+    p[4] = 0x12U; p[5] = 0x34U;
+    p[6] = 0x40U; p[7] = 0U;
+    p[8] = 64U; p[9] = 17U;
+    p[12] = 192U; p[13] = 168U; p[14] = 1U; p[15] = 2U;
+    p[16] = 192U; p[17] = 168U; p[18] = 1U; p[19] = 1U;
+    uint32_t sum = 0U;
+    for (uint32_t i = 0; i < 20U; i += 2U)
+        sum += ((uint32_t)p[i] << 8) | p[i + 1U];
+    sum = (sum & 0xFFFFU) + (sum >> 16);
+    sum = (sum & 0xFFFFU) + (sum >> 16);
+    uint16_t check = (uint16_t)~sum;
+    p[10] = (uint8_t)(check >> 8);
+    p[11] = (uint8_t)check;
+}
+
 static void make_valid_arp_request(uint32_t slot) {
     static const uint8_t mac[6] = {0x02U,0x11U,0x22U,0x33U,0x44U,0x55U};
     uint8_t *p = rx_frames[slot] + 14U;
@@ -58,6 +77,7 @@ int main(void) {
     uint8_t outbound[60] = {0};
     outbound[12] = 0x08U;
     outbound[13] = 0x00U;
+    make_valid_ipv4(outbound);
 
     asteroid_netbuf_init();
     asteroid_firewall_reset();
@@ -90,11 +110,15 @@ int main(void) {
         ASTEROID_NET_ETHERTYPE_IPV4, ASTEROID_FIREWALL_ALLOW));
     assert(asteroid_net_send(outbound, sizeof(outbound)) == 0);
     assert(tx_count == 1U);
+    outbound[24] ^= 0xFFU;
+    assert(asteroid_net_send(outbound, sizeof(outbound)) != 0);
+    outbound[24] ^= 0xFFU;
 
     assert(asteroid_net_send(outbound, 13U) != 0);
     asteroid_net_get_stats(&stats);
     assert(stats.transmitted == 1U);
-    assert(stats.transmit_dropped == 2U);
+    assert(stats.transmit_dropped == 3U);
+    assert(stats.malformed_network == 1U);
     assert(asteroid_netbuf_in_use() == 0U);
 
     puts("ASTEROID network ingress/egress firewall path tests: PASS");
