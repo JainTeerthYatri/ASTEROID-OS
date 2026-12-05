@@ -12,6 +12,31 @@ static void increment_saturating(uint64_t *value) {
     if (*value != UINT64_MAX) ++*value;
 }
 
+static bool validate_network_payload(const uint8_t *frame,
+                                     const asteroid_ethernet_frame_t *parsed,
+                                     asteroid_net_stats_t *stats) {
+    if (parsed->ether_type == ASTEROID_NET_ETHERTYPE_ARP) {
+        asteroid_arp_packet_t arp;
+        if (!asteroid_arp_parse(frame + parsed->payload_offset,
+                parsed->payload_length, parsed->source, &arp)) {
+            increment_saturating(&stats->malformed_network);
+            return false;
+        }
+        increment_saturating(&stats->arp_valid);
+    } else if (parsed->ether_type == ASTEROID_NET_ETHERTYPE_IPV4) {
+        asteroid_ipv4_packet_t ipv4;
+        if (!asteroid_ipv4_parse(frame + parsed->payload_offset,
+                parsed->payload_length, &ipv4)) {
+            increment_saturating(&stats->malformed_network);
+            return false;
+        }
+        increment_saturating(&stats->ipv4_valid);
+    } else {
+        increment_saturating(&stats->policy_allowed_unhandled);
+    }
+    return true;
+}
+
 uint32_t asteroid_net_poll(void) {
     uint32_t processed = 0U;
     for (uint32_t budget = 0; budget < ASTEROID_NET_POLL_BUDGET; ++budget) {
@@ -51,23 +76,7 @@ uint32_t asteroid_net_poll(void) {
             continue;
         }
 
-        if (parsed.ether_type == ASTEROID_NET_ETHERTYPE_ARP) {
-            asteroid_arp_packet_t arp;
-            if (asteroid_arp_parse(frame + parsed.payload_offset,
-                    parsed.payload_length, parsed.source, &arp))
-                increment_saturating(&statistics.arp_valid);
-            else
-                increment_saturating(&statistics.malformed_network);
-        } else if (parsed.ether_type == ASTEROID_NET_ETHERTYPE_IPV4) {
-            asteroid_ipv4_packet_t ipv4;
-            if (asteroid_ipv4_parse(frame + parsed.payload_offset,
-                    parsed.payload_length, &ipv4))
-                increment_saturating(&statistics.ipv4_valid);
-            else
-                increment_saturating(&statistics.malformed_network);
-        } else {
-            increment_saturating(&statistics.policy_allowed_unhandled);
-        }
+        (void)validate_network_payload(frame, &parsed, &statistics);
         /* Validated L3 packets are counted but not dispatched until ARP
            cache policy and transport validation are implemented. */
         (void)asteroid_netbuf_release(handle);
@@ -88,6 +97,10 @@ int asteroid_net_send(const uint8_t *frame, uint32_t length) {
         return -1;
     }
     if (!asteroid_firewall_evaluate(ASTEROID_FIREWALL_EGRESS, &parsed)) {
+        increment_saturating(&statistics.transmit_dropped);
+        return -1;
+    }
+    if (!validate_network_payload(frame, &parsed, &statistics)) {
         increment_saturating(&statistics.transmit_dropped);
         return -1;
     }
