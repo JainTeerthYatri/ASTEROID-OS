@@ -92,6 +92,7 @@ The E1000 hardware path is currently QEMU-focused and polling-only. Physical har
 - [x] Freeze initial architecture: bounded Ethernet parsing, default-deny ASTEROID Firewall, explicit rule ordering, counters, and fail-closed invalid-input handling
 - [x] Add Ethernet II parser with one 802.1Q VLAN tag and reject unsupported stacked tags/length frames
 - [x] Add bounded firewall rule core and host sanitizer test suite
+- [x] Enforce firewall decisions on E1000 ingress and egress; add bounded polling and mocked-device tests
 - [ ] Integrate receive/transmit packet path with E1000 and enforce ingress/egress policy
 - [ ] Add ARP, IPv4, ICMP, UDP, and carefully bounded TCP support
 - [ ] Add stateful firewall selectors, anti-spoof checks, and rate limiting
