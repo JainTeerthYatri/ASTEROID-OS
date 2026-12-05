@@ -7,6 +7,7 @@
 #include <asteroid/ipv4.h>
 #include <asteroid/udp.h>
 #include <asteroid/icmp.h>
+#include <asteroid/tcp.h>
 
 static asteroid_net_stats_t statistics;
 
@@ -50,6 +51,14 @@ static bool validate_network_payload(const uint8_t *frame,
                 return false;
             }
             increment_saturating(&stats->icmp_echo_valid);
+        } else if (ipv4.protocol == 6U) {
+            asteroid_tcp_packet_t tcp;
+            if (!asteroid_tcp_parse(transport, transport_length,
+                                    &ipv4, &tcp)) {
+                increment_saturating(&stats->malformed_transport);
+                return false;
+            }
+            increment_saturating(&stats->tcp_valid);
         } else {
             increment_saturating(&stats->policy_allowed_unhandled);
         }
