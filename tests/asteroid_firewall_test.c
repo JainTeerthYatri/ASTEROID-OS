@@ -64,6 +64,41 @@ static void test_default_deny_and_rule_order(void) {
     assert(stats.invalid == 0U);
 }
 
+static void test_ipv4_protocol_and_port_rules(void) {
+    asteroid_ethernet_frame_t frame = {0};
+    asteroid_firewall_packet_info_t info = {
+        .ipv4_valid = true,
+        .source_ipv4 = 0x0A00002AU,
+        .destination_ipv4 = 0xC0A80164U,
+        .ip_protocol = 17U,
+        .ports_valid = true,
+        .source_port = 53000U,
+        .destination_port = 53U
+    };
+    asteroid_firewall_stats_t stats;
+    frame.ether_type = ASTEROID_NET_ETHERTYPE_IPV4;
+    frame.payload_offset = 14U;
+    frame.payload_length = 46U;
+
+    asteroid_firewall_reset();
+    assert(asteroid_firewall_add_ipv4_rule(ASTEROID_FIREWALL_INGRESS,
+        0x0A000000U, 0xFFFFFF00U, 0xC0A80100U, 0xFFFFFF00U,
+        17U, 53000U, 53U, ASTEROID_FIREWALL_ALLOW));
+    assert(asteroid_firewall_evaluate_packet(ASTEROID_FIREWALL_INGRESS,
+                                              &frame, &info));
+    info.destination_port = 443U;
+    assert(!asteroid_firewall_evaluate_packet(ASTEROID_FIREWALL_INGRESS,
+                                               &frame, &info));
+    info.destination_port = 53U;
+    info.source_ipv4 = 0x0B00002AU;
+    assert(!asteroid_firewall_evaluate_packet(ASTEROID_FIREWALL_INGRESS,
+                                               &frame, &info));
+    assert(!asteroid_firewall_add_ipv4_rule(ASTEROID_FIREWALL_INGRESS,
+        0U, 0U, 0U, 0U, 1U, 100U, 0U, ASTEROID_FIREWALL_ALLOW));
+    asteroid_firewall_get_stats(&stats);
+    assert(stats.allowed == 1U && stats.dropped == 2U);
+}
+
 static void test_invalid_inputs_and_capacity(void) {
     asteroid_ethernet_frame_t frame = {0};
     asteroid_firewall_stats_t stats;
@@ -89,6 +124,7 @@ static void test_invalid_inputs_and_capacity(void) {
 int main(void) {
     test_ethernet_parse();
     test_default_deny_and_rule_order();
+    test_ipv4_protocol_and_port_rules();
     test_invalid_inputs_and_capacity();
     puts("ASTEROID firewall and Ethernet tests: PASS");
     return 0;
