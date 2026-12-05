@@ -14,6 +14,7 @@ typedef struct {
     uint64_t ipv4_valid;
     uint64_t udp_valid;
     uint64_t icmp_echo_valid;
+    uint64_t tcp_valid;
     uint64_t malformed_network;
     uint64_t malformed_transport;
     uint64_t transmitted;
