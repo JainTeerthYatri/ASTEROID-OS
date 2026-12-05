@@ -58,7 +58,7 @@ static bool options_valid(const uint8_t *options, uint32_t length) {
             (kind == 4U && option_length != 2U) ||
             (kind == 8U && option_length != 10U) ||
             (kind == 5U && (option_length < 10U ||
-                            ((option_length - 2U) % 8U) != 0U))
+                            ((option_length - 2U) % 8U) != 0U)))
             return false;
         offset += option_length;
     }
