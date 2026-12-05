@@ -9,12 +9,26 @@ static void copy_bytes(uint8_t *destination, const uint8_t *source,
     for (uint32_t i = 0; i < length; ++i) destination[i] = source[i];
 }
 
+static bool valid_source_mac(const uint8_t mac[6]) {
+    uint8_t any = 0U;
+    for (uint32_t i = 0; i < 6U; ++i) any |= mac[i];
+    return any != 0U && (mac[0] & 1U) == 0U;
+}
+
+static bool valid_destination_mac(const uint8_t mac[6]) {
+    uint8_t any = 0U;
+    for (uint32_t i = 0; i < 6U; ++i) any |= mac[i];
+    return any != 0U;
+}
+
 bool asteroid_ethernet_parse(const uint8_t *frame, uint32_t length,
                              asteroid_ethernet_frame_t *parsed) {
     if (frame == 0 || parsed == 0 ||
         length < ASTEROID_NET_ETHERNET_HEADER_SIZE ||
         length > ASTEROID_NET_FRAME_MAX) return false;
 
+    if (!valid_destination_mac(frame) ||
+        !valid_source_mac(frame + 6U)) return false;
     copy_bytes(parsed->destination, frame, 6U);
     copy_bytes(parsed->source, frame + 6U, 6U);
     parsed->vlan_id = 0U;
