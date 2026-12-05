@@ -16,7 +16,7 @@ Build ASTEROID's own kernel networking stack and firewall. This is an ASTEROID i
 2. **Link layer:** Ethernet II parsing with explicit optional VLAN handling. Length, offsets, and supported EtherTypes are validated before protocol dispatch.
 3. **Network layer:** ARP and IPv4 parsing with strict header/length/checksum checks, bounded fragmentation policy, and source/destination validation.
 4. **Transport layer:** ICMP and UDP first; TCP only after bounded state tracking, timeout, retransmission, and resource-exhaustion rules are designed and tested.
-5. **ASTEROID Firewall:** ordered bounded rules, ingress/egress direction, explicit protocol/address/port selectors as layers become available, default-deny behavior, counters, and no user process bypass.
+5. **ASTEROID Firewall:** ordered bounded rules, ingress/egress direction, Ethernet selectors, masked IPv4 source/destination selectors, IP protocol and exact TCP/UDP port selectors, default-deny behavior, counters, and no user process bypass.
 6. **Process boundary:** network access is granted through explicit process capabilities and kernel-mediated APIs. User processes never receive NIC DMA addresses or raw device control.
 7. **Secure channel:** authenticated key establishment, authenticated encryption, replay protection, key rotation, and fail-closed negotiation. Do not invent cryptographic primitives.
 
@@ -42,6 +42,7 @@ The increments are engineering gates within the approved Stage 4F scope, not cla
 - **4F.2 parser foundation implemented, pending current CI verification:** strict Ethernet/IPv4 ARP parsing validates hardware/protocol types, address lengths, operation, sender-MAC consistency, and reply target MAC. IPv4 parsing validates version, fixed 20-byte header profile, total length, TTL, header checksum, and rejects fragments and options until separately designed. Dedicated ASan/UBSan parser tests cover valid and malformed cases.
 - **4F.3 transport parser foundation implemented, pending current CI verification:** UDP validates protocol, exact datagram length, port/header bounds, and its IPv4 pseudo-header checksum when present (zero checksum remains allowed for IPv4). ICMP currently accepts checksum-valid Echo Request/Reply only. No socket API, UDP endpoint delivery, ICMP response generation, or network service is enabled.
 - **4F.4 TCP parser foundation implemented, pending current CI verification:** TCP validates the IPv4 pseudo-header checksum, data offset, bounded options, reserved bits, and conflicting control-flag combinations. This is not a TCP state machine: there is no SYN/ACK handshake, retransmission, sequence-window tracking, connection table, timeout, socket API, or TCP data delivery.
+- **4F.5 stateless IPv4 firewall selectors implemented, pending current CI verification:** ordered rules can match masked source/destination IPv4 addresses, IP protocol, and exact TCP/UDP source/destination ports. Packet parsing is completed before policy evaluation; malformed known-protocol packets are rejected before an allow rule can pass them. Stateful connection tracking, anti-spoof policy, rate limiting, dynamic privileged rule management, and per-process policy are still outstanding.
 - Policy-allowed ARP/IPv4 ingress frames are parsed and validated, then counted and discarded. No ARP cache, ARP reply generation, IPv4 routing, ICMP, UDP, TCP, or user-facing socket delivery is implemented yet.
 - User processes still cannot call the kernel network API; the network capability is reserved and tested as default-deny, but a syscall/API integration is not yet implemented.
 
@@ -60,7 +61,7 @@ The target is standards-based post-quantum cryptography, not a custom cipher:
 ## Firewall policy invariants
 
 - Initial policy is default deny; no implicit allow for a LAN, loopback, broadcast, or established connection. Both E1000 ingress and egress paths call the policy engine before any protocol handling or transmission.
-- Rules are bounded and deterministic. First matching rule wins; no match drops.
+- Rules are bounded and deterministic. First matching rule wins; no match drops. Current IPv4 selectors support address masks, protocol matching, and exact TCP/UDP ports; connection-state selectors and rate limits are not yet implemented.
 - Invalid rule inputs, malformed packet metadata, unsupported encapsulation, and resource exhaustion fail closed.
 - Counters saturate rather than wrap.
 - Only privileged kernel policy code can change the rule set. A future user-facing manager must be capability-gated and audited.
