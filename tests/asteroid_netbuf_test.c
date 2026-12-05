@@ -15,6 +15,8 @@ int main(void) {
     for (uint32_t i = 0; i < ASTEROID_NETBUF_COUNT; ++i)
         assert(asteroid_netbuf_acquire(&handles[i]));
     assert(asteroid_netbuf_in_use() == ASTEROID_NETBUF_COUNT);
+    asteroid_netbuf_init();
+    assert(asteroid_netbuf_data(handles[0], &data, &capacity));
     assert(!asteroid_netbuf_acquire(&stale));
     assert(asteroid_netbuf_data(handles[0], &data, &capacity));
     assert(capacity == ASTEROID_NET_FRAME_MAX);
