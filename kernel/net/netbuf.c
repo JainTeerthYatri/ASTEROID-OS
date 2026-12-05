@@ -19,6 +19,7 @@ static asteroid_netbuf_slot_t *resolve(asteroid_netbuf_handle_t handle) {
 }
 
 void asteroid_netbuf_init(void) {
+    if (pool_initialized) return;
     for (uint32_t i = 0; i < ASTEROID_NETBUF_COUNT; ++i) {
         pool[i].generation = 1U;
         pool[i].length = 0U;
