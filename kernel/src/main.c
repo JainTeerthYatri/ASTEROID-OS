@@ -23,6 +23,9 @@
 #include <asteroid/driver.h>
 #include <asteroid/pci.h>
 #include <asteroid/e1000.h>
+#include <asteroid/ethernet.h>
+#include <asteroid/firewall.h>
+#include <asteroid/netbuf.h>
 
 extern void asteroid_enter_user_mode(uintptr_t user_rip, uintptr_t user_rsp,
                                       uintptr_t *saved_kernel_rsp);
@@ -471,6 +474,15 @@ static void framebuffer_driver_shutdown(void *context) {
 
 void kmain(void) {
     serial_init();
+    asteroid_netbuf_init();
+    asteroid_firewall_reset();
+    if (asteroid_netbuf_in_use() != 0U ||
+        asteroid_firewall_rule_count() != 0U) {
+        asteroid_serial_write("ASTEROID OS: NETWORK_SECURITY_INIT_FAILED\\r\\n");
+        halt_forever();
+    }
+    asteroid_serial_write("ASTEROID OS: NETBUF_POOL_READY_OK\\r\\n");
+    asteroid_serial_write("ASTEROID OS: FIREWALL_DEFAULT_DENY_READY_OK\\r\\n");
     asteroid_serial_write("\r\nASTEROID OS: Limine handoff reached.\r\n");
 
     if (!LIMINE_BASE_REVISION_SUPPORTED(base_revision)) {
