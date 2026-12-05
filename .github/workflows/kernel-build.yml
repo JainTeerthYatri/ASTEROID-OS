@@ -88,7 +88,7 @@ jobs:
 
       - name: Run ASTEROID E1000 ingress and egress firewall path tests
         run: |
-          x86_64-linux-gnu-gcc -std=gnu11 -O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer -Wall -Wextra -Werror -Ikernel/include tests/asteroid_net_path_test.c kernel/net/net.c kernel/net/netbuf.c kernel/net/ethernet.c kernel/net/firewall.c kernel/net/arp.c kernel/net/ipv4.c kernel/net/udp.c kernel/net/icmp.c -o build/asteroid-net-path-test
+          x86_64-linux-gnu-gcc -std=gnu11 -O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer -Wall -Wextra -Werror -Ikernel/include tests/asteroid_net_path_test.c kernel/net/net.c kernel/net/netbuf.c kernel/net/ethernet.c kernel/net/firewall.c kernel/net/arp.c kernel/net/ipv4.c kernel/net/udp.c kernel/net/icmp.c kernel/net/tcp.c -o build/asteroid-net-path-test
           build/asteroid-net-path-test
 
       - name: Run ASTEROID ARP and IPv4 parser tests
@@ -100,6 +100,11 @@ jobs:
         run: |
           x86_64-linux-gnu-gcc -std=gnu11 -O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer -Wall -Wextra -Werror -Ikernel/include tests/asteroid_transport_parser_test.c kernel/net/udp.c kernel/net/icmp.c -o build/asteroid-transport-parser-test
           build/asteroid-transport-parser-test
+
+      - name: Run ASTEROID TCP parser tests
+        run: |
+          x86_64-linux-gnu-gcc -std=gnu11 -O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer -Wall -Wextra -Werror -Ikernel/include tests/asteroid_tcp_parser_test.c kernel/net/tcp.c -o build/asteroid-tcp-parser-test
+          build/asteroid-tcp-parser-test
 
       - name: Run PCI discovery and BAR validation tests
         run: |
