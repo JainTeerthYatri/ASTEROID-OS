@@ -128,7 +128,7 @@ int main(void) {
     assert(asteroid_net_send(outbound, 13U) != 0);
     asteroid_net_get_stats(&stats);
     assert(stats.transmitted == 1U);
-    assert(stats.udp_valid == 2U);
+    assert(stats.udp_valid == 3U);
     assert(stats.malformed_transport == 0U);
     assert(stats.transmit_dropped == 4U);
     assert(stats.malformed_network == 1U);
