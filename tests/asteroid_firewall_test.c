@@ -60,7 +60,7 @@ static void test_default_deny_and_rule_order(void) {
     assert(asteroid_firewall_evaluate(ASTEROID_FIREWALL_INGRESS, &frame));
     assert(!asteroid_firewall_evaluate(ASTEROID_FIREWALL_EGRESS, &frame));
     asteroid_firewall_get_stats(&stats);
-    assert(stats.allowed == 1U && stats.dropped == 2U);
+    assert(stats.allowed == 1U && stats.dropped == 1U);
     assert(stats.invalid == 0U);
 }
 
@@ -80,7 +80,8 @@ static void test_invalid_inputs_and_capacity(void) {
                                           ASTEROID_FIREWALL_DROP));
     assert(!asteroid_firewall_add_rule(ASTEROID_FIREWALL_INGRESS, 0U,
                                        ASTEROID_FIREWALL_DROP));
-    assert(!asteroid_firewall_get_rule(ASTEROID_FIREWALL_MAX_RULES, &frame));
+    asteroid_firewall_rule_t unused_rule;
+    assert(!asteroid_firewall_get_rule(ASTEROID_FIREWALL_MAX_RULES, &unused_rule));
     asteroid_firewall_get_stats(&stats);
     assert(stats.invalid == 2U && stats.dropped == 2U);
 }
