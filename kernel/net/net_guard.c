@@ -78,10 +78,10 @@ static void expire_buckets(uint64_t now) {
 bool asteroid_net_guard_rate_limit(
     asteroid_firewall_direction_t direction,
     const asteroid_firewall_packet_info_t *packet) {
-    if (packet == 0 ||
-        (direction != ASTEROID_FIREWALL_INGRESS &&
-         direction != ASTEROID_FIREWALL_EGRESS)) return false;
-    if (!packet->ipv4_valid) return true;
+    if (direction != ASTEROID_FIREWALL_INGRESS &&
+        direction != ASTEROID_FIREWALL_EGRESS) return false;
+    /* Ethernet-only rules (for example ARP) have no IPv4 metadata. */
+    if (packet == 0 || !packet->ipv4_valid) return true;
 
     uint64_t now = packet->now_ticks;
     expire_buckets(now);
