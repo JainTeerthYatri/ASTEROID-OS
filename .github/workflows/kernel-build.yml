@@ -81,6 +81,11 @@ jobs:
           x86_64-linux-gnu-gcc -std=gnu11 -O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer -Wall -Wextra -Werror -Ikernel/include tests/asteroid_firewall_test.c kernel/net/ethernet.c kernel/net/firewall.c -o build/asteroid-firewall-test
           build/asteroid-firewall-test
 
+      - name: Run bounded ASTEROID network buffer pool tests
+        run: |
+          x86_64-linux-gnu-gcc -std=gnu11 -O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer -Wall -Wextra -Werror -Ikernel/include tests/asteroid_netbuf_test.c kernel/net/netbuf.c -o build/asteroid-netbuf-test
+          build/asteroid-netbuf-test
+
       - name: Run PCI discovery and BAR validation tests
         run: |
           x86_64-linux-gnu-gcc -std=gnu11 -O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer -Wall -Wextra -Werror -DASTEROID_PCI_TESTING -Ikernel/include \
