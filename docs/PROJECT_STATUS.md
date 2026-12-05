@@ -7,7 +7,7 @@
 
 ## Current stage
 
-**Stage 4E — Driver Foundation: COMPLETE (documented x86-64 QEMU/CI scope).** The management branch includes the bounded driver registry, reverse-start lifecycle shutdown, PCI discovery/BAR probing, I/O/MMIO/IRQ/DMA resource-claim validation, and a QEMU E1000 driver with DMA TX and stop/restart coverage. Final code commit `9156e1e7ea4e6582df499836271e85737fe596b7` passed Boot Pipeline run `47374948579` and CodeQL run `47374948562`. Physical-hardware qualification and unsupported device families are not claimed.
+**Current work: Stage 4F — Networking and Firewall (foundation integrated; validation and remaining protocol work in progress).** Stage 4E — Driver Foundation remains complete for its documented x86-64 QEMU/CI scope. The management branch includes the bounded driver registry, reverse-start lifecycle shutdown, PCI discovery/BAR probing, I/O/MMIO/IRQ/DMA resource-claim validation, and a QEMU E1000 driver with DMA TX and stop/restart coverage. Final code commit `9156e1e7ea4e6582df499836271e85737fe596b7` passed Boot Pipeline run `47374948579` and CodeQL run `47374948562`. Physical-hardware qualification and unsupported device families are not claimed.
 
 
 **Stage 4A — Display Foundation: COMPLETE AND INTEGRATED.**
@@ -17,6 +17,12 @@
 **Stage 4C — 2D Compositor Foundation: COMPLETE (foundation scope).** Bounded alpha-composited surfaces, layer ordering, damage tracking, keyboard focus, pointer hit-testing/callback routing, PS/2 mouse initialization/IRQ12 packet queue, host tests, and a QEMU compositor pointer-routing self-test are integrated. Boot Pipeline run `47284251114` and CodeQL run `47284251141` passed on commit `1b9562261041c062fcf05ecf1bab952835ffe1e8`. This does not instantiate a live desktop, window manager, or dock.
 
 **Stage 4D — Kernel Security Foundation: COMPLETE (tested QEMU/CI scope).** Threat model and privilege boundaries documented; syscall user-memory handling and capability checks enforced; default-deny per-process capabilities and bootstrap grants integrated; W^X/ELF rejection, address-space isolation, Ring 3 fault containment, process reuse/reaping, and persistent-storage guards covered. Final implementation commit `a90579ec05d37a56eeac0da77d96da4b08fac272`; Boot Pipeline run `47366227400` and CodeQL run `47366227522` passed. Explicit coverage gaps and non-goals remain documented in `STAGE4D_KERNEL_SECURITY_FOUNDATION.md`.
+
+## Stage 4F — Networking and Firewall (in progress)
+
+The management branch now contains the first integrated networking foundation: bounded Ethernet II/one-tag VLAN parsing, invalid source/destination MAC rejection, fixed packet buffers with generation-tagged handles, a 32-rule first-match firewall with default deny and saturating counters, strict ARP/IPv4 parsing, and ICMP Echo/UDP/TCP parser validation. The existing Stage 4E E1000 driver is reused rather than replaced. Kernel polling uses a fixed budget; egress passes through firewall policy before E1000 transmission. The boot path initializes an empty default-deny policy.
+
+Important limitations: allowed ingress packets are validated and discarded; there is no ARP cache/reply, IPv4 routing/delivery, ICMP response generation, UDP endpoint delivery, TCP connection state machine, stateful connection tracking, rate limiting, per-process network capability API, or authenticated secure transport. No post-quantum cryptography is integrated. Stage 4F is NOT complete until these remaining scope items are implemented or explicitly re-scoped with verified tests. See `STAGE4F_NETWORKING_FIREWALL.md`.
 
 ## Verified implemented capabilities
 

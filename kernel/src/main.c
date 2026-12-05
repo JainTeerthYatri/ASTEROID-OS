@@ -23,6 +23,9 @@
 #include <asteroid/driver.h>
 #include <asteroid/pci.h>
 #include <asteroid/e1000.h>
+#include <asteroid/net.h>
+#include <asteroid/netbuf.h>
+#include <asteroid/firewall.h>
 
 extern void asteroid_enter_user_mode(uintptr_t user_rip, uintptr_t user_rsp,
                                       uintptr_t *saved_kernel_rsp);
@@ -1971,7 +1974,15 @@ void kmain(void) {
     }
     asteroid_serial_write("ASTEROID OS: USER_SHELL_CAPABILITIES_OK\r\n");
     asteroid_serial_write("ASTEROID OS: USER_SHELL_READY_OK\r\n");
+
+    asteroid_netbuf_init();
+    asteroid_firewall_reset();
+    asteroid_serial_write("ASTEROID OS: NETBUF_POOL_INIT_OK\r\n");
+    asteroid_serial_write("ASTEROID OS: NETWORK_FIREWALL_DEFAULT_DENY_OK\r\n");
     asteroid_serial_write("ASTEROID OS: BOOT_OK\r\n");
     __asm__ volatile("sti" : : : "memory");
-    for (;;) __asm__ volatile("hlt" : : : "memory");
+    for (;;) {
+        if (e1000_driver_available) (void)asteroid_net_poll();
+        __asm__ volatile("hlt" : : : "memory");
+    }
 }

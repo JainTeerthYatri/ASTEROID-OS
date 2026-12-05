@@ -1,0 +1,61 @@
+# Stage 4F — ASTEROID Networking and Firewall
+
+**Status:** In progress — foundation integrated on `management-asteroid-os`.
+**Kernel language:** Freestanding C, x86-64.
+**NIC baseline:** Existing Stage 4E QEMU Intel E1000 polling driver; its DMA and PCI implementation is retained.
+
+## Security objective
+
+Build ASTEROID's own kernel networking stack and firewall. This is not Linux and not a Linux port. Packet parsing is bounded, packet storage and rule tables have fixed capacities, malformed or unsupported inputs are rejected, and the initial policy is default deny. Firewall policy is defense in depth, not a guarantee that compromise is impossible.
+
+## Integrated foundation
+
+- Ethernet II parser with one optional 802.1Q VLAN tag; rejects truncation, oversized frames, stacked VLAN, length-style headers, zero destination MAC, and zero/multicast source MAC.
+- Fixed eight-slot packet-buffer pool with generation-tagged handles and bounded frame capacity.
+- Ordered firewall rules (maximum 32), ingress/egress direction, EtherType matching, masked IPv4 source/destination selectors, protocol and exact TCP/UDP port selectors.
+- First-match rule evaluation, no-match DROP, saturating counters, and fail-closed invalid metadata handling.
+- ARP parser restricted to Ethernet/IPv4 ARP with source-MAC consistency checks.
+- IPv4 parser restricted to a 20-byte header profile, checksum/length/TTL validation, and rejection of fragments/options until explicitly supported.
+- ICMPv4 Echo Request/Reply parser with checksum validation.
+- UDP parser with exact length validation and IPv4 pseudo-header checksum validation when a checksum is supplied (zero checksum remains permitted for IPv4).
+- TCP parser with pseudo-header checksum, data-offset, option bounds, reserved bits, and conflicting control-flag validation. This is a parser, not a TCP connection implementation.
+- Reuse of the existing Stage 4E E1000 receive/transmit API. The network ingress poll has a fixed budget of eight frames. Egress calls firewall policy before the E1000 transmitter.
+- Boot initializes the packet pool and an empty default-deny policy. The idle loop polls the E1000 receive path when the driver is available.
+
+## Remaining implementation gates
+
+1. **ARP/IPv4 delivery:** bounded ARP cache, validated ARP request/reply generation, local IPv4 addressing, packet destination checks, and explicit protocol dispatch.
+2. **ICMP/UDP services:** ICMP Echo response generation; bounded UDP endpoint table, bind/unbind lifecycle, datagram delivery, and process-facing API.
+3. **Stateful firewall:** bounded connection table, explicit TCP/UDP state, expiry, direction-aware return traffic, deterministic eviction policy, and no implicit established bypass.
+4. **Anti-spoofing and rate limiting:** ingress source validation, invalid/reserved address policy, per-source/protocol token buckets with fixed memory, and overflow-safe counters.
+5. **Process boundary:** explicit per-process network capability, validated syscall/API buffers, bounded copy paths, and no user access to DMA or NIC registers.
+6. **TCP state machine:** only after bounded SYN/SYN-ACK/ACK, FIN/RST, sequence-window, timeout, retransmission, and resource-exhaustion behavior is designed and tested.
+7. **Secure transport:** peer authentication, authenticated key establishment, AEAD, replay protection, downgrade resistance, key rotation/erasure, and fail-closed negotiation.
+8. **Final verification:** host ASan/UBSan tests, malformed packet matrix, QEMU packet-flow tests using the E1000 device, Boot Pipeline, CodeQL, documentation review, and security audit inputs for Stage 4G.
+
+## Firewall invariants
+
+- Empty policy means deny in both directions. No implicit allow for LAN, loopback, broadcast, or established traffic.
+- Rules are bounded and deterministic; first matching rule wins.
+- Malformed packets and unsupported encapsulation are rejected before policy can grant protocol-level access.
+- Rule insertion validates direction/action and rejects unsupported port/protocol combinations.
+- Counters saturate rather than wrap.
+- User processes cannot access NIC DMA, PCI configuration, or MMIO registers.
+- Resource exhaustion fails closed.
+
+## Post-quantum cryptography requirements
+
+Do not invent cryptographic primitives. ML-KEM is a key-encapsulation mechanism, not a payload cipher; ML-DSA is a digital-signature scheme. Candidate profiles are ML-KEM-768 (NIST FIPS 203) and ML-DSA-65 (NIST FIPS 204), subject to checking current errata, selecting a maintained vetted implementation, known-answer tests, interoperability, constant-time review, memory/performance measurement, and external cryptographic review. Derive traffic keys with a reviewed KDF and protect data with a reviewed AEAD. Keep handshakes out of interrupt context and the packet-filter fast path. No quantum-safe or secure-transport claim is permitted until the complete integration and tests pass.
+
+## Explicit non-goals and limitations
+
+- No claim of immunity from all hackers, zero-days, malicious firmware, physical attacks, or side channels.
+- No custom cryptographic algorithm.
+- No physical NIC qualification; the current baseline is QEMU E1000.
+- No SMP concurrency guarantee until locking and CPU/interrupt ownership are designed.
+- No TCP connection/session support merely because TCP packets can be parsed.
+- No user-facing network service until delivery, capability, and syscall boundaries are implemented.
+
+## Stage completion gate
+
+Stage 4F is complete only when the selected protocol scope is integrated end-to-end, ingress and egress policy are enforced, stateful/anti-spoof/rate-limit behavior is tested, process access is capability-gated, QEMU demonstrates real packet flow and endpoint delivery, secure transport claims match the tested implementation, host sanitizer tests and CodeQL pass on the final management-branch revision, and limitations are documented. Stage 4G remains a separate security audit before Stage 5.

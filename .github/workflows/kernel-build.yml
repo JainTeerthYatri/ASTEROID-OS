@@ -81,6 +81,50 @@ jobs:
             tests/pci_test.c kernel/core/pci.c -o build/pci-test
           build/pci-test
 
+      - name: Run ASTEROID Ethernet and firewall tests
+        run: |
+          x86_64-linux-gnu-gcc -std=gnu11 -O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer -Wall -Wextra -Werror -Ikernel/include \
+            tests/asteroid_firewall_test.c kernel/net/ethernet.c kernel/net/firewall.c \
+            -o build/asteroid-firewall-test
+          build/asteroid-firewall-test
+
+      - name: Run ASTEROID ARP and IPv4 parser tests
+        run: |
+          x86_64-linux-gnu-gcc -std=gnu11 -O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer -Wall -Wextra -Werror -Ikernel/include \
+            tests/asteroid_l3_parser_test.c kernel/net/arp.c kernel/net/ipv4.c \
+            -o build/asteroid-l3-parser-test
+          build/asteroid-l3-parser-test
+
+      - name: Run ASTEROID packet-buffer pool tests
+        run: |
+          x86_64-linux-gnu-gcc -std=gnu11 -O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer -Wall -Wextra -Werror -Ikernel/include \
+            tests/asteroid_netbuf_test.c kernel/net/netbuf.c \
+            -o build/asteroid-netbuf-test
+          build/asteroid-netbuf-test
+
+      - name: Run ASTEROID UDP and ICMP parser tests
+        run: |
+          x86_64-linux-gnu-gcc -std=gnu11 -O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer -Wall -Wextra -Werror -Ikernel/include \
+            tests/asteroid_transport_parser_test.c kernel/net/udp.c kernel/net/icmp.c \
+            -o build/asteroid-transport-parser-test
+          build/asteroid-transport-parser-test
+
+      - name: Run ASTEROID TCP parser tests
+        run: |
+          x86_64-linux-gnu-gcc -std=gnu11 -O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer -Wall -Wextra -Werror -Ikernel/include \
+            tests/asteroid_tcp_parser_test.c kernel/net/tcp.c \
+            -o build/asteroid-tcp-parser-test
+          build/asteroid-tcp-parser-test
+
+      - name: Run ASTEROID E1000 ingress/egress firewall path tests
+        run: |
+          x86_64-linux-gnu-gcc -std=gnu11 -O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer -Wall -Wextra -Werror -Ikernel/include \
+            tests/asteroid_net_path_test.c kernel/net/net.c kernel/net/netbuf.c \
+            kernel/net/ethernet.c kernel/net/firewall.c kernel/net/arp.c \
+            kernel/net/ipv4.c kernel/net/udp.c kernel/net/icmp.c kernel/net/tcp.c \
+            -o build/asteroid-net-path-test
+          build/asteroid-net-path-test
+
       - name: Build production kernel
         run: make -f kernel/Makefile CC=x86_64-linux-gnu-gcc LD=x86_64-linux-gnu-ld
 

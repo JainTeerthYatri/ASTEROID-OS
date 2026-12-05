@@ -1,7 +1,7 @@
 # ASTEROID OS roadmap
 
 **Development branch:** `management-asteroid-os`  
-**Current verified position:** Stages 4A–4E complete for their documented test scopes; Stages 4F–5 not started.
+**Current verified position:** Stages 4A–4E complete for their documented test scopes; Stage 4F networking/firewall foundation integrated and under verification.
 
 ## Stage 0 — Repository foundation
 - [x] Establish project repository and source layout
@@ -87,6 +87,19 @@ Stage 4D is complete for the tested QEMU/CI scope. Exhaustive syscall fuzzing, S
 - [x] Pass Boot Pipeline run `47374948579` and CodeQL run `47374948562` on final code commit `9156e1e7ea4e6582df499836271e85737fe596b7`
 
 The E1000 hardware path is currently QEMU-focused and polling-only. Physical hardware qualification, additional NIC families, USB/audio/GPU drivers, IOMMU/DMA isolation, and network protocols/firewall policy are not claimed. See `STAGE4E_DRIVER_FOUNDATION.md`.
+
+### Stage 4F — Networking and Firewall (in progress)
+- [x] 4F.1 Ethernet II parser, one 802.1Q VLAN tag, bounded frame size, fixed packet pool, ordered firewall rules, default-deny policy, and saturating counters
+- [x] 4F.1a E1000 polling ingress and egress send gate; bounded receive poll budget; kernel-owned packet buffers
+- [x] 4F.2 strict ARP and IPv4 parser foundation with malformed/boundary tests
+- [x] 4F.3 checksum/length parser foundation for ICMP Echo, UDP, and TCP (parser-only; no endpoint delivery or TCP state machine)
+- [ ] 4F.4 ARP cache/reply, IPv4 delivery, ICMP response generation, and UDP endpoint delivery
+- [ ] 4F.5 stateful connection tracking, anti-spoof policy, rate limiting, and process-capability-gated network APIs
+- [ ] 4F.6 bounded TCP connection state machine and socket-facing API, only after timeout/exhaustion tests
+- [ ] 4F.7 authenticated secure transport and standards-based post-quantum cryptographic integration
+- [ ] 4F.8 full QEMU packet-flow validation, sanitizer regression, CodeQL, and security review
+
+The checked items above describe the integrated foundation; parser support does not imply packet delivery, TCP sessions, stateful filtering, or secure transport. See `STAGE4F_NETWORKING_FIREWALL.md`.
 
 ### Later graphics work (not started)
 - [ ] Display/input/USB/audio hardware support
