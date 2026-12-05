@@ -26,6 +26,7 @@
 #include <asteroid/ethernet.h>
 #include <asteroid/firewall.h>
 #include <asteroid/netbuf.h>
+#include <asteroid/net.h>
 
 extern void asteroid_enter_user_mode(uintptr_t user_rip, uintptr_t user_rsp,
                                       uintptr_t *saved_kernel_rsp);
@@ -1989,7 +1990,13 @@ void kmain(void) {
     }
     asteroid_serial_write("ASTEROID OS: USER_SHELL_CAPABILITIES_OK\r\n");
     asteroid_serial_write("ASTEROID OS: USER_SHELL_READY_OK\r\n");
+    asteroid_serial_write(e1000_driver_available
+        ? "ASTEROID OS: NETWORK_FIREWALL_PATH_READY_OK\r\n"
+        : "ASTEROID OS: NETWORK_FIREWALL_NO_NIC_OK\r\n");
     asteroid_serial_write("ASTEROID OS: BOOT_OK\r\n");
     __asm__ volatile("sti" : : : "memory");
-    for (;;) __asm__ volatile("hlt" : : : "memory");
+    for (;;) {
+        if (e1000_driver_available) (void)asteroid_net_poll();
+        __asm__ volatile("hlt" : : : "memory");
+    }
 }
