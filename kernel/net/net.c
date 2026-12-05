@@ -5,6 +5,8 @@
 #include <asteroid/netbuf.h>
 #include <asteroid/arp.h>
 #include <asteroid/ipv4.h>
+#include <asteroid/udp.h>
+#include <asteroid/icmp.h>
 
 static asteroid_net_stats_t statistics;
 
@@ -31,6 +33,26 @@ static bool validate_network_payload(const uint8_t *frame,
             return false;
         }
         increment_saturating(&stats->ipv4_valid);
+        const uint8_t *transport = frame + parsed->payload_offset + 20U;
+        uint32_t transport_length = (uint32_t)ipv4.total_length - 20U;
+        if (ipv4.protocol == 17U) {
+            asteroid_udp_packet_t udp;
+            if (!asteroid_udp_parse(transport, transport_length, &ipv4, &udp)) {
+                increment_saturating(&stats->malformed_transport);
+                return false;
+            }
+            increment_saturating(&stats->udp_valid);
+        } else if (ipv4.protocol == 1U) {
+            asteroid_icmp_echo_t icmp;
+            if (!asteroid_icmp_parse_echo(transport, transport_length,
+                                          &ipv4, &icmp)) {
+                increment_saturating(&stats->malformed_transport);
+                return false;
+            }
+            increment_saturating(&stats->icmp_echo_valid);
+        } else {
+            increment_saturating(&stats->policy_allowed_unhandled);
+        }
     } else {
         increment_saturating(&stats->policy_allowed_unhandled);
     }
