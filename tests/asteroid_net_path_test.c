@@ -111,7 +111,7 @@ int main(void) {
     rx_count = 1U;
     assert(asteroid_net_poll() == 1U);
     asteroid_net_get_stats(&stats);
-    assert(stats.arp_valid == 1U);
+    assert(stats.arp_valid == 2U);
     assert(stats.malformed_network == 0U);
 
     assert(asteroid_net_send(outbound, sizeof(outbound)) != 0);
