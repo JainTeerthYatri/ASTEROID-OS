@@ -366,6 +366,9 @@ static int roughtime_request_tests(void) {
         sample.midpoint_utc_seconds != 1900000000ULL ||
         sample.radius_seconds != 3U)
         goto fail;
+    if (asteroid_roughtime_query_tcp(0U, 0U, 0U, server_key,
+            1U, 60U, &sample) != -22)
+        goto fail;
     if (asteroid_roughtime_verify_response(request, request_length,
             response, response_length, nonce, server_key, 2U, &sample) != -74)
         goto fail;
