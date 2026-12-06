@@ -183,7 +183,8 @@ static int trusted_x509_policy_tests(void) {
         goto cleanup;
     if (X509_STORE_add_cert(store, root) != 1 ||
         X509_STORE_add_crl(store, crl) != 1 ||
-        X509_STORE_set_flags(store, X509_V_FLAG_CRL_CHECK) != 1 ||
+        X509_STORE_set_flags(store,
+            X509_V_FLAG_CRL_CHECK | X509_V_FLAG_CRL_CHECK_ALL) != 1 ||
         X509_STORE_add_cert(without_crl, root) != 1)
         goto cleanup;
 
