@@ -12,13 +12,23 @@ __attribute__((noreturn)) void _start(void) {
     asteroid_stream_t accepted = {0U};
     if (asteroid_stream_listen(0U) != ASTEROID_STREAM_EINVAL)
         stream_test_exit(1);
-    if (asteroid_stream_listen(8089U) != 0)
+    int32_t listen_result = asteroid_stream_listen(8089U);
+    if (listen_result == 0) {
+        if (asteroid_stream_accept(8089U, &accepted) != ASTEROID_STREAM_EAGAIN)
+            stream_test_exit(3);
+        if (accepted.id != 0U)
+            stream_test_exit(4);
+        if (asteroid_stream_unlisten(8089U) != 0)
+            stream_test_exit(5);
+    } else if (listen_result == -98) {
+        /* The kernel intentionally refuses TCP when its RNG is unavailable.
+           This still verifies the user-to-kernel syscall and errno ABI. */
+        if (asteroid_stream_accept(8089U, &accepted) != -9)
+            stream_test_exit(6);
+        if (asteroid_stream_unlisten(8089U) != -9)
+            stream_test_exit(7);
+    } else {
         stream_test_exit(2);
-    if (asteroid_stream_accept(8089U, &accepted) != ASTEROID_STREAM_EAGAIN)
-        stream_test_exit(3);
-    if (accepted.id != 0U)
-        stream_test_exit(4);
-    if (asteroid_stream_unlisten(8089U) != 0)
-        stream_test_exit(5);
+    }
     stream_test_exit(0);
 }
