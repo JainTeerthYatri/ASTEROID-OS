@@ -143,6 +143,8 @@ void free(void *pointer) {
     if (pointer == NULL) return;
     asteroid_heap_block_t *block = heap_block_from_pointer(pointer);
     if (block == NULL) return;
+    volatile uint8_t *wipe = (volatile uint8_t *)(block + 1);
+    for (size_t i = 0; i < block->capacity; ++i) wipe[i] = 0U;
     block->state = ASTEROID_HEAP_FREE;
     block->requested = 0U;
     block->reserved2 = 0U;
@@ -184,7 +186,8 @@ int posix_memalign(void **result, size_t alignment, size_t size) {
     if (result == NULL || alignment < sizeof(void *) ||
         (alignment & (alignment - 1U)) != 0U ||
         alignment % sizeof(void *) != 0U) return EINVAL;
-    if (size > SIZE_MAX - alignment - sizeof(void *)) return ENOMEM;
+    if (alignment > SIZE_MAX - sizeof(void *) ||
+        size > SIZE_MAX - alignment - sizeof(void *)) return ENOMEM;
     void *raw = malloc(size + alignment + sizeof(void *));
     if (raw == NULL) return ENOMEM;
     asteroid_heap_block_t *block = heap_block_from_pointer(raw);
@@ -288,7 +291,8 @@ char *strrchr(const char *text, int value) {
 char *strstr(const char *text, const char *needle) {
     size_t n = strlen(needle);
     if (n == 0U) return (char *)text;
-    for (; *text != '\0'; ++text)
+    size_t remaining = strlen(text);
+    for (; *text != '\0' && remaining >= n; ++text, --remaining)
         if (*text == *needle && memcmp(text, needle, n) == 0) return (char *)text;
     return NULL;
 }
@@ -609,6 +613,7 @@ struct tm *gmtime(const time_t *value) {
     static struct tm result;
     if (value == NULL) return NULL;
     int64_t seconds = (int64_t)*value;
+    if (seconds < -62167219200LL || seconds > 253402300799LL) return NULL;
     int64_t days = seconds / 86400;
     int64_t rem = seconds % 86400;
     if (rem < 0) { rem += 86400; --days; }
