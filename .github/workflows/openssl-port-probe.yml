@@ -1,0 +1,36 @@
+name: OpenSSL Freestanding Port Probe
+
+on:
+  push:
+    branches:
+      - management-asteroid-os
+    paths:
+      - tools/crypto/openssl-3.5.10-port-probe.sh
+      - .github/workflows/openssl-port-probe.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  openssl-port-probe:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install build prerequisites
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential perl curl
+
+      - name: Build pinned OpenSSL static libraries and inventory OS symbols
+        run: bash tools/crypto/openssl-3.5.10-port-probe.sh
+
+      - name: Upload probe report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: asteroid-openssl-3.5.10-port-probe
+          path: build/openssl-port-probe/
+          if-no-files-found: warn
