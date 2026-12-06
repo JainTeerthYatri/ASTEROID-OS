@@ -52,6 +52,9 @@ static int mlkem_round_trip(void) {
     unsigned char *ciphertext = NULL;
     unsigned char *secret = NULL;
     unsigned char *decapsulated = NULL;
+    size_t ciphertext_length = 0U;
+    size_t secret_length = 0U;
+    size_t decapsulated_length = 0U;
     int ok = 0;
 
     if (keygen == NULL || EVP_PKEY_keygen_init(keygen) <= 0 ||
@@ -61,8 +64,6 @@ static int mlkem_round_trip(void) {
     if (encapsulator == NULL || EVP_PKEY_encapsulate_init(encapsulator, NULL) <= 0)
         goto cleanup;
 
-    size_t ciphertext_length = 0U;
-    size_t secret_length = 0U;
     if (EVP_PKEY_encapsulate(encapsulator, NULL, &ciphertext_length,
                              NULL, &secret_length) <= 0 ||
         ciphertext_length == 0U || secret_length == 0U)
@@ -80,7 +81,6 @@ static int mlkem_round_trip(void) {
         EVP_PKEY_decapsulate_init(decapsulator, NULL) <= 0)
         goto cleanup;
 
-    size_t decapsulated_length = 0U;
     if (EVP_PKEY_decapsulate(decapsulator, NULL, &decapsulated_length,
                              ciphertext, ciphertext_length) <= 0 ||
         decapsulated_length != secret_length)
