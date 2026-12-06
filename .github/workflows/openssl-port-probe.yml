@@ -13,6 +13,7 @@ on:
       - user/include/asteroid/openssl_rand.h
       - user/lib/roughtime.c
       - user/lib/roughtime_tcp.c
+      - user/lib/stream.c
       - user/include/asteroid/roughtime.h
       - user/lib/trusted_time.c
       - user/include/asteroid/trusted_time.h
