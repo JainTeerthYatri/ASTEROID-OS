@@ -67,7 +67,6 @@ if objdump -d "${OUTPUT_DIR}/openssl-link-probe-reloc.o" | grep -Eiq ':[[:space:
   echo "Selected OpenSSL runtime path contains AVX instructions; ASTEROID currently preserves x87/SSE with FXSAVE, not AVX state." >&2
   exit 1
 fi
-cp "${OUTPUT_DIR}/asteroid-runtime.o" "${OUTPUT_DIR}/"
 
 cp configdata.pm "${OUTPUT_DIR}/configdata.pm"
 cp LICENSE.txt "${OUTPUT_DIR}/OPENSSL-LICENSE.txt"
