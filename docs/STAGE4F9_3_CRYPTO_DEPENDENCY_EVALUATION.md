@@ -41,7 +41,7 @@ A separate Ring 3 static ELF now links the selected OpenSSL objects with the AST
 
 The OpenSSL RAND integration currently uses the deprecated 'RAND_METHOD' compatibility interface ('RAND_set_rand_method') to route RAND requests directly to the kernel CSPRNG. This is an initial runtime bridge, not the final provider architecture. Before production adoption, the RAND bridge must be reviewed and migrated to a supported OpenSSL 3 provider/EVP_RAND integration if the library's provider-based operations do not consistently honor the compatibility method. No host entropy source is enabled and no external seed bytes are credited as entropy.
 
-The Roughtime v1 verifier and in-memory monotonic snapshot helper are compiled and linked in the expanded port probe. Their full positive/negative QEMU fixture suite is still being validated. No network transport, three-server/two-pass consensus, persistent anti-rollback, TLS 1.3 client integration, or authenticated-time-to-X.509 production path is claimed.
+The Roughtime v1 verifier, in-memory monotonic snapshot helper, and TCP query client over ASTEROID Ring 3 streams are compiled and linked in the expanded port probe. The TCP client is limited to directly connected IPv4 peers and has not yet been tested against a live server in QEMU. The full positive/negative QEMU fixture suite is still being validated. Three-server/two-pass consensus, protected persistent anti-rollback, TLS 1.3 client integration, and authenticated-time-to-X.509 production path are not claimed.
 
 **Interpretation:** the selected OpenSSL/TLS/PQC/RAND/Roughtime/time-snapshot code paths can be linked into the freestanding Ring 3 runtime, and the initial crypto smoke tests execute in QEMU. This is not yet a complete native OpenSSL port, general-purpose POSIX runtime, TLS implementation, or production trusted-time service.
 
@@ -84,7 +84,7 @@ The OpenSSL downloads page currently lists a 3.5.9 FIPS validation entry; that d
 ## Next implementation order
 
 1. Complete QEMU validation of the Roughtime v1 positive/negative response fixture and monotonic snapshot tests.
-2. Implement Roughtime UDP/TCP transport, pinned server-list provisioning, and the RFC multi-server/two-pass consistency policy.
+2. Validate the implemented Roughtime TCP transport against a live same-subnet server in QEMU, then add pinned server-list provisioning and the RFC multi-server/two-pass consistency policy.
 3. Define protected or reboot-fresh anti-rollback policy; do not claim persistence until storage integrity is established.
 4. Connect authenticated time and uncertainty bounds to X.509 chain/hostname/validity/revocation verification.
 5. Replace or formally approve the deprecated RAND_METHOD bridge with a supported OpenSSL 3 provider/EVP_RAND design.
