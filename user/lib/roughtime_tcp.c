@@ -277,7 +277,9 @@ int32_t asteroid_roughtime_measurement_tcp(
             if (CRYPTO_memcmp(servers[i].operator_id,
                               servers[j].operator_id, 32U) == 0 ||
                 CRYPTO_memcmp(servers[i].public_key,
-                              servers[j].public_key, 32U) == 0)
+                              servers[j].public_key, 32U) == 0 ||
+                (servers[i].ipv4 == servers[j].ipv4 &&
+                 servers[i].port == servers[j].port))
                 return -22;
         }
     }
