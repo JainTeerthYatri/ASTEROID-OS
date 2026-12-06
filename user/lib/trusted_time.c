@@ -21,6 +21,8 @@ int32_t asteroid_trusted_time_snapshot_accept(
         sample->server_count < 3U ||
         sample->server_count > ASTEROID_ROUGHTIME_MAX_SERVERS ||
         sample->radius_seconds == 0U ||
+        (uint64_t)sample->radius_seconds * 1000U >
+            ASTEROID_TRUSTED_TIME_MAX_UNCERTAINTY_MILLISECONDS ||
         sample->midpoint_utc_seconds <= sample->radius_seconds ||
         sample->midpoint_utc_seconds >
             UINT64_MAX - (uint64_t)sample->radius_seconds ||
