@@ -30,6 +30,10 @@ on:
       - .github/workflows/openssl-port-probe.yml
   workflow_dispatch:
 
+concurrency:
+  group: asteroid-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 
