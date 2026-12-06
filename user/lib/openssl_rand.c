@@ -25,17 +25,19 @@ static int asteroid_openssl_rand_status(void) {
     return ready;
 }
 
-static void asteroid_openssl_rand_seed(const void *buffer, int length) {
+static int asteroid_openssl_rand_seed(const void *buffer, int length) {
     /* Caller-supplied bytes are not credited as entropy. */
     (void)buffer;
     (void)length;
+    return 0;
 }
 
-static void asteroid_openssl_rand_add(const void *buffer, int length,
+static int asteroid_openssl_rand_add(const void *buffer, int length,
                                       double entropy) {
     (void)buffer;
     (void)length;
     (void)entropy;
+    return 0;
 }
 
 static void asteroid_openssl_rand_cleanup(void) { }
