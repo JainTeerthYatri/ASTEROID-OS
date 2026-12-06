@@ -214,6 +214,20 @@ static void test_connection_capacity_and_rst(void) {
           ASTEROID_TCP_FLAG_RST, 0, 0U);
     assert(asteroid_tcp_connection_count() == 0U);
     assert(asteroid_tcp_send_process(42U, socket, (const uint8_t *)"x", 1U) == -9);
+
+    asteroid_tcp_stack_init();
+    assert(asteroid_tcp_listen_process(42U, 8080U));
+    assert(asteroid_tcp_listen_process(42U, 8081U));
+    assert(asteroid_tcp_listen_process(42U, 8082U));
+    assert(asteroid_tcp_listen_process(42U, 8083U));
+    assert(asteroid_tcp_listen_process(42U, 8084U));
+    assert(asteroid_tcp_listen_process(42U, 8085U));
+    assert(asteroid_tcp_listen_process(42U, 8086U));
+    assert(asteroid_tcp_listen_process(42U, 8087U));
+    assert(!asteroid_tcp_listen_process(42U, 8088U));
+    asteroid_tcp_close_process(42U);
+    assert(asteroid_tcp_listen_process(43U, 8080U));
+    asteroid_tcp_close_process(43U);
 }
 
 int main(void) {

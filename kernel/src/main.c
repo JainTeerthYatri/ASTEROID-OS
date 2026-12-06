@@ -2051,7 +2051,7 @@ void kmain(void) {
     asteroid_serial_write("ASTEROID OS: NETWORK_FIREWALL_DEFAULT_DENY_OK\r\n");
 
     if (e1000_driver_available) {
-    /* Exercise the authorized Ring 3 UDP bind/send path with a temporary,
+    /* Exercise the authorized Ring 3 TCP listener and UDP bind/send path with a temporary,
        explicit ARP egress rule. The default-deny policy is restored after. */
     static const uint8_t network_capability_allow_program[] = {
         0xB8,14,0,0,0, 0xBF,0x90,0x1F,0,0, 0xCD,0x80,
