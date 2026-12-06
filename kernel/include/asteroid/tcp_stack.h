@@ -12,7 +12,7 @@
 #define ASTEROID_TCP_RETRANSMIT_MAX 3U
 
 /* Initial bounded passive-server profile: fixed 512-byte buffers, one
-   outstanding segment per connection, no TCP options or active connect. */
+   outstanding segment per connection, validates and ignores peer TCP options; active connect supported. */
 void asteroid_tcp_stack_init(void);
 bool asteroid_tcp_listen_process(uint32_t pid, uint16_t port);
 /* Active connect is same-subnet only. Returns -11 after ARP discovery is sent;
