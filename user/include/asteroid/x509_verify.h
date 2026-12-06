@@ -16,7 +16,6 @@ int32_t asteroid_x509_verify_server(
     STACK_OF(X509) *untrusted_chain,
     const char *hostname,
     const asteroid_trusted_time_snapshot_t *trusted_time,
-    uint64_t current_monotonic_ticks,
     uint64_t maximum_uncertainty_milliseconds);
 
 #endif
