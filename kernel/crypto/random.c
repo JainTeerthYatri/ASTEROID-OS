@@ -144,6 +144,10 @@ static void random_fail_closed(void) {
 
 static bool random_reseed_material(const uint8_t entropy[RANDOM_SEED_BYTES]) {
     if (!random_ready || entropy == 0) return false;
+    bool nonzero = false;
+    for (uint32_t i = 0; i < RANDOM_SEED_BYTES; ++i)
+        if (entropy[i] != 0U) nonzero = true;
+    if (!nonzero) return false;
 
     /* Mix fresh source output into both key and nonce before restarting the
        generator. A failed source acquisition never leaves stale output usable. */
