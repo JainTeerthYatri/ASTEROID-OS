@@ -19,7 +19,7 @@ __attribute__((noreturn)) void _start(void) {
     for (uint32_t i = 0; i < 8U; ++i)
         if (bss_probe[i] != 0U) exit_test(10U + i);
     if (data_probe != 0x41535445524F4944ULL) exit_test(20U);
-    if (rodata_probe[0] != 'A' || rodata_probe[10] != 'A') exit_test(21U);
+    if (rodata_probe[0] != 'A' || rodata_probe[12] != 'A') exit_test(21U);
     bss_probe[3] = 0x123456789ABCDEF0ULL;
     if (bss_probe[3] != 0x123456789ABCDEF0ULL) exit_test(22U);
     data_probe ^= bss_probe[3];
