@@ -1,6 +1,6 @@
 # Stage 4F.9 — Secure Transport Architecture Decision
 
-**Status:** IN PROGRESS — 4F.9.1 has passed Boot Pipeline and CodeQL; 4F.9.2 now has an initial user-mode syscall/stream ABI and compile gate. Trusted time, certificates, TLS, and PQ integration remain unimplemented.
+**Status:** IN PROGRESS — 4F.9.1 passed Boot Pipeline and CodeQL. The initial 4F.9.2 user-mode stream API now executes in Ring 3 under both RDSEED-ready and no-RDSEED fail-closed QEMU boots. Full data-transfer/readiness semantics and the later trust/TLS/PQ layers remain unimplemented.
 **Branch:** `management-asteroid-os`
 **Kernel language:** Freestanding C and x86-64 Assembly remain unchanged.
 
@@ -54,12 +54,14 @@ The development branch now contains an initial, deliberately bounded user-mode A
 - The API validates null handles, zero ports, zero/oversized transfers, and clears a handle only after a successful close.
 - `tests/user/stream_abi_compile.c` and a CI compile gate check that both the runtime and a representative user program compile as freestanding x86-64 objects with warnings treated as errors.
 
-The API intentionally exposes the existing TCP implementation's current contract: it is nonblocking, has a 512-byte maximum transfer, and active connect can return `-11` while ARP resolution is pending. The caller retries after network progress. No blocking wait, poll/select, descriptor table, general-purpose C runtime, allocator, dynamic linker, TLS, or certificate service is claimed. The compile smoke test validates source/ABI consistency; it does not yet execute a Ring 3 stream program or prove end-to-end socket behavior through the user wrapper. That execution test is a required follow-up before this package can be considered fully validated.
+The API intentionally exposes the existing TCP implementation's current contract: it is nonblocking, has a 512-byte maximum transfer, and active connect can return `-11` while ARP resolution is pending. The caller retries after network progress. No blocking wait, poll/select, descriptor table, general-purpose C runtime, allocator, dynamic linker, TLS, or certificate service is claimed.
+
+A Ring 3 ELF smoke program now calls the user wrappers through the real `INT 0x80` path. It checks invalid-port validation, listener creation and nonblocking accept/unlisten when the RNG is ready, and the expected fail-closed errors when the RNG is unavailable. The production and no-RDSEED QEMU boot paths require the `STREAM_ABI_RING3_EXECUTION_OK` marker. This validates syscall dispatch and listener control semantics; it does not yet prove an end-to-end TCP payload exchange through the user wrappers or provide readiness/wait primitives.
 
 ## Required implementation sequence
 
 1. Independently review and harden the existing kernel random generator: document RDSEED trust assumptions, add robust entropy-source health/reseed policy, test failure paths (including the QEMU no-RDSEED boot), and preserve fail-closed behavior with no fallback to timestamps or predictable counters.
-2. Complete and execute the initial user-space runtime and streaming socket ABI; add process-level Ring 3 tests and define readiness/wait semantics before porting TLS.
+2. Complete the user-space runtime and streaming socket ABI. The initial nonblocking stream wrappers and Ring 3 listener-control smoke test are in place; add end-to-end payload exchange, readiness/wait semantics, and lifecycle/error-path tests before porting TLS.
 3. Add trusted time and certificate/trust-store handling, including hostname and chain validation.
 4. Port a maintained TLS library as a user-space component; evaluate OpenSSL 3.5.x and the hybrid `X25519MLKEM768` TLS 1.3 group as the initial candidate.
 5. Confirm current FIPS 203/FIPS 204 errata and select the peer-authentication/signature profile; do not assume ML-DSA certificate interoperability without testing it.
@@ -86,4 +88,4 @@ The API intentionally exposes the existing TCP implementation's current contract
 - Limine protocol entropy feature (pinned protocol revision): https://github.com/Limine-Bootloader/limine-protocol/blob/877c2d4c50e170575f8b8e7fbf7b8fa89b1dc157/PROTOCOL.md#entropy-feature
 - ChaCha20 IETF block-function test vector (RFC 8439, section 2.3.2): https://datatracker.ietf.org/doc/html/rfc8439#section-2.3.2
 
-**Current outcome:** Stage 4F.9 remains in progress. 4F.9.1 has passed its current Boot Pipeline and CodeQL checks; 4F.9.2 has an initial compile-checked user-mode stream ABI but still needs Ring 3 execution tests and readiness/wait semantics. Independent cryptographic review, trusted time/certificate handling, vetted TLS, and post-quantum integration are not complete. No secure transport, quantum-safe transport, or network identity guarantee is present in the current kernel.
+**Current outcome:** Stage 4F.9 remains in progress. 4F.9.1 has passed Boot Pipeline and CodeQL. The initial 4F.9.2 stream ABI has passed compile checks and Ring 3 listener-control smoke tests in both RDSEED-ready and no-RDSEED QEMU boots, but payload exchange and readiness/wait semantics remain. Independent cryptographic review, trusted time/certificate handling, vetted TLS, and post-quantum integration are not complete. No secure transport, quantum-safe transport, or network identity guarantee is present in the current kernel.
