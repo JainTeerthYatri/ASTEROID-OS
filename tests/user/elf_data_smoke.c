@@ -2,8 +2,8 @@
 #include <stdint.h>
 
 static volatile uint64_t bss_probe[8];
-static uint64_t data_probe = 0x41535445524F4944ULL;
-static const char rodata_probe[] = "ASTEROID_RODATA_OK";
+static volatile uint64_t data_probe = 0x41535445524F4944ULL;
+static const volatile char rodata_probe[] = "ASTEROID_RODATA_OK";
 
 static __attribute__((noreturn)) void exit_test(uint64_t code) {
     register uint64_t rax __asm__("rax") = ASTEROID_SYS_EXIT;
