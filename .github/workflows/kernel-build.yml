@@ -409,6 +409,7 @@ jobs:
             exit 1
           fi
                     build_iso_and_test production build/asteroid-kernel.elf "ASTEROID OS: BOOT_OK"
+          grep -q "ASTEROID OS: STREAM_TCP_RING3_E2E_AND_WAIT_OK" build/production-serial.log
           build_iso_and_test divide build-divide/asteroid-kernel.elf "ASTEROID OS: TEST_DIVIDE_EXCEPTION_OK"
           build_iso_and_test invalid build-invalid/asteroid-kernel.elf "ASTEROID OS: TEST_INVALID_OPCODE_EXCEPTION_OK"
 
