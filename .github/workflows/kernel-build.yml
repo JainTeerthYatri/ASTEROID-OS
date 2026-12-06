@@ -9,6 +9,10 @@ on:
     branches: [main, management-asteroid-os]
   workflow_dispatch:
 
+concurrency:
+  group: asteroid-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 
