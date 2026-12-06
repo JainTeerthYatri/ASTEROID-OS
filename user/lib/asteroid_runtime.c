@@ -422,6 +422,8 @@ unsigned long strtoul(const char *text, char **end, int base) {
     if (*p == '+' || *p == '-') { negative = *p == '-'; ++p; }
     if ((base == 0 || base == 16) && p[0] == '0' &&
         (p[1] == 'x' || p[1] == 'X')) { base = 16; p += 2; }
+    else if ((base == 0 || base == 2) && p[0] == '0' &&
+             (p[1] == 'b' || p[1] == 'B')) { base = 2; p += 2; }
     else if (base == 0) base = *p == '0' ? 8 : 10;
     if (base < 2 || base > 36) { asteroid_errno_value = EINVAL; if (end) *end = (char *)text; return 0UL; }
     unsigned long value = 0UL;
