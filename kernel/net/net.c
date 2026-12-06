@@ -377,9 +377,11 @@ int asteroid_net_send(const uint8_t *frame, uint32_t length) {
         asteroid_arp_packet_t arp;
         if (!asteroid_arp_parse(frame + parsed.payload_offset,
                 parsed.payload_length, parsed.source, &arp)) {
+            increment_saturating(&statistics.malformed_network);
             increment_saturating(&statistics.transmit_dropped);
             return -1;
         }
+        increment_saturating(&statistics.arp_valid);
         info.source_address_valid = true;
         info.source_ipv4 = ipv4_to_u32(arp.sender_protocol);
         info.destination_ipv4 = ipv4_to_u32(arp.target_protocol);
@@ -388,6 +390,7 @@ int asteroid_net_send(const uint8_t *frame, uint32_t length) {
         asteroid_ipv4_packet_t ip;
         if (!asteroid_ipv4_parse(frame + parsed.payload_offset,
                 parsed.payload_length, &ip)) {
+            increment_saturating(&statistics.malformed_network);
             increment_saturating(&statistics.transmit_dropped);
             return -1;
         }
@@ -400,16 +403,28 @@ int asteroid_net_send(const uint8_t *frame, uint32_t length) {
         uint32_t tlen = (uint32_t)ip.total_length - IPV4_HEADER_SIZE;
         if (ip.protocol == 17U) {
             asteroid_udp_packet_t udp;
-            if (!asteroid_udp_parse(transport, tlen, &ip, &udp)) goto drop;
+            if (!asteroid_udp_parse(transport, tlen, &ip, &udp)) {
+                increment_saturating(&statistics.malformed_transport);
+                goto drop;
+            }
+            increment_saturating(&statistics.udp_valid);
             info.ports_valid = true;
             info.source_port = udp.source_port;
             info.destination_port = udp.destination_port;
         } else if (ip.protocol == 1U) {
             asteroid_icmp_echo_t icmp;
-            if (!asteroid_icmp_parse_echo(transport, tlen, &ip, &icmp)) goto drop;
+            if (!asteroid_icmp_parse_echo(transport, tlen, &ip, &icmp)) {
+                increment_saturating(&statistics.malformed_transport);
+                goto drop;
+            }
+            increment_saturating(&statistics.icmp_echo_valid);
         } else if (ip.protocol == 6U) {
             asteroid_tcp_packet_t tcp;
-            if (!asteroid_tcp_parse(transport, tlen, &ip, &tcp)) goto drop;
+            if (!asteroid_tcp_parse(transport, tlen, &ip, &tcp)) {
+                increment_saturating(&statistics.malformed_transport);
+                goto drop;
+            }
+            increment_saturating(&statistics.tcp_valid);
             info.ports_valid = true;
             info.source_port = tcp.source_port;
             info.destination_port = tcp.destination_port;
@@ -417,6 +432,7 @@ int asteroid_net_send(const uint8_t *frame, uint32_t length) {
             info.tcp_sequence = tcp.sequence;
             info.tcp_acknowledgement = tcp.acknowledgement;
         }
+        increment_saturating(&statistics.ipv4_valid);
     }
     if (!asteroid_net_guard_validate(&parsed, &info) ||
         !asteroid_firewall_evaluate_packet(ASTEROID_FIREWALL_EGRESS,
