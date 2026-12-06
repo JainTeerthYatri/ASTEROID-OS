@@ -146,6 +146,13 @@ jobs:
             -o build/asteroid-tcp-parser-test
           build/asteroid-tcp-parser-test
 
+      - name: Run bounded TCP state machine, socket, and retransmission tests
+        run: |
+          x86_64-linux-gnu-gcc -std=gnu11 -O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer -Wall -Wextra -Werror -Ikernel/include \
+            tests/asteroid_tcp_stack_test.c kernel/net/tcp_stack.c kernel/net/tcp.c \
+            -o build/asteroid-tcp-stack-test
+          build/asteroid-tcp-stack-test
+
       - name: Run ASTEROID E1000 ingress/egress firewall path tests
         run: |
           x86_64-linux-gnu-gcc -std=gnu11 -O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer -Wall -Wextra -Werror -Ikernel/include \
