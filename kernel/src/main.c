@@ -120,6 +120,29 @@ static void halt_forever(void) {
     }
 }
 
+static bool run_ring3_random_smoke(const char *name, const char *path,
+                                      asteroid_capability_mask_t capabilities) {
+    uint64_t saved_flags;
+    __asm__ volatile ("pushfq; popq %0; cli" : "=r"(saved_flags) : : "memory");
+    asteroid_pid_t pid = asteroid_process_create_elf_from_vfs(
+        name, path, NULL, NULL);
+    if (pid < 2U ||
+        (capabilities != 0U &&
+         !asteroid_process_grant_capabilities(pid, capabilities))) {
+        if ((saved_flags & (1ULL << 9)) != 0U)
+            __asm__ volatile ("sti" : : : "memory");
+        return false;
+    }
+    __asm__ volatile ("sti" : : : "memory");
+    int32_t exit_code = -999;
+    int32_t wait_result = asteroid_process_wait(pid, &exit_code);
+    if ((saved_flags & (1ULL << 9)) != 0U)
+        __asm__ volatile ("sti" : : : "memory");
+    else
+        __asm__ volatile ("cli" : : : "memory");
+    return wait_result == 0 && exit_code == 0;
+}
+
 static volatile bool qemu_dns_response_valid;
 
 static void qemu_dns_receive(uint32_t source_ipv4, uint16_t source_port,
@@ -2246,6 +2269,29 @@ void kmain(void) {
         }
         asteroid_serial_write("ASTEROID OS: STREAM_ABI_RING3_EXECUTION_OK\r\n");
     }
+
+    if (asteroid_random_is_ready()) {
+        if (!run_ring3_random_smoke("random-smoke", "/bin/random-smoke.elf",
+                                    ASTEROID_CAP_RANDOM)) {
+            asteroid_serial_write("ASTEROID OS: RING3_RANDOM_READY_FAILED\r\n");
+            halt_forever();
+        }
+        asteroid_serial_write("ASTEROID OS: RING3_RANDOM_READY_OK\r\n");
+    } else {
+        if (!run_ring3_random_smoke("random-fail-closed",
+                                    "/bin/random-fail-closed-smoke.elf",
+                                    ASTEROID_CAP_RANDOM)) {
+            asteroid_serial_write("ASTEROID OS: RING3_RANDOM_FAIL_CLOSED_FAILED\r\n");
+            halt_forever();
+        }
+        asteroid_serial_write("ASTEROID OS: RING3_RANDOM_FAIL_CLOSED_OK\r\n");
+    }
+    if (!run_ring3_random_smoke("random-denied",
+                                "/bin/random-denied-smoke.elf", 0U)) {
+        asteroid_serial_write("ASTEROID OS: RING3_RANDOM_CAPABILITY_DENIED_FAILED\r\n");
+        halt_forever();
+    }
+    asteroid_serial_write("ASTEROID OS: RING3_RANDOM_CAPABILITY_DENIED_OK\r\n");
 
     if (e1000_driver_available) {
         if (!qemu_network_dns_self_test()) {
