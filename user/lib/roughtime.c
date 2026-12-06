@@ -244,6 +244,7 @@ int32_t asteroid_roughtime_verify_response(
     if (request_packet == NULL || response_packet == NULL || nonce == NULL ||
         pinned_server_key == NULL || sample == NULL ||
         maximum_radius_seconds == 0U ||
+        maximum_radius_seconds > ASTEROID_ROUGHTIME_MAX_RADIUS_SECONDS ||
         response_length > request_length ||
         !rt_verify_request(request_packet, request_length, nonce,
                            pinned_server_key))
