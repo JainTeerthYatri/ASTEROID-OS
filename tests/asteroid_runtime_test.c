@@ -7,6 +7,7 @@
 
 extern int __xpg_strerror_r(int, char *, size_t);
 extern int __isoc23_sscanf(const char *, const char *, ...);
+extern int __isoc99_sscanf(const char *, const char *, ...);
 extern long __isoc23_strtol(const char *, char **, int);
 extern unsigned long __isoc23_strtoul(const char *, char **, int);
 
@@ -79,6 +80,9 @@ void _start(void) {
     if (__isoc23_sscanf("123", "%2d%d", &first, &second) != 2 ||
         first != 12 || second != 3)
         host_exit(16);
+    first = 0;
+    if (__isoc99_sscanf("17", "%d", &first) != 1 || first != 17)
+        host_exit(17);
 
     const unsigned short *const *ctype = __ctype_b_loc();
     const int *const *tolower_table = __ctype_tolower_loc();
