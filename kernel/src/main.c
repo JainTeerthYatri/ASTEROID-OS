@@ -2240,6 +2240,28 @@ void kmain(void) {
             serial_write_u32((uint32_t)stream_stats.spoof_dropped);
             asteroid_serial_write(" TXDROP=");
             serial_write_u32((uint32_t)stream_stats.transmit_dropped);
+            asteroid_firewall_stats_t stream_fw_stats;
+            asteroid_firewall_get_stats(&stream_fw_stats);
+            asteroid_serial_write(" FWALLOW=");
+            serial_write_u32((uint32_t)stream_fw_stats.allowed);
+            asteroid_serial_write(" FWDROP=");
+            serial_write_u32((uint32_t)stream_fw_stats.dropped);
+            asteroid_net_guard_stats_t stream_guard_stats;
+            asteroid_net_guard_get_stats(&stream_guard_stats);
+            asteroid_serial_write(" RATE=");
+            serial_write_u32((uint32_t)stream_guard_stats.rate_limited);
+            asteroid_serial_write(" RULES=");
+            serial_write_u32(asteroid_firewall_rule_count());
+            for (uint32_t rule_index = 0U;
+                 rule_index < asteroid_firewall_rule_count(); ++rule_index) {
+                asteroid_firewall_rule_t rule;
+                if (asteroid_firewall_get_rule(rule_index, &rule)) {
+                    asteroid_serial_write(" R");
+                    serial_write_u32(rule_index);
+                    asteroid_serial_write("=");
+                    serial_write_u32((uint32_t)rule.matches);
+                }
+            }
             asteroid_serial_write("\\r\\n");
             asteroid_serial_write("ASTEROID OS: STREAM_ABI_RING3_EXECUTION_FAILED WAIT=");
             serial_write_u32((uint32_t)stream_wait_result);
