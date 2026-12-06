@@ -2343,6 +2343,8 @@ void kmain(void) {
     }
 
     if (e1000_driver_available && asteroid_random_is_ready()) {
+    /* Re-establish the ARP-miss precondition after the DNS self-test. */
+    asteroid_net_arp_cache_flush();
     /* Exercise the authorized Ring 3 TCP listener and UDP bind/send path with a temporary,
        explicit ARP egress rule. The default-deny policy is restored after. */
     static const uint8_t network_capability_allow_program[] = {
