@@ -2241,6 +2241,18 @@ void kmain(void) {
             serial_write_u32((uint32_t)stream_stats.spoof_dropped);
             asteroid_serial_write(" TXDROP=");
             serial_write_u32((uint32_t)stream_stats.transmit_dropped);
+            asteroid_serial_write(" TXERR=");
+            serial_write_u32((uint32_t)stream_stats.transmit_errors);
+            asteroid_serial_write(" MALFORMED=");
+            serial_write_u32((uint32_t)stream_stats.malformed);
+            asteroid_serial_write(" MALTRANS=");
+            serial_write_u32((uint32_t)stream_stats.malformed_transport);
+            asteroid_serial_write(" NONLOCAL=");
+            serial_write_u32((uint32_t)stream_stats.nonlocal_dropped);
+            asteroid_serial_write(" ARP=");
+            serial_write_u32((uint32_t)stream_stats.arp_valid);
+            asteroid_serial_write(" IPV4=");
+            serial_write_u32((uint32_t)stream_stats.ipv4_valid);
             asteroid_firewall_stats_t stream_fw_stats;
             asteroid_firewall_get_stats(&stream_fw_stats);
             asteroid_serial_write(" FWALLOW=");
