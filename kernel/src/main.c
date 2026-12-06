@@ -1355,15 +1355,24 @@ void kmain(void) {
     }
     asteroid_serial_write("ASTEROID OS: SCHEDULER_INIT_OK\r\n");
 
-    if (asteroid_scheduler_create(fpu_test_task_a, NULL) < 0 ||
-        asteroid_scheduler_create(fpu_test_task_b, NULL) < 0) {
+    int fpu_task_a_id = asteroid_scheduler_create(fpu_test_task_a, NULL);
+    int fpu_task_b_id = asteroid_scheduler_create(fpu_test_task_b, NULL);
+    if (fpu_task_a_id < 0 || fpu_task_b_id < 0) {
         asteroid_serial_write("ASTEROID OS: FPU_CONTEXT_TASK_CREATE_FAILED\r\n");
         halt_forever();
     }
     while (fpu_test_a_done == 0U || fpu_test_b_done == 0U)
         __asm__ volatile ("sti; hlt; cli" : : : "memory");
+    while (!asteroid_scheduler_task_is_terminated((uint32_t)fpu_task_a_id) ||
+           !asteroid_scheduler_task_is_terminated((uint32_t)fpu_task_b_id))
+        __asm__ volatile ("sti; hlt; cli" : : : "memory");
     if (fpu_test_failed != 0U) {
         asteroid_serial_write("ASTEROID OS: FPU_CONTEXT_SWITCH_FAILED\r\n");
+        halt_forever();
+    }
+    if (!asteroid_scheduler_release_task((uint32_t)fpu_task_a_id) ||
+        !asteroid_scheduler_release_task((uint32_t)fpu_task_b_id)) {
+        asteroid_serial_write("ASTEROID OS: FPU_CONTEXT_TASK_REAP_FAILED\r\n");
         halt_forever();
     }
     asteroid_serial_write("ASTEROID OS: FPU_CONTEXT_SWITCH_OK\r\n");
