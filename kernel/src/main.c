@@ -2162,14 +2162,14 @@ void kmain(void) {
                     ASTEROID_NET_ETHERTYPE_ARP, ASTEROID_FIREWALL_ALLOW) ||
                 !asteroid_firewall_add_rule(ASTEROID_FIREWALL_INGRESS,
                     ASTEROID_NET_ETHERTYPE_ARP, ASTEROID_FIREWALL_ALLOW) ||
-                asteroid_net_arp_request(0x0A000202U) != 0) {
+                asteroid_net_arp_request(0x0A000264U) != 0) {
                 asteroid_serial_write("ASTEROID OS: STREAM_TCP_PEER_ARP_SETUP_FAILED\r\n");
                 halt_forever();
             }
             uint64_t arp_deadline = asteroid_timer_ticks() + 300U;
             __asm__ volatile("sti" : : : "memory");
             uint8_t peer_mac[6];
-            const uint8_t peer_ip[4] = {10U, 0U, 2U, 2U};
+            const uint8_t peer_ip[4] = {10U, 0U, 2U, 100U};
             while (asteroid_timer_ticks() < arp_deadline &&
                    !asteroid_net_arp_lookup(peer_ip, peer_mac)) {
                 (void)asteroid_net_poll();
@@ -2179,7 +2179,7 @@ void kmain(void) {
             __asm__ volatile("cli" : : : "memory");
             if (!asteroid_net_arp_lookup(peer_ip, peer_mac) ||
                 !asteroid_firewall_add_ipv4_rule(ASTEROID_FIREWALL_EGRESS,
-                    0x0A00020FU, 0xFFFFFFFFU, 0x0A000202U, 0xFFFFFFFFU,
+                    0x0A00020FU, 0xFFFFFFFFU, 0x0A000264U, 0xFFFFFFFFU,
                     6U, 40000U, 18089U, ASTEROID_FIREWALL_ALLOW) ||
                 !asteroid_firewall_add_ipv4_rule(ASTEROID_FIREWALL_INGRESS,
                     0x0A000202U, 0xFFFFFFFFU, 0x0A00020FU, 0xFFFFFFFFU,
