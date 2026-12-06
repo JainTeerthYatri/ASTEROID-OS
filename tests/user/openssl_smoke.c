@@ -149,31 +149,261 @@ static int trusted_time_snapshot_tests(void) {
     return 1;
 }
 
+static void rt_test_write_le32(unsigned char *p, uint32_t value) {
+    p[0] = (unsigned char)value;
+    p[1] = (unsigned char)(value >> 8);
+    p[2] = (unsigned char)(value >> 16);
+    p[3] = (unsigned char)(value >> 24);
+}
+
+static void rt_test_write_le64(unsigned char *p, uint64_t value) {
+    rt_test_write_le32(p, (uint32_t)value);
+    rt_test_write_le32(p + 4U, (uint32_t)(value >> 32));
+}
+
+static size_t rt_test_map(unsigned char *output, const uint32_t *tags,
+                          const unsigned char *const *values,
+                          const size_t *lengths, size_t count) {
+    if (output == NULL || tags == NULL || values == NULL ||
+        lengths == NULL || count == 0U || count > 8U)
+        return 0U;
+    size_t header_length = count * 8U;
+    size_t value_length = 0U;
+    for (size_t i = 0U; i < count; ++i) {
+        if (lengths[i] > 1024U - header_length - value_length)
+            return 0U;
+        value_length += lengths[i];
+    }
+    memset(output, 0, header_length + value_length);
+    rt_test_write_le32(output, (uint32_t)count);
+    size_t offset = 0U;
+    for (size_t i = 0U; i < count; ++i) {
+        if (i != 0U)
+            rt_test_write_le32(output + 4U + (i - 1U) * 4U,
+                               (uint32_t)offset);
+        rt_test_write_le32(output + 4U + (count - 1U) * 4U + i * 4U,
+                           tags[i]);
+        if (lengths[i] != 0U) {
+            if (values[i] == NULL) return 0U;
+            memcpy(output + header_length + offset, values[i], lengths[i]);
+        }
+        offset += lengths[i];
+    }
+    return header_length + value_length;
+}
+
+static int rt_test_hash32(const unsigned char *input, size_t input_length,
+                          unsigned char output[32]) {
+    unsigned char digest[SHA512_DIGEST_LENGTH];
+    unsigned int digest_length = 0U;
+    int ok = EVP_Digest(input, input_length, digest, &digest_length,
+                        EVP_sha512(), NULL) == 1 &&
+             digest_length == SHA512_DIGEST_LENGTH;
+    if (ok) memcpy(output, digest, 32U);
+    OPENSSL_cleanse(digest, sizeof(digest));
+    return ok;
+}
+
+static int rt_test_sign(EVP_PKEY *key, const char *context,
+                        size_t context_length, const unsigned char *value,
+                        size_t value_length, unsigned char signature[64]) {
+    unsigned char message[ASTEROID_ROUGHTIME_PACKET_BYTES + 64U];
+    if (key == NULL || context == NULL ||
+        context_length + value_length > sizeof(message))
+        return 0;
+    memcpy(message, context, context_length);
+    if (value_length != 0U) memcpy(message + context_length, value, value_length);
+    EVP_MD_CTX *ctx = EVP_MD_CTX_new();
+    size_t signature_length = 64U;
+    int ok = ctx != NULL &&
+        EVP_DigestSignInit(ctx, NULL, NULL, NULL, key) == 1 &&
+        EVP_DigestSign(ctx, signature, &signature_length, message,
+                       context_length + value_length) == 1 &&
+        signature_length == 64U;
+    EVP_MD_CTX_free(ctx);
+    OPENSSL_cleanse(message, context_length + value_length);
+    return ok;
+}
+
+static int rt_test_build_response(
+    const unsigned char *request, size_t request_length,
+    const unsigned char nonce[32], EVP_PKEY *root_key,
+    EVP_PKEY *delegated_key, unsigned char *response,
+    size_t response_capacity, size_t *response_length) {
+    static const char response_context[] =
+        "Roughtime v1 response signature";
+    static const char delegation_context[] =
+        "Roughtime v1 delegation signature";
+    unsigned char root_public[32], delegated_public[32];
+    size_t root_public_length = sizeof(root_public);
+    size_t delegated_public_length = sizeof(delegated_public);
+    unsigned char leaf_input[1U + ASTEROID_ROUGHTIME_PACKET_BYTES];
+    unsigned char root_hash[32];
+    unsigned char ver[4], radi[4], midp[8], versions[4];
+    unsigned char mint[8], maxt[8], type[4], index[4];
+    unsigned char srep[256], dele[128], cert[256], top[512];
+    unsigned char delegation_signature[64], response_signature[64];
+    size_t srep_length = 0U, dele_length = 0U, cert_length = 0U;
+    size_t top_length = 0U;
+    if (request == NULL || request_length > ASTEROID_ROUGHTIME_PACKET_BYTES ||
+        nonce == NULL || root_key == NULL || delegated_key == NULL ||
+        response == NULL || response_length == NULL ||
+        EVP_PKEY_get_raw_public_key(root_key, root_public,
+                                    &root_public_length) != 1 ||
+        root_public_length != sizeof(root_public) ||
+        EVP_PKEY_get_raw_public_key(delegated_key, delegated_public,
+                                    &delegated_public_length) != 1 ||
+        delegated_public_length != sizeof(delegated_public))
+        return 0;
+
+    leaf_input[0] = 0U;
+    memcpy(leaf_input + 1U, request, request_length);
+    if (!rt_test_hash32(leaf_input, request_length + 1U, root_hash))
+        return 0;
+
+    rt_test_write_le32(ver, 1U);
+    rt_test_write_le32(radi, 3U);
+    rt_test_write_le64(midp, 1900000000ULL);
+    rt_test_write_le32(versions, 1U);
+    const uint32_t srep_tags[5] = {
+        0x00524556U, 0x49444152U, 0x5044494DU, 0x53524556U, 0x544F4F52U
+    };
+    const unsigned char *srep_values[5] = {
+        ver, radi, midp, versions, root_hash
+    };
+    const size_t srep_sizes[5] = {4U, 4U, 8U, 4U, 32U};
+    srep_length = rt_test_map(srep, srep_tags, srep_values,
+                              srep_sizes, 5U);
+    if (srep_length == 0U ||
+        !rt_test_sign(delegated_key, response_context,
+            sizeof(response_context), srep, srep_length, response_signature))
+        return 0;
+
+    memcpy(mint, midp, sizeof(mint));
+    memcpy(maxt, midp, sizeof(maxt));
+    rt_test_write_le64(mint, 1899999900ULL);
+    rt_test_write_le64(maxt, 1900000100ULL);
+    const uint32_t dele_tags[3] = {
+        0x4B425550U, 0x544E494DU, 0x5458414DU
+    };
+    const unsigned char *dele_values[3] = {
+        delegated_public, mint, maxt
+    };
+    const size_t dele_sizes[3] = {32U, 8U, 8U};
+    dele_length = rt_test_map(dele, dele_tags, dele_values, dele_sizes, 3U);
+    if (dele_length == 0U ||
+        !rt_test_sign(root_key, delegation_context, sizeof(delegation_context),
+                      dele, dele_length, delegation_signature))
+        return 0;
+
+    const uint32_t cert_tags[2] = {0x00474953U, 0x454C4544U};
+    const unsigned char *cert_values[2] = {delegation_signature, dele};
+    const size_t cert_sizes[2] = {64U, dele_length};
+    cert_length = rt_test_map(cert, cert_tags, cert_values, cert_sizes, 2U);
+    if (cert_length == 0U) return 0;
+
+    rt_test_write_le32(type, 1U);
+    rt_test_write_le32(index, 0U);
+    const unsigned char empty_path = 0U;
+    const uint32_t top_tags[7] = {
+        0x00474953U, 0x434E4F4EU, 0x45505954U, 0x48544150U,
+        0x50455253U, 0x54524543U, 0x58444E49U
+    };
+    const unsigned char *top_values[7] = {
+        response_signature, nonce, type, &empty_path, srep, cert, index
+    };
+    const size_t top_sizes[7] = {
+        64U, 32U, 4U, 0U, srep_length, cert_length, 4U
+    };
+    top_length = rt_test_map(top, top_tags, top_values, top_sizes, 7U);
+    if (top_length == 0U || top_length + 12U > response_capacity)
+        return 0;
+    memcpy(response, "ROUGHTIM", 8U);
+    rt_test_write_le32(response + 8U, (uint32_t)top_length);
+    memcpy(response + 12U, top, top_length);
+    *response_length = top_length + 12U;
+
+    OPENSSL_cleanse(root_public, sizeof(root_public));
+    OPENSSL_cleanse(delegated_public, sizeof(delegated_public));
+    OPENSSL_cleanse(leaf_input, sizeof(leaf_input));
+    OPENSSL_cleanse(root_hash, sizeof(root_hash));
+    OPENSSL_cleanse(delegation_signature, sizeof(delegation_signature));
+    OPENSSL_cleanse(response_signature, sizeof(response_signature));
+    return 1;
+}
+
 static int roughtime_request_tests(void) {
     unsigned char nonce[ASTEROID_ROUGHTIME_NONCE_BYTES];
+    unsigned char root_seed[32], delegated_seed[32];
     unsigned char server_key[ASTEROID_ROUGHTIME_PUBLIC_KEY_BYTES];
     unsigned char request[ASTEROID_ROUGHTIME_PACKET_BYTES];
+    unsigned char response[ASTEROID_ROUGHTIME_PACKET_BYTES];
     asteroid_roughtime_sample_t sample;
-    size_t request_length = 0U;
-    memset(server_key, 0x42, sizeof(server_key));
-    if (asteroid_random_bytes(nonce, sizeof(nonce)) != 0 ||
+    size_t request_length = 0U, response_length = 0U;
+    size_t server_key_length = sizeof(server_key);
+    memset(root_seed, 0x11, sizeof(root_seed));
+    memset(delegated_seed, 0x22, sizeof(delegated_seed));
+    EVP_PKEY *root_key = EVP_PKEY_new_raw_private_key(
+        EVP_PKEY_ED25519, NULL, root_seed, sizeof(root_seed));
+    EVP_PKEY *delegated_key = EVP_PKEY_new_raw_private_key(
+        EVP_PKEY_ED25519, NULL, delegated_seed, sizeof(delegated_seed));
+    if (root_key == NULL || delegated_key == NULL ||
+        EVP_PKEY_get_raw_public_key(root_key, server_key,
+                                    &server_key_length) != 1 ||
+        server_key_length != sizeof(server_key) ||
+        asteroid_random_bytes(nonce, sizeof(nonce)) != 0 ||
         asteroid_roughtime_build_request(nonce, server_key, request,
             sizeof(request), &request_length) != 0 ||
         request_length != ASTEROID_ROUGHTIME_PACKET_BYTES ||
-        memcmp(request, "ROUGHTIM", 8U) != 0)
-        return 0;
+        memcmp(request, "ROUGHTIM", 8U) != 0 ||
+        !rt_test_build_response(request, request_length, nonce, root_key,
+            delegated_key, response, sizeof(response), &response_length))
+        goto fail;
 
-    /* A request is not a response; malformed/truncated input must fail closed. */
     if (asteroid_roughtime_verify_response(request, request_length,
-            request, request_length, nonce, server_key, 60U, &sample) != -74)
-        return 0;
+            response, response_length, nonce, server_key, 60U, &sample) != 0 ||
+        sample.midpoint_utc_seconds != 1900000000ULL ||
+        sample.radius_seconds != 3U)
+        goto fail;
+
+    /* A valid response cannot be replayed against a different nonce. */
+    response[12U + 56U + 64U] ^= 1U;
+    if (asteroid_roughtime_verify_response(request, request_length,
+            response, response_length, nonce, server_key, 60U, &sample) != -74)
+        goto fail;
+    response[12U + 56U + 64U] ^= 1U;
+
+    /* Corrupting either signature must be rejected, not downgraded. */
+    response[12U + 56U] ^= 1U;
+    if (asteroid_roughtime_verify_response(request, request_length,
+            response, response_length, nonce, server_key, 60U, &sample) != -13)
+        goto fail;
+    response[12U + 56U] ^= 1U;
+
     if (asteroid_roughtime_verify_response(request, request_length - 1U,
-            request, request_length - 1U, nonce, server_key, 60U, &sample) != -22)
-        return 0;
+            response, response_length, nonce, server_key, 60U, &sample) != -22)
+        goto fail;
+
+    EVP_PKEY_free(root_key);
+    EVP_PKEY_free(delegated_key);
     OPENSSL_cleanse(nonce, sizeof(nonce));
+    OPENSSL_cleanse(root_seed, sizeof(root_seed));
+    OPENSSL_cleanse(delegated_seed, sizeof(delegated_seed));
     OPENSSL_cleanse(server_key, sizeof(server_key));
     OPENSSL_cleanse(request, sizeof(request));
+    OPENSSL_cleanse(response, sizeof(response));
     return 1;
+
+fail:
+    EVP_PKEY_free(root_key);
+    EVP_PKEY_free(delegated_key);
+    OPENSSL_cleanse(nonce, sizeof(nonce));
+    OPENSSL_cleanse(root_seed, sizeof(root_seed));
+    OPENSSL_cleanse(delegated_seed, sizeof(delegated_seed));
+    OPENSSL_cleanse(server_key, sizeof(server_key));
+    OPENSSL_cleanse(request, sizeof(request));
+    OPENSSL_cleanse(response, sizeof(response));
+    return 0;
 }
 
 static int certificate_policy_tests(void) {
