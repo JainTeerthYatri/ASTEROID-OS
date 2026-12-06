@@ -8,6 +8,7 @@ on:
       - tools/crypto/openssl-3.5.10-port-probe.sh
       - tools/crypto/openssl-link-probe.c
       - user/lib/asteroid_runtime.c
+      - tests/asteroid_runtime_test.c
       - user/include/asteroid/syscall.h
       - .github/workflows/openssl-port-probe.yml
   workflow_dispatch:
