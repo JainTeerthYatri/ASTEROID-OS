@@ -2,6 +2,7 @@
 #include <asteroid/openssl_rand.h>
 #include <asteroid/roughtime.h>
 #include <asteroid/trusted_time.h>
+#include <asteroid/x509_verify.h>
 #include <asteroid/syscall.h>
 #include <openssl/crypto.h>
 #include <openssl/evp.h>
@@ -154,6 +155,66 @@ static int trusted_time_snapshot_tests(void) {
             1200U, UINT64_MAX) != -22)
         return 0;
     return 1;
+}
+
+static int trusted_x509_policy_tests(void) {
+    const unsigned char *root_cursor = ASTEROID_TEST_ROOT_DER;
+    const unsigned char *leaf_cursor = ASTEROID_TEST_LEAF_DER;
+    const unsigned char *crl_cursor = ASTEROID_TEST_ROOT_CRL_DER;
+    X509 *root = d2i_X509(NULL, &root_cursor, (long)ASTEROID_TEST_ROOT_DER_LEN);
+    X509 *leaf = d2i_X509(NULL, &leaf_cursor, (long)ASTEROID_TEST_LEAF_DER_LEN);
+    X509_CRL *crl = d2i_X509_CRL(NULL, &crl_cursor,
+                                (long)ASTEROID_TEST_ROOT_CRL_DER_LEN);
+    X509_STORE *store = X509_STORE_new();
+    X509_STORE *without_crl = X509_STORE_new();
+    asteroid_trusted_time_snapshot_t snapshot = {0};
+    asteroid_roughtime_sample_t sample = {0};
+    int ok = 0;
+
+    if (root == NULL || leaf == NULL || crl == NULL ||
+        store == NULL || without_crl == NULL)
+        goto cleanup;
+    if (X509_STORE_add_cert(store, root) != 1 ||
+        X509_STORE_add_crl(store, crl) != 1 ||
+        X509_STORE_set_flags(store, X509_V_FLAG_CRL_CHECK) != 1 ||
+        X509_STORE_add_cert(without_crl, root) != 1)
+        goto cleanup;
+
+    sample.midpoint_utc_seconds = (uint64_t)ASTEROID_TEST_VALID_TIME;
+    sample.radius_seconds = 1U;
+    sample.server_count = 3U;
+    memset(sample.server_key_id, 0xA5, sizeof(sample.server_key_id));
+    if (asteroid_trusted_time_snapshot_accept(&snapshot, &sample,
+            1000U, 60000U) != 0)
+        goto cleanup;
+
+    if (asteroid_x509_verify_server(store, leaf, NULL, "asteroid.test",
+            &snapshot, 1100U, 10000U) != 0)
+        goto cleanup;
+    if (asteroid_x509_verify_server(store, leaf, NULL, "wrong.example",
+            &snapshot, 1100U, 10000U) != -13)
+        goto cleanup;
+    /* A missing CRL must fail closed even with a valid chain and time. */
+    if (asteroid_x509_verify_server(without_crl, leaf, NULL, "asteroid.test",
+            &snapshot, 1100U, 10000U) != -13)
+        goto cleanup;
+
+    asteroid_trusted_time_snapshot_t expired_snapshot = {0};
+    sample.midpoint_utc_seconds = (uint64_t)ASTEROID_TEST_EXPIRED_TIME;
+    if (asteroid_trusted_time_snapshot_accept(&expired_snapshot, &sample,
+            1000U, 60000U) != 0 ||
+        asteroid_x509_verify_server(store, leaf, NULL, "asteroid.test",
+            &expired_snapshot, 1100U, 10000U) != -13)
+        goto cleanup;
+
+    ok = 1;
+cleanup:
+    X509_STORE_free(without_crl);
+    X509_STORE_free(store);
+    X509_CRL_free(crl);
+    X509_free(leaf);
+    X509_free(root);
+    return ok;
 }
 
 static void rt_test_write_le32(unsigned char *p, uint32_t value) {
@@ -528,6 +589,7 @@ void asteroid_main(void) {
         asteroid_exit(5);
 
     if (!certificate_policy_tests()) asteroid_exit(6);
+    if (!trusted_x509_policy_tests()) asteroid_exit(11);
     if (!mlkem_round_trip()) asteroid_exit(7);
     if (!roughtime_request_tests()) asteroid_exit(8);
     if (!trusted_time_snapshot_tests()) asteroid_exit(9);
