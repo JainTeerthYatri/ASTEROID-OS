@@ -5,6 +5,8 @@
 #include <asteroid/roughtime.h>
 
 #define ASTEROID_TRUSTED_TIME_TICKS_PER_SECOND 100U
+#define ASTEROID_TRUSTED_TIME_MAX_SNAPSHOT_AGE_TICKS 360000U
+#define ASTEROID_TRUSTED_TIME_MAX_UNCERTAINTY_MILLISECONDS 60000U
 
 typedef struct {
     uint64_t utc_midpoint_seconds;
