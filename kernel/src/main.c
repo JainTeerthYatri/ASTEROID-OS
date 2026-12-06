@@ -2281,10 +2281,10 @@ void kmain(void) {
     }
 
     if (!run_ring3_user_smoke("elf-data-smoke", "/bin/elf-data-smoke.elf", 0U)) {
-        asteroid_serial_write("ASTEROID OS: RING3_ELF_DATA_BSS_FAILED\\r\\n");
+        asteroid_serial_write("ASTEROID OS: RING3_ELF_DATA_BSS_FAILED\r\n");
         halt_forever();
     }
-    asteroid_serial_write("ASTEROID OS: RING3_ELF_DATA_BSS_OK\\r\\n");
+    asteroid_serial_write("ASTEROID OS: RING3_ELF_DATA_BSS_OK\r\n");
 
     if (asteroid_random_is_ready()) {
         if (!run_ring3_user_smoke("random-smoke", "/bin/random-smoke.elf",
