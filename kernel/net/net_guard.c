@@ -118,7 +118,9 @@ bool asteroid_net_guard_rate_limit(
     const asteroid_firewall_packet_info_t *packet) {
     if (direction != ASTEROID_FIREWALL_INGRESS &&
         direction != ASTEROID_FIREWALL_EGRESS) return false;
-    if (packet == 0) return false;
+    /* The legacy Ethernet-only wrapper has no metadata; parsed network paths
+       always provide it, including ARP source-address metadata. */
+    if (packet == 0) return true;
     if (!packet->ipv4_valid && !packet->source_address_valid) return true;
     /* ARP uses protocol zero; source-zero probes share one bucket. */
     uint8_t protocol = packet->ipv4_valid ? packet->ip_protocol : 0U;
