@@ -121,6 +121,13 @@ x86_64-linux-gnu-gcc -c -Os -std=gnu11 -Wall -Wextra -Werror \
   -o "${WORKSPACE}/build/roughtime-tcp.o"
 
 x86_64-linux-gnu-gcc -c -Os -std=gnu11 -Wall -Wextra -Werror \
+  -ffreestanding -fno-stack-protector -U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=0 \
+  -fno-pic -fno-pie -fno-builtin -fno-tree-vectorize \
+  -m64 -march=x86-64 -mno-red-zone -mno-mmx -mno-avx -mno-avx2 \
+  -mno-avx512f -mcmodel=small -I"${WORKSPACE}/user/include" \
+  "${WORKSPACE}/user/lib/stream.c" -o "${WORKSPACE}/build/stream.o"
+
+x86_64-linux-gnu-gcc -c -Os -std=gnu11 -Wall -Wextra -Werror \
   -Wno-deprecated-declarations -ffreestanding -fno-stack-protector -U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=0 \
   -fno-pic -fno-pie -fno-builtin -fno-tree-vectorize \
   -m64 -march=x86-64 -mno-red-zone -mno-mmx -mno-avx -mno-avx2 \
@@ -150,6 +157,7 @@ x86_64-linux-gnu-ld -nostdlib -static -z max-page-size=0x1000 \
   "${WORKSPACE}/build/roughtime.o" \
   "${WORKSPACE}/build/trusted-time.o" \
   "${WORKSPACE}/build/roughtime-tcp.o" \
+  "${WORKSPACE}/build/stream.o" \
   "${OUTPUT_DIR}/asteroid-runtime.o" \
   --start-group "${OUTPUT_DIR}/libssl.a" "${OUTPUT_DIR}/libcrypto.a" --end-group
 
