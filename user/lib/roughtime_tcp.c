@@ -4,6 +4,8 @@
 #include <asteroid/random.h>
 #include <asteroid/syscall.h>
 #include <openssl/crypto.h>
+#include <openssl/evp.h>
+#include <openssl/sha.h>
 #include <stdint.h>
 #include <stddef.h>
 #include <string.h>
@@ -89,29 +91,32 @@ static int32_t rt_tcp_read_exact(asteroid_stream_t *stream, uint8_t *data,
     return 0;
 }
 
-int32_t asteroid_roughtime_query_tcp(
+int32_t asteroid_roughtime_query_tcp_with_nonce(
     uint16_t local_port, uint32_t server_ipv4, uint16_t server_port,
     const uint8_t pinned_server_key[ASTEROID_ROUGHTIME_PUBLIC_KEY_BYTES],
+    const uint8_t nonce[ASTEROID_ROUGHTIME_NONCE_BYTES],
     uint32_t timeout_ticks, uint32_t maximum_radius_seconds,
-    asteroid_roughtime_sample_t *sample) {
+    asteroid_roughtime_sample_t *sample,
+    uint8_t *response_packet, size_t response_capacity,
+    size_t *response_length) {
     if (local_port == 0U || server_ipv4 == 0U || server_port == 0U ||
-        pinned_server_key == NULL || sample == NULL ||
+        pinned_server_key == NULL || nonce == NULL || sample == NULL ||
+        response_packet == NULL || response_length == NULL ||
+        response_capacity < ASTEROID_ROUGHTIME_PACKET_BYTES ||
         timeout_ticks == 0U || timeout_ticks > RT_TCP_MAX_TIMEOUT_TICKS ||
         maximum_radius_seconds == 0U ||
         maximum_radius_seconds > ASTEROID_ROUGHTIME_MAX_RADIUS_SECONDS)
         return -22;
+    *response_length = 0U;
 
-    uint8_t nonce[ASTEROID_ROUGHTIME_NONCE_BYTES];
     uint8_t request[ASTEROID_ROUGHTIME_PACKET_BYTES];
     uint8_t response[ASTEROID_ROUGHTIME_PACKET_BYTES];
     uint8_t header[RT_TCP_HEADER_BYTES];
     size_t request_length = 0U;
-    size_t response_length = 0U;
+    size_t received_length = 0U;
     asteroid_stream_t stream = {0};
-    int32_t result = asteroid_random_bytes(nonce, sizeof(nonce));
-    if (result != 0) goto cleanup;
-    result = asteroid_roughtime_build_request(nonce, pinned_server_key,
-        request, sizeof(request), &request_length);
+    int32_t result = asteroid_roughtime_build_request(nonce,
+        pinned_server_key, request, sizeof(request), &request_length);
     if (result != 0) goto cleanup;
 
     int64_t start_signed = rt_tcp_ticks();
@@ -179,24 +184,205 @@ int32_t asteroid_roughtime_query_tcp(
         result = -74;
         goto cleanup;
     }
-    response_length = RT_TCP_HEADER_BYTES + (size_t)message_length;
+    received_length = RT_TCP_HEADER_BYTES + (size_t)message_length;
     memcpy(response, header, sizeof(header));
     result = rt_tcp_read_exact(&stream, response + RT_TCP_HEADER_BYTES,
         (size_t)message_length, start, timeout_ticks);
     if (result != 0) goto cleanup;
 
     result = asteroid_roughtime_verify_response(request, request_length,
-        response, response_length, nonce, pinned_server_key,
+        response, received_length, nonce, pinned_server_key,
         maximum_radius_seconds, sample);
+    if (result == 0) {
+        memcpy(response_packet, response, received_length);
+        *response_length = received_length;
+    }
 
 cleanup:
     if (stream.id != 0U) {
         int32_t close_result = asteroid_stream_close(&stream);
         if (result == 0 && close_result != 0) result = close_result;
     }
-    OPENSSL_cleanse(nonce, sizeof(nonce));
     OPENSSL_cleanse(request, sizeof(request));
     OPENSSL_cleanse(response, sizeof(response));
     OPENSSL_cleanse(header, sizeof(header));
+    return result;
+}
+
+int32_t asteroid_roughtime_query_tcp(
+    uint16_t local_port, uint32_t server_ipv4, uint16_t server_port,
+    const uint8_t pinned_server_key[ASTEROID_ROUGHTIME_PUBLIC_KEY_BYTES],
+    uint32_t timeout_ticks, uint32_t maximum_radius_seconds,
+    asteroid_roughtime_sample_t *sample) {
+    uint8_t nonce[ASTEROID_ROUGHTIME_NONCE_BYTES];
+    uint8_t response[ASTEROID_ROUGHTIME_PACKET_BYTES];
+    size_t response_length = 0U;
+    int32_t result = asteroid_random_bytes(nonce, sizeof(nonce));
+    if (result == 0) {
+        result = asteroid_roughtime_query_tcp_with_nonce(
+            local_port, server_ipv4, server_port, pinned_server_key, nonce,
+            timeout_ticks, maximum_radius_seconds, sample, response,
+            sizeof(response), &response_length);
+    }
+    OPENSSL_cleanse(nonce, sizeof(nonce));
+    OPENSSL_cleanse(response, sizeof(response));
+    return result;
+}
+
+static int rt_tcp_all_zero(const uint8_t *bytes, size_t length) {
+    uint8_t aggregate = 0U;
+    for (size_t i = 0U; i < length; ++i) aggregate |= bytes[i];
+    return aggregate == 0U;
+}
+
+static int rt_tcp_hash32(const uint8_t *input, size_t input_length,
+                         uint8_t output[32]) {
+    uint8_t digest[SHA512_DIGEST_LENGTH];
+    unsigned int digest_length = 0U;
+    int ok = EVP_Digest(input, input_length, digest, &digest_length,
+                        EVP_sha512(), NULL) == 1 &&
+             digest_length == SHA512_DIGEST_LENGTH;
+    if (ok) memcpy(output, digest, 32U);
+    OPENSSL_cleanse(digest, sizeof(digest));
+    return ok;
+}
+
+int32_t asteroid_roughtime_measurement_tcp(
+    uint16_t local_port_base,
+    const asteroid_roughtime_server_t *servers, size_t server_count,
+    uint32_t timeout_ticks, uint32_t maximum_radius_seconds,
+    asteroid_roughtime_sample_t *sample) {
+    if (local_port_base == 0U || servers == NULL || sample == NULL ||
+        server_count < 3U || server_count > ASTEROID_ROUGHTIME_MAX_SERVERS ||
+        (uint32_t)local_port_base + (uint32_t)(2U * server_count) - 1U >
+            UINT16_MAX ||
+        timeout_ticks == 0U || timeout_ticks > RT_TCP_MAX_TIMEOUT_TICKS ||
+        maximum_radius_seconds == 0U ||
+        maximum_radius_seconds > ASTEROID_ROUGHTIME_MAX_RADIUS_SECONDS)
+        return -22;
+
+    for (size_t i = 0U; i < server_count; ++i) {
+        if (servers[i].ipv4 == 0U || servers[i].port == 0U ||
+            rt_tcp_all_zero(servers[i].public_key, 32U) ||
+            rt_tcp_all_zero(servers[i].operator_id, 32U))
+            return -22;
+        for (size_t j = 0U; j < i; ++j) {
+            if (CRYPTO_memcmp(servers[i].operator_id,
+                              servers[j].operator_id, 32U) == 0 ||
+                CRYPTO_memcmp(servers[i].public_key,
+                              servers[j].public_key, 32U) == 0)
+                return -22;
+        }
+    }
+
+    size_t query_count = server_count * 2U;
+    asteroid_roughtime_sample_t samples[ASTEROID_ROUGHTIME_MAX_SERVERS * 2U];
+    uint64_t sorted_midpoints[ASTEROID_ROUGHTIME_MAX_SERVERS * 2U];
+    uint8_t nonce[32], random_suffix[32];
+    uint8_t response[ASTEROID_ROUGHTIME_PACKET_BYTES];
+    uint8_t hash_input[ASTEROID_ROUGHTIME_PACKET_BYTES + 32U];
+    uint8_t server_keys[ASTEROID_ROUGHTIME_MAX_SERVERS * 32U];
+    uint8_t quorum_key_id[32];
+    size_t response_length = 0U;
+    int32_t result = asteroid_random_bytes(nonce, sizeof(nonce));
+    if (result != 0) goto cleanup;
+
+    for (size_t i = 0U; i < query_count; ++i) {
+        const asteroid_roughtime_server_t *server =
+            &servers[i % server_count];
+        uint16_t local_port =
+            (uint16_t)((uint32_t)local_port_base + (uint32_t)i);
+        result = asteroid_roughtime_query_tcp_with_nonce(
+            local_port, server->ipv4, server->port, server->public_key,
+            nonce, timeout_ticks, maximum_radius_seconds, &samples[i],
+            response, sizeof(response), &response_length);
+        if (result != 0) goto cleanup;
+
+        if (i + 1U < query_count) {
+            result = asteroid_random_bytes(random_suffix,
+                                             sizeof(random_suffix));
+            if (result != 0) goto cleanup;
+            if (response_length > ASTEROID_ROUGHTIME_PACKET_BYTES) {
+                result = -74;
+                goto cleanup;
+            }
+            memcpy(hash_input, response, response_length);
+            memcpy(hash_input + response_length, random_suffix,
+                   sizeof(random_suffix));
+            if (!rt_tcp_hash32(hash_input,
+                    response_length + sizeof(random_suffix), nonce)) {
+                result = -5;
+                goto cleanup;
+            }
+        }
+    }
+
+    /* RFC 10049 causal ordering: every earlier lower bound must be no later
+       than every later upper bound, across both passes in server-list order. */
+    for (size_t i = 0U; i < query_count; ++i) {
+        uint64_t earlier_lower = samples[i].midpoint_utc_seconds -
+                                 samples[i].radius_seconds;
+        for (size_t j = i + 1U; j < query_count; ++j) {
+            uint64_t later_upper = samples[j].midpoint_utc_seconds +
+                                   samples[j].radius_seconds;
+            if (earlier_lower > later_upper) {
+                result = -34;
+                goto cleanup;
+            }
+        }
+        sorted_midpoints[i] = samples[i].midpoint_utc_seconds;
+    }
+
+    for (size_t i = 1U; i < query_count; ++i) {
+        uint64_t value = sorted_midpoints[i];
+        size_t j = i;
+        while (j > 0U && sorted_midpoints[j - 1U] > value) {
+            sorted_midpoints[j] = sorted_midpoints[j - 1U];
+            --j;
+        }
+        sorted_midpoints[j] = value;
+    }
+    uint64_t median = query_count % 2U != 0U
+        ? sorted_midpoints[query_count / 2U]
+        : sorted_midpoints[query_count / 2U - 1U] +
+          (sorted_midpoints[query_count / 2U] -
+           sorted_midpoints[query_count / 2U - 1U]) / 2U;
+
+    uint64_t combined_radius = 0U;
+    for (size_t i = 0U; i < query_count; ++i) {
+        uint64_t distance = samples[i].midpoint_utc_seconds > median
+            ? samples[i].midpoint_utc_seconds - median
+            : median - samples[i].midpoint_utc_seconds;
+        uint64_t candidate = distance + samples[i].radius_seconds;
+        if (candidate > combined_radius) combined_radius = candidate;
+    }
+    if (combined_radius == 0U ||
+        combined_radius > maximum_radius_seconds ||
+        combined_radius > UINT32_MAX) {
+        result = -34;
+        goto cleanup;
+    }
+
+    for (size_t i = 0U; i < server_count; ++i)
+        memcpy(server_keys + i * 32U, servers[i].public_key, 32U);
+    if (!rt_tcp_hash32(server_keys, server_count * 32U, quorum_key_id)) {
+        result = -5;
+        goto cleanup;
+    }
+    sample->midpoint_utc_seconds = median;
+    sample->radius_seconds = (uint32_t)combined_radius;
+    sample->server_count = (uint32_t)server_count;
+    memcpy(sample->server_key_id, quorum_key_id, sizeof(sample->server_key_id));
+    result = 0;
+
+cleanup:
+    OPENSSL_cleanse(samples, sizeof(samples));
+    OPENSSL_cleanse(sorted_midpoints, sizeof(sorted_midpoints));
+    OPENSSL_cleanse(nonce, sizeof(nonce));
+    OPENSSL_cleanse(random_suffix, sizeof(random_suffix));
+    OPENSSL_cleanse(response, sizeof(response));
+    OPENSSL_cleanse(hash_input, sizeof(hash_input));
+    OPENSSL_cleanse(server_keys, sizeof(server_keys));
+    OPENSSL_cleanse(quorum_key_id, sizeof(quorum_key_id));
     return result;
 }
