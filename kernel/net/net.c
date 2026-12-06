@@ -196,6 +196,13 @@ bool asteroid_net_arp_lookup(const uint8_t address[4], uint8_t mac[6]) {
     return false;
 }
 
+void asteroid_net_arp_cache_flush(void) {
+    for (uint32_t i = 0; i < ARP_CACHE_CAPACITY; ++i)
+        arp_cache[i] = (arp_cache_entry_t){0};
+    for (uint32_t i = 0; i < ARP_PENDING_CAPACITY; ++i)
+        arp_pending[i] = (arp_pending_entry_t){0};
+}
+
 bool asteroid_net_init(const uint8_t mac[6], const uint8_t ipv4[4],
                        const uint8_t netmask[4]) {
     if (!mac_is_unicast(mac) || ipv4 == 0 || netmask == 0 ||
