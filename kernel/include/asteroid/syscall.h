@@ -28,7 +28,8 @@ typedef enum {
     ASTEROID_SYS_TCP_CONNECT = 20,
     ASTEROID_SYS_TCP_STATUS = 21,
     ASTEROID_SYS_TCP_WAIT = 22,
-    ASTEROID_SYS_COUNT = 23
+    ASTEROID_SYS_RANDOM_BYTES = 23,
+    ASTEROID_SYS_COUNT = 24
 } asteroid_syscall_number_t;
 void asteroid_syscall_init(void);
 void asteroid_syscall_dispatch(void *interrupt_frame);
