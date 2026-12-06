@@ -254,7 +254,7 @@ bool asteroid_address_space_test_user_read_protection(void) {
     const uint64_t test_address = 0x00400000ULL;
     if (!asteroid_address_space_map_allocated_page(
             &test_space, test_address, page,
-            ASTEROID_VMM_USER | ASTEROID_VMM_WRITE)) {
+            ASTEROID_VMM_USER | ASTEROID_VMM_WRITABLE)) {
         (void)asteroid_pmm_free_page(page);
         (void)asteroid_address_space_destroy(&test_space, true);
         return false;
