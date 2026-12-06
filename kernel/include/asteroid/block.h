@@ -12,6 +12,8 @@ typedef struct asteroid_block_device {
     bool (*write_sectors)(struct asteroid_block_device *, uint64_t, uint32_t, const void *);
     bool (*flush)(struct asteroid_block_device *);
     void *context;
+    const uint8_t *read_only_mapping;
+    size_t read_only_mapping_size;
 } asteroid_block_device_t;
 bool asteroid_ramdisk_init(asteroid_block_device_t *, const void *, size_t);
 bool asteroid_ata_primary_master_init(asteroid_block_device_t *);
