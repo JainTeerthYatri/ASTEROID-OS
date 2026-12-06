@@ -69,6 +69,12 @@ jobs:
             tests/user_range_test.c -o build/user-range-test
           build/user-range-test
 
+      - name: Run physical memory allocator reserved-page tests
+        run: |
+          x86_64-linux-gnu-gcc -std=gnu11 -O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer -Wall -Wextra -Werror -Ikernel/include -Ikernel/limine-protocol/include \
+            tests/pmm_allocator_test.c kernel/mm/pmm.c -o build/pmm-allocator-test
+          build/pmm-allocator-test
+
       - name: Run kernel driver manager registry tests
         run: |
           x86_64-linux-gnu-gcc -std=gnu11 -O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer -Wall -Wextra -Werror -Ikernel/include \
