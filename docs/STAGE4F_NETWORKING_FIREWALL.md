@@ -21,7 +21,7 @@ Build ASTEROID's own kernel networking stack and firewall. This is not Linux and
 - IPv4 parser restricted to a 20-byte header profile, checksum/length/TTL validation, and rejection of fragments/options until explicitly supported.
 - ICMPv4 Echo Request/Reply parser with checksum validation.
 - UDP parser with exact length validation and IPv4 pseudo-header checksum validation when a checksum is supplied (zero checksum remains permitted for IPv4).
-- TCP parser with pseudo-header checksum, data-offset, option bounds, reserved bits, and conflicting control-flag validation. This is a parser, not a TCP connection implementation.
+- TCP parser with pseudo-header checksum, data-offset, option bounds, reserved bits, and conflicting control-flag validation, connected to a bounded passive/active TCP socket state machine. The TCP profile is intentionally constrained and is not a complete RFC implementation.
 - Reuse of the existing Stage 4E E1000 receive/transmit API. The network ingress poll has a fixed budget of eight frames. Egress calls firewall policy before the E1000 transmitter.
 - Boot initializes the packet pool and an empty default-deny policy. The idle loop polls the E1000 receive path when the driver is available.
 
@@ -32,9 +32,9 @@ Build ASTEROID's own kernel networking stack and firewall. This is not Linux and
 3. **Stateful firewall:** complete bounded state handling, sequence-window/retransmission policy, deterministic lifecycle and expiry regression, and no implicit established bypass. The current tracker implements UDP flow expiry and the initial TCP handshake/established/closing states but is not a complete transport stack.
 4. **Anti-spoofing and rate limiting:** expand the current IPv4/ARP address-class checks with interface/subnet-aware validation, ARP cache conflict handling, configurable bucket policy, and sustained-load/eviction tests.
 5. **Process boundary — UDP API implemented:** separate per-process bind, send, and receive capabilities; UDP bind/unbind/send/receive syscalls; validated user buffers and bounded payloads; process-owned sockets and exit cleanup. TCP socket capabilities and syscall surface remain part of the TCP stage.
-6. **TCP state machine — bounded profile implemented:** passive listen/accept and active same-subnet connect; socket send/receive/close; handshake, in-order data/ACK, FIN/RST, fixed 512-byte buffers, one outstanding segment, retransmission/backoff, and bounded timeout/resource handling. See the explicit RFC feature gaps below.
-7. **Secure transport:** peer authentication, authenticated key establishment, AEAD, replay protection, downgrade resistance, key rotation/erasure, and fail-closed negotiation.
-8. **Final verification:** host ASan/UBSan tests, malformed packet matrix, QEMU packet-flow tests using the E1000 device, Boot Pipeline, CodeQL, documentation review, and security audit inputs for Stage 4G.
+6. **TCP state machine — bounded profile implemented:** passive listen/accept and active same-subnet connect; capability-gated socket send/receive/close; handshake, sequence/ACK validation, peer-window respect, FIN/RST, fixed 512-byte buffers, one outstanding data segment, retransmission/backoff, and bounded timeout/resource handling. It does not claim full RFC TCP.
+7. **Secure transport — blocked, not implemented:** peer authentication, authenticated key establishment, AEAD, replay protection, downgrade resistance, key rotation/erasure, and fail-closed negotiation require a CSPRNG, user-space runtime, reviewed TLS library, and trust-store/time services. See `STAGE4F9_SECURE_TRANSPORT_DECISION.md`.
+8. **Final verification — in progress:** host ASan/UBSan tests, malformed packet matrix, live QEMU E1000 ARP/UDP DNS packet flow, Boot Pipeline, CodeQL, documentation review, and security audit inputs for Stage 4G.
 
 ## Firewall invariants
 
@@ -56,8 +56,9 @@ Do not invent cryptographic primitives. ML-KEM is a key-encapsulation mechanism,
 - No custom cryptographic algorithm.
 - No physical NIC qualification; the current baseline is QEMU E1000.
 - No SMP concurrency guarantee until locking and CPU/interrupt ownership are designed.
-- No TCP connection/session support merely because TCP packets can be parsed.
-- No user-facing network service until delivery, capability, and syscall boundaries are implemented.
+- TCP is a constrained profile, not a complete standards-compliant TCP stack: no TCP options, window scaling, SACK, congestion control, arbitrary routing, or unbounded stream semantics.
+- No TLS/AEAD secure transport or post-quantum cryptographic integration is currently implemented.
+- No physical NIC qualification or general user-facing network daemon is claimed.
 
 ## Stage completion gate
 
@@ -69,7 +70,7 @@ Stage 4F is complete only when the selected protocol scope is integrated end-to-
 - A fixed 16-entry ARP cache uses bounded storage and 30-second PIT-tick expiry. Valid ARP replies and non-probe requests can populate it; requests for the configured local address can produce replies, subject to the egress firewall.
 - IPv4 ingress is delivered only when the destination exactly matches the configured local address. Routing, forwarding, DHCP, IPv4 options, fragmentation, and gateway discovery remain unsupported.
 - ICMPv4 Echo Requests addressed to the local interface can generate Echo Replies, subject to egress policy.
-- UDP has a fixed 16-endpoint kernel callback registry with unique nonzero ports, bounded registration, explicit unbind, and validated datagram delivery. This is not yet a user-process socket API; that is Stage 4F.7.
+- UDP has a fixed 16-endpoint kernel callback registry with unique nonzero ports, bounded registration, explicit unbind, and validated datagram delivery. Stage 4F.7 adds process-owned UDP sockets and capability-gated bind/unbind/send/receive syscalls.
 - Packets still require explicit firewall rules in each direction. The default-deny policy is unchanged.
 
 
@@ -89,3 +90,26 @@ Stage 4F is complete only when the selected protocol scope is integrated end-to-
 - Host sanitizer tests cover passive and active handshakes, send/receive, sequence checks, FIN/RST, retransmission exhaustion, connection/listener limits, same-subnet ARP resolution, and process ownership.
 - QEMU verifies capability default-deny for UDP/TCP syscalls and authorized TCP listen/accept/unlisten plus active-connect ARP resolution.
 - Security caveat: the current TCP initial-sequence generator is explicitly non-cryptographic. The firewall remains default-deny; do not add permissive TCP rules for untrusted networks before a vetted entropy provider is integrated.
+
+## Stage 4F.5–4F.6 hardening
+
+- Stateful TCP tracking records both peers' next sequence numbers and advertised receive windows. It rejects future ACKs and out-of-window RST/segments, accepts bounded complete retransmissions, and advances sequence state only once.
+- The TCP stack respects the peer-advertised send window, advertises its remaining receive-buffer capacity, and sends a window-update ACK after userspace consumes buffered data.
+- The configured interface subnet is applied to parsed IPv4 and ARP source/destination validation. This matches the current no-router, single-subnet design; it is not routed-network support.
+- ARP cache entries with an unexpired IP-to-MAC mapping cannot be silently replaced by a different MAC. Conflicts are counted and rejected; expired entries may be refreshed.
+- Token-bucket limits remain fixed and bounded (64 buckets, 256-token burst, four-token refill per PIT tick, 60-second idle expiry). This is a simple per-source/protocol/direction limiter, not a DDoS defense.
+
+## Stage 4F.8 bounded TCP limits
+
+- Fixed 512-byte send/receive buffers and one outstanding data segment per connection.
+- Same-subnet active connect only; no default gateway, route selection, or retransmission across neighbor changes.
+- No TCP options in the state machine, window scaling, SACK, congestion control, ECN negotiation, or full socket readiness/stream semantics.
+- Initial sequence generation is non-cryptographic. A cryptographic entropy provider is a prerequisite before exposing TCP listeners to untrusted networks.
+
+## Stage 4F.9 decision
+
+Secure transport is intentionally not implemented in the kernel. The architecture decision and prerequisites are recorded in `STAGE4F9_SECURE_TRANSPORT_DECISION.md`. Do not call ASTEROID's current networking quantum-safe or secure against active network attackers.
+
+## Stage 4F.10 live QEMU packet-flow check
+
+The production boot self-test temporarily permits ARP and a narrowly scoped UDP DNS flow to QEMU SLIRP's DNS endpoint (10.0.2.3). It resolves the peer MAC, sends a DNS query from UDP port 53000, receives a matching DNS response through E1000 RX, ingress firewall, IPv4/UDP parsing, and the registered endpoint callback, then resets the firewall to default deny. The success marker is `ASTEROID OS: QEMU_E1000_ARP_UDP_DNS_FLOW_OK`. Host ASan/UBSan and CodeQL remain required on the final management revision.

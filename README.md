@@ -7,7 +7,7 @@ ASTEROID OS is an experimental x86-64 operating system written in C and x86-64 A
 ## Verified project position
 
 **Development branch:** `management-asteroid-os`  
-**Current milestone:** Stage 4E Driver Foundation complete for the documented x86-64 QEMU/CI scope; Stage 4F has not started.
+**Current milestone:** Stage 4E Driver Foundation complete; Stage 4F networking/firewall is in progress. Local ARP/IPv4/ICMP/UDP delivery, capability-gated UDP/TCP APIs, and a bounded TCP profile are integrated on `management-asteroid-os`; secure transport and final Stage 4F review are not complete.
 
 The repository includes a Limine-bootable kernel, physical and virtual memory management, interrupt/exception handling, a timer-driven scheduler, isolated Ring 3 processes, syscall dispatch, ELF64 loading, an initramfs VFS, prototype persistent storage, and a Ring 3 serial-console shell.
 
@@ -16,11 +16,11 @@ Stage 4 includes:
 - **4B:** fixed-point graphics math, camera/projection/clipping, bounded software triangle rasterization, depth buffering, and a deterministic software-rendered scene.
 - **4C:** bounded alpha-composited surfaces, layer ordering, damage tracking, keyboard focus, pointer routing, and a PS/2 mouse input foundation.
 
-Stage 4E adds a bounded kernel driver registry with resource claims and lifecycle management, PCI discovery/BAR validation, managed legacy devices, and a polling QEMU Intel E1000 driver with DMA transmit/receive operations. The Boot Pipeline exercises the boot, memory, scheduler, process, syscall, ELF, VFS, persistent-storage, framebuffer, graphics, compositor, input, PCI, and driver lifecycle paths under QEMU. Host-side tests run with AddressSanitizer and UndefinedBehaviorSanitizer where configured. CodeQL analysis runs separately in GitHub Actions.
+Stage 4E adds a bounded kernel driver registry with resource claims and lifecycle management, PCI discovery/BAR validation, managed legacy devices, and a polling QEMU Intel E1000 driver with DMA transmit/receive operations. Stage 4F reuses that NIC for a default-deny Ethernet/IPv4 firewall, ARP/IPv4 delivery, ICMP Echo, UDP endpoints and process-owned UDP sockets, plus a deliberately bounded TCP socket profile. Host-side tests use AddressSanitizer and UndefinedBehaviorSanitizer where configured; the QEMU pipeline includes a live E1000 ARP and UDP DNS request/response check. CodeQL analysis runs separately in GitHub Actions.
 
 ## Explicitly not implemented
 
-This milestone is **not** a complete consumer desktop OS. It does not yet provide a live graphical desktop/window manager/dock, hardware GPU acceleration, broad physical-hardware driver qualification, game compatibility/runtime, or the AI platform. Stage 4E's E1000 path is QEMU-focused and polling-only; USB, audio, GPU, additional NIC families, and network protocol/firewall services are not implemented. Physical hardware qualification has not been established.
+This is **not** a complete consumer desktop OS. It does not yet provide a live graphical desktop/window manager/dock, hardware GPU acceleration, broad physical-hardware driver qualification, game compatibility/runtime, or the AI platform. Networking remains experimental and QEMU-focused: no general routing, DHCP, IPv6, broad NIC support, full standards-complete TCP, TLS, or post-quantum secure transport is claimed. USB, audio, and GPU driver families are not implemented. Physical hardware qualification has not been established.
 
 The ATA PIO LBA28 driver and ASTFS are prototypes validated against a QEMU virtual disk. Do not use them on disks containing personal data. Safe physical-device identification, partition discovery, explicit format authorization, and hardware qualification are prerequisites for real-disk support.
 

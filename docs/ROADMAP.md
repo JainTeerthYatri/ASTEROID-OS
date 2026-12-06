@@ -101,7 +101,7 @@ The E1000 hardware path is currently QEMU-focused and polling-only. Physical har
 - [ ] 4F.9 authenticated secure transport and standards-based post-quantum cryptographic integration
 - [ ] 4F.10 full QEMU packet-flow validation, sanitizer regression, CodeQL, and security review
 
-The checked items above describe the integrated foundation. Stage 4F.4, UDP 4F.7, and the constrained TCP profile in 4F.8 are implemented and verified on `management-asteroid-os`; authenticated secure transport and final security/QEMU validation remain unfinished. Parser support alone does not imply TCP sessions, stateful filtering, or secure transport. See `STAGE4F_NETWORKING_FIREWALL.md`.
+Stages 4F.1–4F.8 have implementation coverage on `management-asteroid-os`, including local ARP/IPv4/ICMP/UDP delivery, capability-gated UDP/TCP APIs, subnet-aware anti-spoof checks, ARP cache conflict protection, TCP sequence-window tracking, and a bounded TCP socket profile. The live QEMU E1000 ARP/UDP DNS path and final regression suite are being validated on the current revision. Stage 4F.9 is deliberately blocked pending a suitable user-space runtime, cryptographic entropy, and vetted TLS/PQ integration; Stage 4F.10 remains open until final validation and review pass. Parser support alone does not imply a complete TCP implementation or secure transport. See `STAGE4F_NETWORKING_FIREWALL.md` and `STAGE4F9_SECURE_TRANSPORT_DECISION.md`.
 
 ### Later graphics work (not started)
 - [ ] Display/input/USB/audio hardware support

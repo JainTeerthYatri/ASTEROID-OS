@@ -1,0 +1,61 @@
+# Stage 4F.9 — Secure Transport Architecture Decision
+
+**Status:** BLOCKED — design decision recorded; no secure transport implementation is claimed.
+**Branch:** `management-asteroid-os`
+**Kernel language:** Freestanding C and x86-64 Assembly remain unchanged.
+
+## Decision
+
+Do not implement a home-grown TLS protocol, KEM, signature scheme, KDF, or AEAD primitive in the kernel. Secure transport should be a user-space service or library once ASTEROID has the runtime and kernel interfaces required to support a maintained, independently reviewed TLS implementation.
+
+A candidate to evaluate is OpenSSL 3.5.x in user space. Its documentation describes TLS 1.3 post-quantum key exchange groups including `X25519MLKEM768`, as well as ML-KEM and ML-DSA support. This is a candidate for a porting and interoperability study, not an approved dependency or a claim that ASTEROID is FIPS validated.
+
+## Correct cryptographic roles
+
+- **ML-KEM-768 (NIST FIPS 203):** key-encapsulation mechanism for establishing a shared secret. It is not the algorithm that encrypts application payloads.
+- **ML-DSA-65 (NIST FIPS 204):** digital-signature scheme that may be evaluated for peer/certificate authentication.
+- **TLS 1.3 key schedule / HKDF:** derives traffic secrets from the authenticated key-establishment transcript.
+- **AEAD:** protects TLS records, for example an appropriately configured AES-GCM or ChaCha20-Poly1305 suite.
+- **Replay and downgrade protection:** provided by the complete TLS protocol state machine and strict negotiation policy, not by ML-KEM alone.
+
+Before selecting parameter sets or code, review the current NIST FIPS 203 and FIPS 204 errata. NIST has published planning notes identifying issues for future revisions of both standards.
+
+## Why integration is blocked today
+
+1. The userland environment is a freestanding ELF shell/program model, not a POSIX environment with a C runtime, allocator, thread model, or dynamic linker suitable for a large TLS library.
+2. TCP is a bounded prototype: 512-byte buffers, one outstanding data segment, same-subnet connect, and no TCP options, window scaling, SACK, congestion control, or general stream/readiness semantics.
+3. There is no kernel CSPRNG/entropy API. The current TCP initial-sequence generator is explicitly non-cryptographic and must not be repurposed for keys, nonces, or certificates.
+4. There is no trusted wall-clock service, certificate trust-store interface, hostname verification service, or secure key-storage/erasure contract.
+5. No vetted TLS library has been ported, built, tested, or independently reviewed for ASTEROID's ABI and memory model.
+
+Trying to bypass these prerequisites by adding custom cryptographic code to the kernel would create a false security claim and increase risk.
+
+## Required implementation sequence
+
+1. Define and test a kernel CSPRNG interface with documented entropy sources, initialization health checks, failure behavior, and no fallback to timestamps or predictable counters.
+2. Complete the user-space runtime and streaming socket ABI needed by a TLS implementation.
+3. Add trusted time and certificate/trust-store handling, including hostname and chain validation.
+4. Port a maintained TLS library as a user-space component; evaluate OpenSSL 3.5.x and the hybrid `X25519MLKEM768` TLS 1.3 group as the initial candidate.
+5. Confirm current FIPS 203/FIPS 204 errata and select the peer-authentication/signature profile; do not assume ML-DSA certificate interoperability without testing it.
+6. Add known-answer tests, malformed-handshake tests, TLS 1.3 interoperability against independent implementations, downgrade/replay tests, fuzzing, ASan/UBSan, memory/CPU measurements, key-erasure checks, and external cryptographic review.
+7. Enable secure transport only when every mandatory test passes; fail closed when the peer cannot negotiate the required policy.
+
+## Acceptance criteria
+
+- No custom cryptographic primitive.
+- No use of non-cryptographic TCP sequence state or PIT ticks as entropy.
+- Peer identity is verified; no anonymous or unauthenticated fallback.
+- TLS 1.3 negotiation and post-quantum/hybrid key establishment are explicitly verified in tests.
+- Traffic keys are derived through the reviewed TLS key schedule and records use AEAD.
+- No downgrade to an unapproved classical-only mode when policy requires the hybrid group.
+- Known-answer, interoperability, sanitizer, fuzz, performance, and independent review evidence is published.
+- No FIPS-compliance claim unless the exact validated module/build and operating configuration are certified.
+
+## Standards and implementation references
+
+- NIST FIPS 203 — ML-KEM: https://csrc.nist.gov/pubs/fips/203/final
+- NIST FIPS 204 — ML-DSA: https://csrc.nist.gov/pubs/fips/204/final
+- OpenSSL 3.5 TLS configuration and hybrid groups: https://docs.openssl.org/3.5/man3/SSL_CONF_cmd/
+- OpenSSL 3.5 provider algorithm overview: https://docs.openssl.org/3.5/man7/
+
+**Current outcome:** Stage 4F.9 remains blocked. No secure transport, quantum-safe transport, or network identity guarantee is present in the current kernel.
