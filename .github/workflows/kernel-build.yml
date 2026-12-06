@@ -23,7 +23,7 @@ jobs:
       - name: Install cloud build and test tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y build-essential gcc-x86-64-linux-gnu binutils-x86-64-linux-gnu make git curl xorriso qemu-system-x86
+          sudo apt-get install -y build-essential gcc-x86-64-linux-gnu binutils-x86-64-linux-gnu make git curl xorriso qemu-system-x86 perl
 
       - name: Fetch official Limine protocol headers
         run: |
@@ -55,6 +55,7 @@ jobs:
           x86_64-linux-gnu-ld -nostdlib -static -z max-page-size=0x100 -T tests/user/elf-data-smoke.ld -o rootfs/bin/elf-data-smoke.elf build/elf-data-smoke.o
           x86_64-linux-gnu-gcc -c -Os -std=gnu11 -Wall -Wextra -Werror -ffreestanding -fno-stack-protector -fno-pic -fno-pie -fno-builtin -m64 -march=x86-64 -mno-red-zone -mno-mmx -mno-sse -mno-sse2 -mcmodel=small tests/user/shell.c -o build/shell.o
           x86_64-linux-gnu-ld -nostdlib -static -z max-page-size=0x1000 -T tests/user/shell.ld -o rootfs/bin/asteroid-sh.elf build/shell.o
+          bash tools/crypto/openssl-ring3-smoke-build.sh
           tar --format=ustar -C rootfs -cf build/initramfs.tar etc bin
           test -s build/initramfs.tar
 
