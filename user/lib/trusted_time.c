@@ -67,8 +67,10 @@ int32_t asteroid_trusted_time_snapshot_accept(
 
         midpoint = intersection_lower +
             (intersection_upper - intersection_lower) / 2U;
+        uint64_t intersection_width =
+            intersection_upper - intersection_lower;
         uint64_t intersection_radius =
-            (intersection_upper - intersection_lower + 1U) / 2U;
+            intersection_width / 2U + intersection_width % 2U;
         if (intersection_radius == 0U) intersection_radius = 1U;
         if (intersection_radius > UINT32_MAX) return -34;
         radius = (uint32_t)intersection_radius;
