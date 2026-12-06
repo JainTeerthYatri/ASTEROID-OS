@@ -31,7 +31,7 @@ int asteroid_openssl_link_probe(void) {
     unsigned char server_key[32] = {0};
     unsigned char roughtime_packet[ASTEROID_ROUGHTIME_PACKET_BYTES] = {0};
     size_t roughtime_length = 0U;
-    asteroid_roughtime_sample_t roughtime_sample;
+    asteroid_roughtime_sample_t roughtime_sample = {0};
     asteroid_trusted_time_snapshot_t time_snapshot = {0};
     asteroid_trusted_time_now_t trusted_now;
     (void)asteroid_openssl_install_rand_method();
