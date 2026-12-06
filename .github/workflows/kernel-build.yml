@@ -401,6 +401,11 @@ jobs:
             if python3 -c 'import socket; s=socket.create_connection(("127.0.0.1",18089),0.2); s.close()' 2>/dev/null; then break; fi
             sleep 0.1
           done
+          if ! python3 -c 'import socket; s=socket.create_connection(("127.0.0.1",18089),1); s.close()' 2>/dev/null; then
+            cat build/tcp-echo-peer.log
+            echo "TCP echo peer failed to start"
+            exit 1
+          fi
                     build_iso_and_test production build/asteroid-kernel.elf "ASTEROID OS: BOOT_OK"
           build_iso_and_test divide build-divide/asteroid-kernel.elf "ASTEROID OS: TEST_DIVIDE_EXCEPTION_OK"
           build_iso_and_test invalid build-invalid/asteroid-kernel.elf "ASTEROID OS: TEST_INVALID_OPCODE_EXCEPTION_OK"
