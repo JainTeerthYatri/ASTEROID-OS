@@ -15,6 +15,7 @@ bool asteroid_address_space_write(const asteroid_address_space_t *space,uint64_t
 bool asteroid_address_space_is_user_writable(const asteroid_address_space_t *space, uint64_t virtual_address, size_t length);
 bool asteroid_address_space_write_user(const asteroid_address_space_t *space,uint64_t virtual_address,const void *source,size_t length);
 bool asteroid_address_space_read(const asteroid_address_space_t *space,void *destination,uint64_t virtual_address,size_t length);
+bool asteroid_address_space_test_user_read_protection(void);
 bool asteroid_address_space_is_user_accessible(const asteroid_address_space_t *space,uint64_t virtual_address);
 uint64_t asteroid_address_space_root_physical(const asteroid_address_space_t *space);
 bool asteroid_address_space_switch(asteroid_address_space_t *space);
