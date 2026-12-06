@@ -35,10 +35,6 @@ static void increment_saturating(uint64_t *value) {
     if (*value != UINT64_MAX) ++*value;
 }
 
-static uint16_t read_be16(const uint8_t *p) {
-    return (uint16_t)(((uint16_t)p[0] << 8) | p[1]);
-}
-
 static void write_be16(uint8_t *p, uint16_t value) {
     p[0] = (uint8_t)(value >> 8);
     p[1] = (uint8_t)value;
@@ -96,7 +92,7 @@ static bool cache_update(const uint8_t address[4], const uint8_t mac[6]) {
     return true;
 }
 
-static bool cache_lookup(const uint8_t address[4], uint8_t mac[6]) {
+bool asteroid_net_arp_lookup(const uint8_t address[4], uint8_t mac[6]) {
     uint32_t ip = ipv4_to_u32(address);
     uint64_t now = asteroid_timer_ticks();
     for (uint32_t i = 0; i < ARP_CACHE_CAPACITY; ++i) {
