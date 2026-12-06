@@ -23,6 +23,8 @@ int32_t asteroid_tcp_connect_process(uint32_t pid, uint16_t local_port,
 bool asteroid_tcp_unlisten_process(uint32_t pid, uint16_t port);
 int32_t asteroid_tcp_accept_process(uint32_t pid, uint16_t port,
                                     uint32_t *socket_id);
+/* Readiness bits: CONNECTED=1, READABLE=2, WRITABLE=4, CLOSING=8. */
+uint32_t asteroid_tcp_status_process(uint32_t pid, uint32_t socket_id);
 int32_t asteroid_tcp_send_process(uint32_t pid, uint32_t socket_id,
                                   const uint8_t *payload, uint32_t length);
 int32_t asteroid_tcp_receive_process(uint32_t pid, uint32_t socket_id,
