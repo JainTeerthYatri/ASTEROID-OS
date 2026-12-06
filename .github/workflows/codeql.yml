@@ -1,0 +1,62 @@
+name: ASTEROID OS CodeQL Security Analysis
+
+on:
+  push:
+    branches:
+      - main
+      - management-asteroid-os
+  pull_request:
+    branches: [main, management-asteroid-os]
+  schedule:
+    - cron: '17 4 * * 1'
+
+permissions:
+  contents: read
+
+jobs:
+  analyze:
+    name: CodeQL C/C++ analysis
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    permissions:
+      actions: read
+      contents: read
+      security-events: write
+    steps:
+      - name: Check out ASTEROID OS
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+
+      - name: Initialize CodeQL
+        uses: github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934
+        with:
+          languages: cpp
+          build-mode: manual
+
+      - name: Install kernel build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential gcc-x86-64-linux-gnu binutils-x86-64-linux-gnu make git
+
+      - name: Fetch Limine protocol headers
+        run: |
+          git init kernel/limine-protocol
+          git -C kernel/limine-protocol remote add origin https://github.com/Limine-Bootloader/limine-protocol.git
+          git -C kernel/limine-protocol fetch --depth 1 origin 877c2d4c50e170575f8b8e7fbf7b8fa89b1dc157
+          git -C kernel/limine-protocol checkout --detach FETCH_HEAD
+
+      - name: Build user-space programs for CodeQL extraction
+        run: |
+          mkdir -p build rootfs/bin
+          x86_64-linux-gnu-gcc -c -m64 -ffreestanding -fno-pic -fno-pie tests/user/fs_smoke.S -o build/fs-smoke.o
+          x86_64-linux-gnu-ld -nostdlib -static -z max-page-size=0x1000 -T tests/user/fs-smoke.ld -o rootfs/bin/fs-smoke.elf build/fs-smoke.o
+          x86_64-linux-gnu-gcc -c -Os -std=gnu11 -Wall -Wextra -Werror -ffreestanding -fno-stack-protector -fno-pic -fno-pie -fno-builtin -m64 -march=x86-64 -mno-red-zone -mno-mmx -mno-sse -mno-sse2 -mcmodel=small tests/user/shell.c -o build/shell.o
+          x86_64-linux-gnu-ld -nostdlib -static -z max-page-size=0x1000 -T tests/user/shell.ld -o rootfs/bin/asteroid-sh.elf build/shell.o
+
+      - name: Build kernel for CodeQL extraction
+        run: |
+          make -f kernel/Makefile CC=x86_64-linux-gnu-gcc LD=x86_64-linux-gnu-ld
+
+      - name: Analyze
+        uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934
+        with:
+          category: "/language:cpp"

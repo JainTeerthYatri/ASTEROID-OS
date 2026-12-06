@@ -1,0 +1,145 @@
+#include <asteroid/net_guard.h>
+
+#define RATE_BUCKET_COUNT 64U
+#define RATE_BURST_TOKENS 256U
+#define RATE_REFILL_PER_TICK 4U
+#define RATE_IDLE_TIMEOUT_TICKS 6000ULL
+
+typedef struct {
+    bool used;
+    uint32_t source_ipv4;
+    uint8_t protocol;
+    asteroid_firewall_direction_t direction;
+    uint16_t tokens;
+    uint64_t last_refill;
+    uint64_t last_seen;
+} rate_bucket_t;
+
+static rate_bucket_t buckets[RATE_BUCKET_COUNT];
+static asteroid_net_guard_stats_t statistics;
+
+static void increment_saturating(uint64_t *value) {
+    if (*value != UINT64_MAX) ++*value;
+}
+
+static bool ipv4_unicast(uint32_t address) {
+    uint8_t first = (uint8_t)(address >> 24);
+    if (address == 0U || address == UINT32_MAX) return false;
+    if (first == 0U || first == 127U || first >= 224U) return false;
+    return true;
+}
+
+void asteroid_net_guard_reset(void) {
+    for (uint32_t i = 0; i < RATE_BUCKET_COUNT; ++i)
+        buckets[i] = (rate_bucket_t){0};
+    statistics = (asteroid_net_guard_stats_t){0};
+}
+
+bool asteroid_net_guard_validate(
+    const asteroid_ethernet_frame_t *frame,
+    const asteroid_firewall_packet_info_t *packet) {
+    if (frame == 0 || packet == 0) {
+        increment_saturating(&statistics.spoof_dropped);
+        return false;
+    }
+
+    if (frame->ether_type == ASTEROID_NET_ETHERTYPE_IPV4) {
+        if (!packet->ipv4_valid || !packet->source_address_valid ||
+            !ipv4_unicast(packet->source_ipv4) ||
+            !ipv4_unicast(packet->destination_ipv4)) {
+            increment_saturating(&statistics.spoof_dropped);
+            return false;
+        }
+        return true;
+    }
+
+    if (frame->ether_type == ASTEROID_NET_ETHERTYPE_ARP) {
+        if (!packet->source_address_valid ||
+            !ipv4_unicast(packet->destination_ipv4) ||
+            (packet->arp_probe
+                ? packet->source_ipv4 != 0U
+                : !ipv4_unicast(packet->source_ipv4))) {
+            increment_saturating(&statistics.spoof_dropped);
+            return false;
+        }
+    }
+    return true;
+}
+
+static void expire_buckets(uint64_t now) {
+    for (uint32_t i = 0; i < RATE_BUCKET_COUNT; ++i) {
+        rate_bucket_t *bucket = &buckets[i];
+        if (bucket->used && now >= bucket->last_seen &&
+            now - bucket->last_seen >= RATE_IDLE_TIMEOUT_TICKS)
+            *bucket = (rate_bucket_t){0};
+    }
+}
+
+bool asteroid_net_guard_rate_limit(
+    asteroid_firewall_direction_t direction,
+    const asteroid_firewall_packet_info_t *packet) {
+    if (direction != ASTEROID_FIREWALL_INGRESS &&
+        direction != ASTEROID_FIREWALL_EGRESS) return false;
+    /* Ethernet-only rules (for example ARP) have no IPv4 metadata. */
+    if (packet == 0 || !packet->ipv4_valid) return true;
+
+    uint64_t now = packet->now_ticks;
+    expire_buckets(now);
+    rate_bucket_t *bucket = 0;
+    rate_bucket_t *free_bucket = 0;
+    for (uint32_t i = 0; i < RATE_BUCKET_COUNT; ++i) {
+        rate_bucket_t *candidate = &buckets[i];
+        if (!candidate->used) {
+            if (free_bucket == 0) free_bucket = candidate;
+            continue;
+        }
+        if (candidate->source_ipv4 == packet->source_ipv4 &&
+            candidate->protocol == packet->ip_protocol &&
+            candidate->direction == direction) {
+            bucket = candidate;
+            break;
+        }
+    }
+
+    if (bucket == 0) {
+        if (free_bucket == 0) {
+            increment_saturating(&statistics.bucket_exhausted);
+            return false;
+        }
+        bucket = free_bucket;
+        *bucket = (rate_bucket_t){
+            .used = true,
+            .source_ipv4 = packet->source_ipv4,
+            .protocol = packet->ip_protocol,
+            .direction = direction,
+            .tokens = RATE_BURST_TOKENS,
+            .last_refill = now,
+            .last_seen = now
+        };
+    } else if (now > bucket->last_refill) {
+        uint64_t elapsed = now - bucket->last_refill;
+        uint64_t missing = RATE_BURST_TOKENS - bucket->tokens;
+        uint64_t ticks_to_full =
+            (missing + RATE_REFILL_PER_TICK - 1U) / RATE_REFILL_PER_TICK;
+        if (elapsed >= ticks_to_full) {
+            bucket->tokens = RATE_BURST_TOKENS;
+        } else {
+            bucket->tokens = (uint16_t)(bucket->tokens +
+                elapsed * RATE_REFILL_PER_TICK);
+        }
+        bucket->last_refill = now;
+    }
+
+    bucket->last_seen = now;
+    if (bucket->tokens == 0U) {
+        increment_saturating(&statistics.rate_limited);
+        return false;
+    }
+    --bucket->tokens;
+    return true;
+}
+
+void asteroid_net_guard_get_stats(asteroid_net_guard_stats_t *stats) {
+    if (stats == 0) return;
+    *stats = statistics;
+}
