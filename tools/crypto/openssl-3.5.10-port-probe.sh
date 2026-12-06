@@ -1,0 +1,48 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+VERSION="3.5.10"
+SHA256="809c73022dfbda5dc7c6c6908cb838d59cbbace61c02f4e6b5cbf0b3c456ca03"
+WORK_ROOT="${RUNNER_TEMP:-/tmp}/asteroid-openssl-port-probe"
+SOURCE_DIR="${WORK_ROOT}/openssl-${VERSION}"
+ARCHIVE="${WORK_ROOT}/openssl-${VERSION}.tar.gz"
+OUTPUT_DIR="${GITHUB_WORKSPACE:-$(pwd)}/build/openssl-port-probe"
+
+mkdir -p "${WORK_ROOT}" "${OUTPUT_DIR}"
+curl --fail --location --retry 3 --output "${ARCHIVE}" \
+  "https://github.com/openssl/openssl/releases/download/openssl-${VERSION}/openssl-${VERSION}.tar.gz"
+echo "${SHA256}  ${ARCHIVE}" | sha256sum --check --status
+
+tar -xzf "${ARCHIVE}" -C "${WORK_ROOT}"
+cd "${SOURCE_DIR}"
+
+./Configure linux-x86_64 \
+  no-shared no-threads no-async no-dso no-module no-sock no-stdio \
+  no-posix-io no-filenames no-apps no-tests no-legacy no-comp no-zlib \
+  --with-rand-seed=none \
+  --prefix="${OUTPUT_DIR}/install" \
+  --openssldir="/asteroid/ssl" \
+  > "${OUTPUT_DIR}/configure.log" 2>&1
+
+make -j2 build_libs > "${OUTPUT_DIR}/build.log" 2>&1
+test -s libcrypto.a
+test -s libssl.a
+
+nm -u libcrypto.a libssl.a > "${OUTPUT_DIR}/unresolved-symbols.raw.txt"
+awk '$1 == "U" { print $2 }' "${OUTPUT_DIR}/unresolved-symbols.raw.txt" \
+  | sort -u > "${OUTPUT_DIR}/unresolved-symbols.txt"
+
+cp configdata.pm "${OUTPUT_DIR}/configdata.pm"
+cp LICENSE.txt "${OUTPUT_DIR}/OPENSSL-LICENSE.txt"
+cp libcrypto.a libssl.a "${OUTPUT_DIR}/"
+
+{
+  echo "OpenSSL version: ${VERSION}"
+  echo "Pinned SHA-256: ${SHA256}"
+  echo "Target: linux-x86_64 static archives"
+  echo "Build options: no-shared no-threads no-async no-dso no-module no-sock no-stdio no-posix-io no-filenames no-apps no-tests no-legacy no-comp no-zlib --with-rand-seed=none"
+  echo "This probe does not establish freestanding runtime compatibility, secure entropy, trusted time, TLS correctness, PQ interoperability, or FIPS validation."
+} > "${OUTPUT_DIR}/RESULT.txt"
+
+echo "OpenSSL ${VERSION} static build probe passed."
+echo "Unresolved external symbol inventory: ${OUTPUT_DIR}/unresolved-symbols.txt"
