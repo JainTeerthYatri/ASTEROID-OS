@@ -162,7 +162,7 @@ static asteroid_conntrack_result_t process_tcp(
         case ENTRY_TCP_SYN_SENT:
             if (!forward && (flags & (TCP_RST | TCP_ACK)) ==
                             (TCP_RST | TCP_ACK) &&
-                (flags & (TCP_SYN | TCP_FIN)) == 0U &&
+                flags == (TCP_RST | TCP_ACK) &&
                 packet->tcp_payload_length == 0U &&
                 packet->tcp_acknowledgement == entry->client_next_sequence) {
                 clear_entry(entry);
@@ -191,6 +191,7 @@ static asteroid_conntrack_result_t process_tcp(
 
         case ENTRY_TCP_SYN_RECEIVED:
             if ((flags & TCP_RST) != 0U &&
+                (flags & ~(TCP_RST | TCP_ACK)) == 0U &&
                 packet->tcp_payload_length == 0U) {
                 uint32_t expected_sequence = forward
                     ? entry->client_next_sequence : entry->server_next_sequence;
