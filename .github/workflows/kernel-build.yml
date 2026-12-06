@@ -221,7 +221,7 @@ jobs:
 
             set +e
             timeout 10s qemu-system-x86_64 \
-              -machine pc -cpu qemu64,-apic -m 512M -cdrom "$iso" -boot d \
+              -machine pc -cpu qemu64,+rdseed,-apic -m 512M -cdrom "$iso" -boot d \
               -netdev user,id=net0 -device e1000,netdev=net0 \
               -drive "file=$disk,format=raw,if=ide,index=0" \
               -display none -serial "file:$log" -monitor none \
@@ -230,6 +230,7 @@ jobs:
             qemu_status=$?
             set -e
             cat "$log"
+            grep -q "ASTEROID OS: CSPRNG_BOOT_ENTROPY_READY" "$log"
             grep -q "ASTEROID OS: GDT_INIT_OK" "$log"
             grep -q "ASTEROID OS: TSS_LOAD_OK" "$log"
             grep -q "ASTEROID OS: IDT_INIT_OK" "$log"
@@ -332,6 +333,7 @@ jobs:
               echo "$label reboot QEMU exited unexpectedly with status $reboot_status"
               exit 1
             fi
+            grep -q "ASTEROID OS: CSPRNG_BOOT_ENTROPY_READY" "$log2"
             grep -q "$expected" "$log2"
             grep -q "ASTEROID OS: PERSISTFS_REBOOT_READ_OK" "$log2"
             grep -q "ASTEROID OS: PERSISTFS_VFS_INTEGRATION_OK" "$log"
@@ -353,6 +355,7 @@ jobs:
                 echo "No-disk QEMU boot exited unexpectedly with status $nodisk_status"
                 exit 1
               fi
+              grep -q "ASTEROID OS: CSPRNG_BOOT_ENTROPY_READY" "$nodisk_log"
               grep -q "ASTEROID OS: USER_SHELL_PERSISTENT_STORAGE_UNAVAILABLE_OK" "$nodisk_log"
               grep -q "ASTEROID OS: E1000_DRIVER_INIT_OK" "$nodisk_log"
               grep -q "ASTEROID OS: E1000_TX_SELF_TEST_OK" "$nodisk_log"

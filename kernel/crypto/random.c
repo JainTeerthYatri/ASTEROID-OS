@@ -5,17 +5,45 @@
 
 #define RANDOM_SEED_BYTES 32U
 #define RANDOM_REKEY_BYTES 96U
-#define RANDOM_OUTPUT_OFFSET 40U
-#define RANDOM_OUTPUT_BYTES 56U
+#define RANDOM_OUTPUT_OFFSET 44U
+#define RANDOM_OUTPUT_BYTES 52U
 
 static chacha_ctx random_context;
 static uint8_t random_key[RANDOM_SEED_BYTES];
-static uint8_t random_nonce[8];
+static uint8_t random_nonce[12];
 static uint8_t random_zeroes[RANDOM_REKEY_BYTES];
 static uint8_t random_material[RANDOM_REKEY_BYTES];
 static uint8_t random_output[RANDOM_OUTPUT_BYTES];
 static uint32_t random_output_offset = RANDOM_OUTPUT_BYTES;
 static bool random_ready;
+
+static bool cpu_supports_rdseed(void) {
+    uint32_t max_leaf = 0U, ebx = 0U, ecx = 0U, edx = 0U;
+    __asm__ volatile ("cpuid"
+        : "=a"(max_leaf), "=b"(ebx), "=c"(ecx), "=d"(edx)
+        : "a"(0U), "c"(0U));
+    if (max_leaf < 7U) return false;
+    uint32_t leaf = 7U;
+    ecx = 0U;
+    __asm__ volatile ("cpuid"
+        : "+a"(leaf), "=b"(ebx), "+c"(ecx), "=d"(edx));
+    return (ebx & (1U << 18)) != 0U;
+}
+
+static bool rdseed64(uint64_t *value) {
+    if (value == 0) return false;
+    for (uint32_t attempt = 0; attempt < 32U; ++attempt) {
+        uint64_t candidate = 0U;
+        uint8_t success = 0U;
+        __asm__ volatile ("rdseed %0; setc %1"
+            : "=r"(candidate), "=qm"(success) : : "cc");
+        if (success != 0U) {
+            *value = candidate;
+            return true;
+        }
+    }
+    return false;
+}
 
 static void secure_zero(void *buffer, uint32_t length) {
     volatile uint8_t *bytes = (volatile uint8_t *)buffer;
@@ -66,6 +94,30 @@ bool asteroid_random_init(const uint64_t *seed_values, uint64_t value_count) {
     random_rekey();
     random_output_offset = RANDOM_OUTPUT_BYTES;
     return true;
+}
+
+bool asteroid_random_init_boot(const uint64_t *boot_values,
+                               uint64_t value_count) {
+    /* Clear any prior state before attempting a fresh, fail-closed seed. */
+    (void)asteroid_random_init(0, 0U);
+    if (boot_values == 0 || value_count < 4U || !cpu_supports_rdseed())
+        return false;
+
+    uint64_t hardware[4] = {0U, 0U, 0U, 0U};
+    uint64_t combined[4] = {0U, 0U, 0U, 0U};
+    bool ok = true;
+    for (uint32_t i = 0; i < 4U; ++i) {
+        if (!rdseed64(&hardware[i]) ||
+            (i != 0U && hardware[i] == hardware[i - 1U])) {
+            ok = false;
+            break;
+        }
+        combined[i] = boot_values[i] ^ hardware[i];
+    }
+    if (ok) ok = asteroid_random_init(combined, 4U);
+    secure_zero(hardware, sizeof(hardware));
+    secure_zero(combined, sizeof(combined));
+    return ok;
 }
 
 bool asteroid_random_is_ready(void) {

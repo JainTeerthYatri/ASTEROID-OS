@@ -571,8 +571,8 @@ void kmain(void) {
     }
     if (entropy_request.response != NULL &&
         entropy_request.response->values != NULL &&
-        asteroid_random_init(entropy_request.response->values,
-                             entropy_request.response->value_count)) {
+        asteroid_random_init_boot(entropy_request.response->values,
+                                  entropy_request.response->value_count)) {
         asteroid_serial_write("ASTEROID OS: CSPRNG_BOOT_ENTROPY_READY\r\n");
     } else {
         asteroid_serial_write("ASTEROID OS: CSPRNG_BOOT_ENTROPY_UNAVAILABLE\r\n");

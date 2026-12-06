@@ -1,13 +1,7 @@
 /* ChaCha20 core derived from OpenBSD chacha_private.h.
  * Original implementation: D. J. Bernstein, public domain.
  * OpenBSD revision 1.3 (2022-02-28), via AOSP upstream-openbsd.
- * Portability-only edits: fixed-width integer types and NULL/u_int names.
- */
-#include <stdint.h>
-/* ChaCha20 core derived from OpenBSD chacha_private.h.
- * Original implementation: D. J. Bernstein, public domain.
- * OpenBSD revision 1.3 (2022-02-28), via AOSP upstream-openbsd.
- * Portability-only edits: fixed-width integer types and NULL/u_int names.
+ * State layout adapted to the RFC 8439 IETF 96-bit-nonce variant.
  */
 #include <stdint.h>
 /*
@@ -91,10 +85,11 @@ chacha_keysetup(chacha_ctx *x,const u8 *k,u32 kbits)
 static void
 chacha_ivsetup(chacha_ctx *x,const u8 *iv)
 {
+  /* RFC 8439 IETF layout: 32-bit counter followed by a 96-bit nonce. */
   x->input[12] = 0;
-  x->input[13] = 0;
-  x->input[14] = U8TO32_LITTLE(iv + 0);
-  x->input[15] = U8TO32_LITTLE(iv + 4);
+  x->input[13] = U8TO32_LITTLE(iv + 0);
+  x->input[14] = U8TO32_LITTLE(iv + 4);
+  x->input[15] = U8TO32_LITTLE(iv + 8);
 }
 
 static void
@@ -194,11 +189,9 @@ chacha_encrypt_bytes(chacha_ctx *x,const u8 *m,u8 *c,u32 bytes)
     x15 = XOR(x15,U8TO32_LITTLE(m + 60));
 #endif
 
+    /* IETF ChaCha20 uses a 32-bit block counter; callers rekey long before
+       the counter can wrap (the kernel DRBG consumes only two blocks/rekey). */
     j12 = PLUSONE(j12);
-    if (!j12) {
-      j13 = PLUSONE(j13);
-      /* stopping at 2^70 bytes per nonce is user's responsibility */
-    }
 
     U32TO8_LITTLE(c + 0,x0);
     U32TO8_LITTLE(c + 4,x1);
