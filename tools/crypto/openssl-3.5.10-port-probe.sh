@@ -101,6 +101,12 @@ gcc -std=gnu11 -Wall -Wextra -Werror \
   -O0 -ffreestanding -fno-builtin -fno-stack-protector -fno-pic -fno-pie -fno-tree-vectorize -mno-red-zone -mno-mmx -mno-avx -mno-avx2 -mno-avx512f \
   -c "${GITHUB_WORKSPACE:-$(pwd)}/user/lib/stream.c" \
   -o "${OUTPUT_DIR}/stream.o"
+
+gcc -std=gnu11 -Wall -Wextra -Werror -Wno-deprecated-declarations \
+  -I"${GITHUB_WORKSPACE:-$(pwd)}/user/include" -I"${SOURCE_DIR}/include" -I"${SOURCE_DIR}" \
+  -O0 -ffreestanding -fno-builtin -fno-stack-protector -U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=0 -fno-pic -fno-pie -fno-tree-vectorize -mno-red-zone -mno-mmx -mno-avx -mno-avx2 -mno-avx512f \
+  -c "${GITHUB_WORKSPACE:-$(pwd)}/user/lib/x509_verify.c" \
+  -o "${OUTPUT_DIR}/x509-verify.o"
 gcc -std=gnu11 -Wall -Wextra -Werror -O0 -ffreestanding -fno-builtin \
   -fno-stack-protector -fno-pic -fno-pie -fno-tree-vectorize -mno-red-zone -mno-mmx -mno-avx -mno-avx2 -mno-avx512f \
   -c "${GITHUB_WORKSPACE:-$(pwd)}/tests/asteroid_runtime_test.c" \
@@ -116,6 +122,7 @@ ld -r -o "${OUTPUT_DIR}/openssl-link-probe-reloc.o" \
   "${OUTPUT_DIR}/trusted-time.o" \
   "${OUTPUT_DIR}/roughtime-tcp.o" \
   "${OUTPUT_DIR}/stream.o" \
+  "${OUTPUT_DIR}/x509-verify.o" \
   "${OUTPUT_DIR}/asteroid-runtime.o" \
   libssl.a libcrypto.a
 nm -u "${OUTPUT_DIR}/openssl-link-probe-reloc.o" \
