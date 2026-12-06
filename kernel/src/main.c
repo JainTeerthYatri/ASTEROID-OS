@@ -12,6 +12,7 @@
 #include <asteroid/mouse.h>
 #include <asteroid/compositor.h>
 #include <asteroid/scheduler.h>
+#include <asteroid/fpu.h>
 #include <asteroid/process.h>
 #include <asteroid/syscall.h>
 #include <asteroid/block.h>
@@ -625,6 +626,11 @@ void kmain(void) {
         halt_forever();
     }
     asteroid_idt_init();
+    if (!asteroid_fpu_init()) {
+        asteroid_serial_write("ASTEROID OS: FPU_INIT_FAILED\r\n");
+        halt_forever();
+    }
+    asteroid_serial_write("ASTEROID OS: FPU_FXSAVE_SSE2_INIT_OK\r\n");
     asteroid_serial_write("ASTEROID OS: GDT_INIT_OK\r\n");
     asteroid_serial_write("ASTEROID OS: TSS_LOAD_OK\r\n");
     asteroid_serial_write("ASTEROID OS: IDT_INIT_OK\r\n");
