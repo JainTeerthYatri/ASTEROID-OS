@@ -114,6 +114,8 @@ static void validate_transmitted(uint32_t index, uint8_t flags,
 }
 
 static void test_handshake_data_and_close(void) {
+    transmitted_count = 0U;
+    peer_window = ASTEROID_TCP_BUFFER_MAX;
     asteroid_tcp_stack_init();
     assert(asteroid_tcp_listen_process(42U, 8080U));
     assert(!asteroid_tcp_listen_process(43U, 8080U));
