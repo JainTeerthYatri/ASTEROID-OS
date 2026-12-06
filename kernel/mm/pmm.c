@@ -104,7 +104,8 @@ bool asteroid_pmm_init(const struct limine_memmap_response *memory_map,
     }
 
     if (bitmap_physical == UINT64_MAX ||
-        bitmap_physical > UINT64_MAX - hhdm_offset) {
+        bitmap_physical > UINT64_MAX - hhdm_offset ||
+        bitmap_storage_bytes > UINT64_MAX - (bitmap_physical + hhdm_offset)) {
         return false;
     }
 
@@ -220,7 +221,6 @@ bool asteroid_pmm_virtual_to_physical(const void *virtual_address,
     uint64_t address = (uint64_t)(uintptr_t)virtual_address;
     if (address < direct_map_offset) return false;
     uint64_t physical = address - direct_map_offset;
-    if (physical >= highest_page * ASTEROID_PAGE_SIZE) return false;
     uint64_t page = physical >> PAGE_SHIFT;
     if (page == 0U || page >= highest_page || !usable_bitmap_test(page) ||
         !bitmap_test(page)) return false;
