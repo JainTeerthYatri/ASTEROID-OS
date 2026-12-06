@@ -3,7 +3,7 @@
 #include <stddef.h>
 #include <string.h>
 
-#define ASTEROID_TIME_DRIFT_DENOMINATOR 10000U /* 100 ppm */
+#define ASTEROID_TIME_DRIFT_DENOMINATOR 1000U /* conservative 1000 ppm budget */
 
 static uint64_t trusted_time_drift_bound(uint64_t elapsed_seconds) {
     uint64_t drift = elapsed_seconds / ASTEROID_TIME_DRIFT_DENOMINATOR;
@@ -31,7 +31,11 @@ int32_t asteroid_trusted_time_snapshot_accept(
     uint32_t radius = sample->radius_seconds;
 
     if (snapshot->authenticated == 1U) {
-        if (current_monotonic_ticks < snapshot->monotonic_ticks)
+        if (snapshot->uncertainty_seconds == 0U ||
+            snapshot->utc_midpoint_seconds <= snapshot->uncertainty_seconds ||
+            snapshot->expires_at_ticks <= snapshot->monotonic_ticks ||
+            snapshot->generation == 0U ||
+            current_monotonic_ticks < snapshot->monotonic_ticks)
             return -34;
         uint64_t elapsed_ticks =
             current_monotonic_ticks - snapshot->monotonic_ticks;
