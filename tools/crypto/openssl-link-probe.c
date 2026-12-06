@@ -44,6 +44,8 @@ int asteroid_openssl_link_probe(void) {
     (void)asteroid_roughtime_verify_response(roughtime_packet,
         roughtime_length, roughtime_packet, roughtime_length, nonce,
         server_key, 60U, &roughtime_sample);
+    (void)asteroid_roughtime_query_tcp(40000U, 0xC0000201U, 2002U,
+        server_key, 1000U, 60U, &roughtime_sample);
     SSL_CTX *context = SSL_CTX_new(TLS_client_method());
     if (context == NULL) return 1;
 
