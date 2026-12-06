@@ -105,6 +105,7 @@ header += emit_array("ASTEROID_TEST_LEAF_DER", leaf)
 header += emit_array("ASTEROID_TEST_ROOT_CRL_DER", crl)
 header += f"#define ASTEROID_TEST_ROOT_DER_LEN {len(root)}U\n"
 header += f"#define ASTEROID_TEST_LEAF_DER_LEN {len(leaf)}U\n"
+header += f"#define ASTEROID_TEST_ROOT_CRL_DER_LEN {len(crl)}U\n"
 header += f"#define ASTEROID_TEST_VALID_TIME {valid_time}LL\n"
 header += f"#define ASTEROID_TEST_EXPIRED_TIME {expired_time}LL\n"
 header += "#endif\n"
