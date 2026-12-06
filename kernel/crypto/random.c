@@ -19,6 +19,25 @@ static uint32_t random_output_offset = RANDOM_OUTPUT_BYTES;
 static bool random_ready;
 static uint64_t random_bytes_since_reseed;
 
+static uint64_t random_irq_save_disable(void) {
+#ifdef ASTEROID_RANDOM_TESTING
+    return 0U;
+#else
+    uint64_t flags;
+    __asm__ volatile ("pushfq; popq %0; cli" : "=r"(flags) : : "memory");
+    return flags;
+#endif
+}
+
+static void random_irq_restore(uint64_t flags) {
+#ifndef ASTEROID_RANDOM_TESTING
+    if ((flags & (1ULL << 9)) != 0U)
+        __asm__ volatile ("sti" : : : "memory");
+#else
+    (void)flags;
+#endif
+}
+
 static bool cpu_supports_rdseed(void) {
     uint32_t max_leaf = 0U, ebx = 0U, ecx = 0U, edx = 0U;
     __asm__ volatile ("cpuid"
@@ -104,10 +123,13 @@ static bool random_init_seed(const uint64_t *seed_values, uint64_t value_count) 
 
 bool asteroid_random_init_boot(const uint64_t *boot_values,
                                uint64_t value_count) {
+    uint64_t flags = random_irq_save_disable();
     /* Clear any prior state before attempting a fresh, fail-closed seed. */
     (void)random_init_seed(0, 0U);
-    if (boot_values == 0 || value_count < 4U || !cpu_supports_rdseed())
+    if (boot_values == 0 || value_count < 4U || !cpu_supports_rdseed()) {
+        random_irq_restore(flags);
         return false;
+    }
 
     uint64_t hardware[4] = {0U, 0U, 0U, 0U};
     uint64_t combined[4] = {0U, 0U, 0U, 0U};
@@ -123,6 +145,7 @@ bool asteroid_random_init_boot(const uint64_t *boot_values,
     if (ok) ok = random_init_seed(combined, 4U);
     secure_zero(hardware, sizeof(hardware));
     secure_zero(combined, sizeof(combined));
+    random_irq_restore(flags);
     return ok;
 }
 
@@ -172,7 +195,7 @@ static bool random_reseed_material(const uint8_t entropy[RANDOM_SEED_BYTES]) {
     return true;
 }
 
-bool asteroid_random_reseed_boot(void) {
+static bool random_reseed_boot_locked(void) {
     if (!random_ready) return false;
     uint64_t hardware[4] = {0U, 0U, 0U, 0U};
     uint8_t entropy[RANDOM_SEED_BYTES];
@@ -193,6 +216,13 @@ bool asteroid_random_reseed_boot(void) {
     return ok;
 }
 
+bool asteroid_random_reseed_boot(void) {
+    uint64_t flags = random_irq_save_disable();
+    bool ok = random_reseed_boot_locked();
+    random_irq_restore(flags);
+    return ok;
+}
+
 #ifdef ASTEROID_RANDOM_TESTING
 bool asteroid_random_test_reseed(const uint64_t *seed_values, uint64_t value_count) {
     if (!random_ready || seed_values == 0 || value_count < 4U) return false;
@@ -206,14 +236,17 @@ bool asteroid_random_test_reseed(const uint64_t *seed_values, uint64_t value_cou
 #endif
 
 bool asteroid_random_is_ready(void) {
-    return random_ready;
+    uint64_t flags = random_irq_save_disable();
+    bool ready = random_ready;
+    random_irq_restore(flags);
+    return ready;
 }
 
-bool asteroid_random_fill(uint8_t *output, uint32_t length) {
+static bool random_fill_locked(uint8_t *output, uint32_t length) {
     if (!random_ready || (length != 0U && output == 0)) return false;
     if ((uint64_t)length > RANDOM_RESEED_INTERVAL_BYTES) return false;
     if ((uint64_t)length > RANDOM_RESEED_INTERVAL_BYTES -
-        random_bytes_since_reseed && !asteroid_random_reseed_boot())
+        random_bytes_since_reseed && !random_reseed_boot_locked())
         return false;
     uint32_t written = 0U;
     while (written < length) {
@@ -229,6 +262,13 @@ bool asteroid_random_fill(uint8_t *output, uint32_t length) {
     }
     random_bytes_since_reseed += length;
     return true;
+}
+
+bool asteroid_random_fill(uint8_t *output, uint32_t length) {
+    uint64_t flags = random_irq_save_disable();
+    bool ok = random_fill_locked(output, length);
+    random_irq_restore(flags);
+    return ok;
 }
 
 bool asteroid_random_u32(uint32_t *value) {
