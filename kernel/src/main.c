@@ -1438,7 +1438,7 @@ void kmain(void) {
         "network-deny-test", network_syscall_denial_program,
         sizeof(network_syscall_denial_program));
     if (network_denial_pid < 2U) {
-        asteroid_serial_write("ASTEROID OS: NETWORK_SYSCALL_DENIAL_CREATE_FAILED\\r\\n");
+        asteroid_serial_write("ASTEROID OS: NETWORK_SYSCALL_DENIAL_CREATE_FAILED\r\n");
         halt_forever();
     }
     static asteroid_process_info_t network_denial_info;
@@ -1453,10 +1453,10 @@ void kmain(void) {
         network_denial_info.state != ASTEROID_PROCESS_EXITED ||
         network_denial_info.exit_code != 0 ||
         !asteroid_process_reap(network_denial_pid)) {
-        asteroid_serial_write("ASTEROID OS: NETWORK_SYSCALL_DENIAL_FAILED\\r\\n");
+        asteroid_serial_write("ASTEROID OS: NETWORK_SYSCALL_DENIAL_FAILED\r\n");
         halt_forever();
     }
-    asteroid_serial_write("ASTEROID OS: NETWORK_SYSCALL_CAPABILITY_DEFAULT_DENY_OK\\r\\n");
+    asteroid_serial_write("ASTEROID OS: NETWORK_SYSCALL_CAPABILITY_DEFAULT_DENY_OK\r\n");
 
     /* Repeated create/execute/exit/reap cycles exercise process-record and
        scheduler-slot reuse while checking physical-page reclamation. */
@@ -1491,23 +1491,23 @@ void kmain(void) {
             halt_forever();
         }
         if (reuse_info.state != ASTEROID_PROCESS_EXITED || reuse_info.exit_code != 0) {
-            asteroid_serial_write("ASTEROID OS: PROCESS_REUSE_EXIT_STATE_FAILED\\r\\n");
+            asteroid_serial_write("ASTEROID OS: PROCESS_REUSE_EXIT_STATE_FAILED\r\n");
             halt_forever();
         }
         if (!asteroid_process_reap(pid)) {
-            asteroid_serial_write("ASTEROID OS: PROCESS_REUSE_REAP_FAILED\\r\\n");
+            asteroid_serial_write("ASTEROID OS: PROCESS_REUSE_REAP_FAILED\r\n");
             halt_forever();
         }
         if (asteroid_process_get_info(pid, &reuse_info)) {
-            asteroid_serial_write("ASTEROID OS: PROCESS_REUSE_STALE_INFO_FAILED\\r\\n");
+            asteroid_serial_write("ASTEROID OS: PROCESS_REUSE_STALE_INFO_FAILED\r\n");
             halt_forever();
         }
         if (asteroid_process_count() != 1U) {
-            asteroid_serial_write("ASTEROID OS: PROCESS_REUSE_COUNT_FAILED\\r\\n");
+            asteroid_serial_write("ASTEROID OS: PROCESS_REUSE_COUNT_FAILED\r\n");
             halt_forever();
         }
         if (asteroid_pmm_free_pages() != pages_before_cycle) {
-            asteroid_serial_write("ASTEROID OS: PROCESS_REUSE_MEMORY_FAILED\\r\\n");
+            asteroid_serial_write("ASTEROID OS: PROCESS_REUSE_MEMORY_FAILED\r\n");
             halt_forever();
         }
     }
