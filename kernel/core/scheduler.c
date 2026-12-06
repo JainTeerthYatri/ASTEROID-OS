@@ -20,6 +20,8 @@ typedef struct {
     asteroid_task_entry_t entry;
     void *argument;
     task_state_t state;
+    uint8_t fpu_state[512] __attribute__((aligned(16)));
+    bool fpu_state_initialized;
 } task_t;
 
 static task_t tasks[ASTEROID_SCHEDULER_MAX_TASKS];
@@ -78,6 +80,7 @@ bool asteroid_scheduler_init(void) {
         tasks[i].entry = NULL;
         tasks[i].argument = NULL;
         tasks[i].state = TASK_UNUSED;
+        tasks[i].fpu_state_initialized = false;
     }
     /* Slot zero represents the boot thread and its live kernel stack. */
     tasks[0].state = TASK_RUNNING;
@@ -113,6 +116,7 @@ int asteroid_scheduler_create_configured(asteroid_task_entry_t entry, void *argu
         tasks[i].address_space_root = address_space_root;
         tasks[i].entry = entry;
         tasks[i].argument = argument;
+        tasks[i].fpu_state_initialized = false;
         *out_task_id = i;
         tasks[i].state = TASK_READY;
         task_count++;
@@ -160,6 +164,20 @@ void asteroid_scheduler_yield(void) {
         previous->state = TASK_RUNNING;
         return;
     }
+
+    /* Kernel C code is built without SIMD/FPU instructions. Save the
+       preempted task's complete x87/SSE state before restoring its successor. */
+    __asm__ volatile ("fxsave64 %0" : "=m"(previous->fpu_state) : : "memory");
+    previous->fpu_state_initialized = true;
+    if (!next->fpu_state_initialized) {
+        uint32_t initial_mxcsr = 0x1F80U;
+        __asm__ volatile ("fninit");
+        __asm__ volatile ("ldmxcsr %0" : : "m"(initial_mxcsr) : "memory");
+        __asm__ volatile ("fxsave64 %0" : "=m"(next->fpu_state) : : "memory");
+        next->fpu_state_initialized = true;
+    }
+    __asm__ volatile ("fxrstor64 %0" : : "m"(next->fpu_state) : "memory");
+
     if (read_cr3_root() != next->address_space_root)
         write_cr3_root(next->address_space_root);
 
