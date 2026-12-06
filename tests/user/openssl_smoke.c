@@ -364,7 +364,7 @@ static int roughtime_measurement_policy_tests(void) {
     memcpy(servers[2].operator_id, servers[1].operator_id,
            sizeof(servers[2].operator_id));
     if (asteroid_roughtime_measurement_tcp(40000U, servers, 3U,
-            100U, 60U, &sample) != -22)
+            100U, 60U, &backoff, &sample) != -22)
         return 0;
     memset(servers[2].operator_id, 0x42, sizeof(servers[2].operator_id));
     servers[2].ipv4 = servers[0].ipv4;
