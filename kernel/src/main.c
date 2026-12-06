@@ -135,8 +135,9 @@ static void fpu_test_task_a(void *argument) {
     (void)argument;
     uint32_t observed[4] __attribute__((aligned(16)));
     __asm__ volatile ("movdqu %0, %%xmm0" : : "m"(fpu_pattern_a) : "memory");
-    for (volatile uint64_t spin = 0; spin < 20000000ULL; ++spin)
-        __asm__ volatile ("pause");
+    uint64_t start_tick = asteroid_timer_ticks();
+    while (asteroid_timer_ticks() - start_tick < 10U)
+        __asm__ volatile ("pause" : : : "memory");
     __asm__ volatile ("movdqu %%xmm0, %0" : "=m"(observed) : : "memory");
     for (size_t i = 0; i < 4U; ++i)
         if (observed[i] != fpu_pattern_a[i]) fpu_test_failed = 1U;
@@ -147,8 +148,9 @@ static void fpu_test_task_b(void *argument) {
     (void)argument;
     uint32_t observed[4] __attribute__((aligned(16)));
     __asm__ volatile ("movdqu %0, %%xmm0" : : "m"(fpu_pattern_b) : "memory");
-    for (volatile uint64_t spin = 0; spin < 20000000ULL; ++spin)
-        __asm__ volatile ("pause");
+    uint64_t start_tick = asteroid_timer_ticks();
+    while (asteroid_timer_ticks() - start_tick < 10U)
+        __asm__ volatile ("pause" : : : "memory");
     __asm__ volatile ("movdqu %%xmm0, %0" : "=m"(observed) : : "memory");
     for (size_t i = 0; i < 4U; ++i)
         if (observed[i] != fpu_pattern_b[i]) fpu_test_failed = 1U;
