@@ -3,9 +3,10 @@
 **Review status:** COMPLETE for the currently implemented Stage 4F scope  
 **Review type:** Internal source review and regression-evidence review; not an independent security audit, penetration test, or certification  
 **Development branch:** `management-asteroid-os`  
-**Validation baseline:** `13031a4b312f832d7c161aa86d94b078440f55ff`  
+**Review baseline:** `13031a4b312f832d7c161aa86d94b078440f55ff`  
 **Boot Pipeline:** https://github.com/JainTeerthYatri/ASTEROID-OS/actions/runs/47639516895  
-**CodeQL:** https://github.com/JainTeerthYatri/ASTEROID-OS/actions/runs/47639516932
+**CodeQL:** https://github.com/JainTeerthYatri/ASTEROID-OS/actions/runs/47639516932  
+**Follow-up validation:** Boot Pipeline `47639869053` / `47639942146`; CodeQL `47639869048` / `47639942232`.
 
 ## Review scope
 
