@@ -34,7 +34,9 @@ static bool bytes_differ(const uint8_t *left, const uint8_t *right,
 
 __attribute__((noreturn)) void _start(void) {
     uint8_t first[32] = {0U};
+#if ASTEROID_RANDOM_MODE == 1
     uint8_t second[32] = {0U};
+#endif
 
 #if ASTEROID_RANDOM_MODE == 1
     if (asteroid_random_bytes(first, sizeof(first)) != 0) random_test_exit(10U);
