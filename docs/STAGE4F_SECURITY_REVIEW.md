@@ -3,10 +3,9 @@
 **Review status:** COMPLETE for the currently implemented Stage 4F scope  
 **Review type:** Internal source review and regression-evidence review; not an independent security audit, penetration test, or certification  
 **Development branch:** `management-asteroid-os`  
-**Review baseline:** `13031a4b312f832d7c161aa86d94b078440f55ff`  
-**Boot Pipeline:** https://github.com/JainTeerthYatri/ASTEROID-OS/actions/runs/47639516895  
-**CodeQL:** https://github.com/JainTeerthYatri/ASTEROID-OS/actions/runs/47639516932  
-**Follow-up validation:** Boot Pipeline `47639869053` / `47639942146`; CodeQL `47639869048` / `47639942232`.
+**Review baseline:** `c99101a46c5ad8dc808e7cc2a112eb4da464f43f`  
+**Boot Pipeline:** https://github.com/JainTeerthYatri/ASTEROID-OS/actions/runs/47640443734  
+**CodeQL:** https://github.com/JainTeerthYatri/ASTEROID-OS/actions/runs/47640443769
 
 ## Review scope
 
@@ -64,6 +63,13 @@ The stack respects the peer-advertised send window, advertises remaining receive
 **Status:** Fixed and regression-tested
 
 The configured subnet mask must be nonzero and contiguous. IPv4/ARP source and destination checks reject subnet network/broadcast host values for ordinary subnets, while preserving the defined /31 and /32 handling.
+
+### F4F-06 — Valid RST during a TCP handshake was dropped by conntrack
+
+**Severity before fix:** Medium  
+**Status:** Fixed and regression-tested
+
+A valid RST response to an outbound SYN, or a valid client reset after SYN-ACK, was previously rejected by the conntrack handshake states. That prevented the TCP state machine from seeing the reset and could leave a half-open entry until timeout. The tracker now admits only strict, sequence/ACK-valid reset flag combinations in `SYN_SENT` and `SYN_RECEIVED`, clears the entry, and passes the packet onward. Host regression tests cover server refusal and client abort and assert that the connection-tracking entry is removed.
 
 ## Residual risks — not closed by this review
 
