@@ -41,11 +41,22 @@ comm -23 "${OUTPUT_DIR}/undefined-symbols.txt" "${OUTPUT_DIR}/defined-symbols.tx
 gcc -Iinclude -I. -O0 -ffreestanding -fno-builtin -fno-stack-protector \
   -c "${GITHUB_WORKSPACE:-$(pwd)}/tools/crypto/openssl-link-probe.c" \
   -o "${OUTPUT_DIR}/openssl-link-probe.o"
+gcc -std=gnu11 -Wall -Wextra -Werror -I"${GITHUB_WORKSPACE:-$(pwd)}/user/include" \
+  -O0 -ffreestanding -fno-builtin -fno-stack-protector -fno-pic -fno-pie \
+  -c "${GITHUB_WORKSPACE:-$(pwd)}/user/lib/asteroid_runtime.c" \
+  -o "${OUTPUT_DIR}/asteroid-runtime.o"
 ld -r -o "${OUTPUT_DIR}/openssl-link-probe-reloc.o" \
-  "${OUTPUT_DIR}/openssl-link-probe.o" libssl.a libcrypto.a
+  "${OUTPUT_DIR}/openssl-link-probe.o" "${OUTPUT_DIR}/asteroid-runtime.o" \
+  libssl.a libcrypto.a
 nm -u "${OUTPUT_DIR}/openssl-link-probe-reloc.o" \
   | awk '$1 == "U" { print $2 }' | sort -u \
   > "${OUTPUT_DIR}/link-probe-unresolved-symbols.txt"
+if [[ -s "${OUTPUT_DIR}/link-probe-unresolved-symbols.txt" ]]; then
+  cat "${OUTPUT_DIR}/link-probe-unresolved-symbols.txt"
+  echo "ASTEROID runtime does not yet satisfy the selected OpenSSL dependency set." >&2
+  exit 1
+fi
+cp "${OUTPUT_DIR}/asteroid-runtime.o" "${OUTPUT_DIR}/"
 
 cp configdata.pm "${OUTPUT_DIR}/configdata.pm"
 cp LICENSE.txt "${OUTPUT_DIR}/OPENSSL-LICENSE.txt"
