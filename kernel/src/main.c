@@ -2034,6 +2034,7 @@ void kmain(void) {
     asteroid_serial_write("ASTEROID OS: NETBUF_POOL_INIT_OK\r\n");
     asteroid_serial_write("ASTEROID OS: NETWORK_FIREWALL_DEFAULT_DENY_OK\r\n");
 
+    if (e1000_driver_available) {
     /* Exercise the authorized Ring 3 UDP bind/send path with a temporary,
        explicit ARP egress rule. The default-deny policy is restored after. */
     static const uint8_t network_capability_allow_program[] = {
@@ -2083,6 +2084,9 @@ void kmain(void) {
         halt_forever();
     }
     asteroid_serial_write("ASTEROID OS: NETWORK_SYSCALL_CAPABILITY_ALLOW_AND_CLEANUP_OK\r\n");
+    } else {
+        asteroid_serial_write("ASTEROID OS: NETWORK_CAPABILITY_QEMU_TEST_SKIPPED_NO_NIC\r\n");
+    }
     asteroid_serial_write("ASTEROID OS: BOOT_OK\r\n");
     __asm__ volatile("sti" : : : "memory");
     for (;;) {
