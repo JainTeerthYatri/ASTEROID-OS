@@ -342,9 +342,10 @@ static int rt_test_build_response(
 
 static int roughtime_measurement_policy_tests(void) {
     asteroid_roughtime_server_t servers[3] = {{0}};
+    asteroid_roughtime_backoff_t backoff = {0};
     asteroid_roughtime_sample_t sample = {0};
     if (asteroid_roughtime_measurement_tcp(40000U, servers, 2U,
-            100U, 60U, &sample) != -22)
+            100U, 60U, &backoff, &sample) != -22)
         return 0;
     for (size_t i = 0U; i < 3U; ++i) {
         servers[i].ipv4 = 0xC0A80111U + (uint32_t)i;
@@ -358,7 +359,7 @@ static int roughtime_measurement_policy_tests(void) {
     memcpy(servers[2].operator_id, servers[0].operator_id,
            sizeof(servers[2].operator_id));
     if (asteroid_roughtime_measurement_tcp(40000U, servers, 3U,
-            100U, 60U, &sample) != -22)
+            100U, 60U, &backoff, &sample) != -22)
         return 0;
     memcpy(servers[2].operator_id, servers[1].operator_id,
            sizeof(servers[2].operator_id));
