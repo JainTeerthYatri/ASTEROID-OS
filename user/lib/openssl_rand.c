@@ -10,7 +10,12 @@ static int asteroid_openssl_rand_bytes(unsigned char *output, int length) {
     if (length < 0 || (uint32_t)length > 4096U ||
         (length != 0 && output == NULL))
         return 0;
-    return asteroid_random_bytes(output, (uint32_t)length) == 0;
+    if (asteroid_random_bytes(output, (uint32_t)length) == 0)
+        return 1;
+    /* Never leave partially filled entropy in a failed OpenSSL request. */
+    if (length != 0)
+        OPENSSL_cleanse(output, (size_t)length);
+    return 0;
 }
 
 static int asteroid_openssl_rand_status(void) {
