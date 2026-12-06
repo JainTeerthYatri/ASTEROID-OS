@@ -29,8 +29,21 @@ test -s libcrypto.a
 test -s libssl.a
 
 nm -u libcrypto.a libssl.a > "${OUTPUT_DIR}/unresolved-symbols.raw.txt"
+nm -g --defined-only libcrypto.a libssl.a \
+  | awk 'NF >= 3 { print $3 }' | sort -u > "${OUTPUT_DIR}/defined-symbols.txt"
 awk '$1 == "U" { print $2 }' "${OUTPUT_DIR}/unresolved-symbols.raw.txt" \
-  | sort -u > "${OUTPUT_DIR}/unresolved-symbols.txt"
+  | sort -u > "${OUTPUT_DIR}/undefined-symbols.txt"
+comm -23 "${OUTPUT_DIR}/undefined-symbols.txt" "${OUTPUT_DIR}/defined-symbols.txt" \
+  > "${OUTPUT_DIR}/archive-external-symbols.txt"
+
+gcc -Iinclude -I. -O0 -ffreestanding -fno-builtin -fno-stack-protector \
+  -c "${GITHUB_WORKSPACE:-$(pwd)}/tools/crypto/openssl-link-probe.c" \
+  -o "${OUTPUT_DIR}/openssl-link-probe.o"
+ld -r -o "${OUTPUT_DIR}/openssl-link-probe-reloc.o" \
+  "${OUTPUT_DIR}/openssl-link-probe.o" libssl.a libcrypto.a
+nm -u "${OUTPUT_DIR}/openssl-link-probe-reloc.o" \
+  | awk '$1 == "U" { print $2 }' | sort -u \
+  > "${OUTPUT_DIR}/link-probe-unresolved-symbols.txt"
 
 cp configdata.pm "${OUTPUT_DIR}/configdata.pm"
 cp LICENSE.txt "${OUTPUT_DIR}/OPENSSL-LICENSE.txt"
@@ -45,4 +58,5 @@ cp libcrypto.a libssl.a "${OUTPUT_DIR}/"
 } > "${OUTPUT_DIR}/RESULT.txt"
 
 echo "OpenSSL ${VERSION} static build probe passed."
-echo "Unresolved external symbol inventory: ${OUTPUT_DIR}/unresolved-symbols.txt"
+echo "Archive external symbol inventory: ${OUTPUT_DIR}/archive-external-symbols.txt"
+echo "Selected TLS/PQC link-probe dependencies: ${OUTPUT_DIR}/link-probe-unresolved-symbols.txt"
