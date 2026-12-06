@@ -141,7 +141,6 @@ static bool send_arp_reply(const asteroid_arp_packet_t *request) {
     for (uint32_t i = 0; i < 6U; ++i) {
         frame[i] = request->sender_hardware[i];
         frame[6U + i] = local_mac[i];
-        frame[22U + i] = request->sender_hardware[i];
     }
     write_be16(frame + 12U, ASTEROID_NET_ETHERTYPE_ARP);
     uint8_t *arp = frame + 14U;
@@ -149,7 +148,10 @@ static bool send_arp_reply(const asteroid_arp_packet_t *request) {
     write_be16(arp + 2U, 0x0800U);
     arp[4] = 6U; arp[5] = 4U;
     write_be16(arp + 6U, 2U);
-    for (uint32_t i = 0; i < 6U; ++i) arp[8U + i] = local_mac[i];
+    for (uint32_t i = 0; i < 6U; ++i) {
+        arp[8U + i] = local_mac[i];
+        arp[18U + i] = request->sender_hardware[i];
+    }
     for (uint32_t i = 0; i < 4U; ++i) {
         arp[14U + i] = local_ipv4[i];
         arp[24U + i] = request->sender_protocol[i];
