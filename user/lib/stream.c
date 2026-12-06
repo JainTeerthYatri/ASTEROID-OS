@@ -13,6 +13,18 @@ static int64_t asteroid_user_call3(uint64_t number, uint64_t arg1,
     return result;
 }
 
+static int64_t asteroid_user_call4(uint64_t number, uint64_t arg1,
+                                   uint64_t arg2, uint64_t arg3,
+                                   uint64_t arg4) {
+    int64_t result;
+    register uint64_t fourth __asm__("r10") = arg4;
+    __asm__ volatile ("int $0x80"
+        : "=a"(result)
+        : "0"(number), "D"(arg1), "S"(arg2), "d"(arg3), "r"(fourth)
+        : "rcx", "r11", "memory", "cc");
+    return result;
+}
+
 static int32_t asteroid_stream_result(int64_t result) {
     if (result > INT32_MAX || result < INT32_MIN) return -5;
     return (int32_t)result;
@@ -58,6 +70,17 @@ int32_t asteroid_stream_status(asteroid_stream_t *stream) {
     if (stream == NULL || stream->id == 0U) return ASTEROID_STREAM_EINVAL;
     return asteroid_stream_result(asteroid_user_call3(
         ASTEROID_SYS_TCP_STATUS, stream->id, 0U, 0U));
+}
+
+int32_t asteroid_stream_wait(asteroid_stream_t *stream, uint32_t events,
+                             uint64_t timeout_ticks) {
+    const uint32_t valid = ASTEROID_STREAM_CONNECTED |
+        ASTEROID_STREAM_READABLE | ASTEROID_STREAM_WRITABLE |
+        ASTEROID_STREAM_CLOSING;
+    if (stream == NULL || stream->id == 0U || events == 0U ||
+        (events & ~valid) != 0U) return ASTEROID_STREAM_EINVAL;
+    return asteroid_stream_result(asteroid_user_call4(
+        ASTEROID_SYS_TCP_WAIT, stream->id, events, timeout_ticks, 0U));
 }
 
 int32_t asteroid_stream_send(asteroid_stream_t *stream, const void *data,
