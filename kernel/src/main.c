@@ -110,6 +110,84 @@ static void halt_forever(void) {
     }
 }
 
+static volatile bool qemu_dns_response_valid;
+
+static void qemu_dns_receive(uint32_t source_ipv4, uint16_t source_port,
+                             const uint8_t *payload, uint32_t payload_length,
+                             void *context) {
+    (void)context;
+    if (source_ipv4 == 0x0A000203U && source_port == 53U &&
+        payload != NULL && payload_length >= 12U &&
+        payload[0] == 0xA5U && payload[1] == 0x7EU &&
+        (payload[2] & 0x80U) != 0U)
+        qemu_dns_response_valid = true;
+}
+
+/* End-to-end QEMU E1000 test: resolve the SLIRP DNS peer with ARP, send a
+   DNS datagram through the egress firewall, and receive its response through
+   E1000 RX, ingress filtering, IPv4/UDP parsing, and endpoint delivery. */
+static bool qemu_network_dns_self_test(void) {
+    static const uint32_t dns_ipv4 = 0x0A000203U;
+    static const uint8_t dns_address[4] = {10U, 0U, 2U, 3U};
+    static const uint8_t dns_query[] = {
+        0xA5U, 0x7EU, 0x01U, 0x00U, 0x00U, 0x01U,
+        0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U,
+        0x09U, 'l', 'o', 'c', 'a', 'l', 'h', 'o', 's', 't', 0x00U,
+        0x00U, 0x01U, 0x00U, 0x01U
+    };
+    uint8_t peer_mac[6];
+    if (!asteroid_firewall_add_rule(ASTEROID_FIREWALL_EGRESS,
+            ASTEROID_NET_ETHERTYPE_ARP, ASTEROID_FIREWALL_ALLOW) ||
+        !asteroid_firewall_add_rule(ASTEROID_FIREWALL_INGRESS,
+            ASTEROID_NET_ETHERTYPE_ARP, ASTEROID_FIREWALL_ALLOW) ||
+        asteroid_net_arp_request(dns_ipv4) != 0)
+        goto failed;
+
+    uint64_t arp_deadline = asteroid_timer_ticks() + 200U;
+    __asm__ volatile ("sti" : : : "memory");
+    while (asteroid_timer_ticks() < arp_deadline &&
+           !asteroid_net_arp_lookup(dns_address, peer_mac)) {
+        (void)asteroid_net_poll();
+        __asm__ volatile ("hlt" : : : "memory");
+    }
+    __asm__ volatile ("cli" : : : "memory");
+    if (!asteroid_net_arp_lookup(dns_address, peer_mac) ||
+        !asteroid_udp_bind(53000U, qemu_dns_receive, NULL))
+        goto failed;
+
+    if (!asteroid_firewall_add_ipv4_rule(ASTEROID_FIREWALL_EGRESS,
+            0x0A00020FU, 0xFFFFFFFFU, dns_ipv4, 0xFFFFFFFFU,
+            17U, 53000U, 53U, ASTEROID_FIREWALL_ALLOW) ||
+        !asteroid_firewall_add_ipv4_rule(ASTEROID_FIREWALL_INGRESS,
+            dns_ipv4, 0xFFFFFFFFU, 0x0A00020FU, 0xFFFFFFFFU,
+            17U, 53U, 53000U, ASTEROID_FIREWALL_ALLOW) ||
+        asteroid_net_udp_send(53000U, dns_ipv4, 53U,
+            dns_query, sizeof(dns_query)) != 0) {
+        (void)asteroid_udp_unbind(53000U);
+        goto failed;
+    }
+
+    qemu_dns_response_valid = false;
+    uint64_t dns_deadline = asteroid_timer_ticks() + 300U;
+    __asm__ volatile ("sti" : : : "memory");
+    while (asteroid_timer_ticks() < dns_deadline &&
+           !qemu_dns_response_valid) {
+        (void)asteroid_net_poll();
+        __asm__ volatile ("hlt" : : : "memory");
+    }
+    __asm__ volatile ("cli" : : : "memory");
+    (void)asteroid_udp_unbind(53000U);
+    if (!qemu_dns_response_valid) goto failed;
+    asteroid_firewall_reset();
+    return asteroid_firewall_rule_count() == 0U;
+
+failed:
+    __asm__ volatile ("cli" : : : "memory");
+    (void)asteroid_udp_unbind(53000U);
+    asteroid_firewall_reset();
+    return false;
+}
+
 static volatile uint32_t scheduler_task_a_runs;
 static volatile uint32_t scheduler_task_b_runs;
 static volatile uint32_t process_task_a_runs;
@@ -2052,6 +2130,14 @@ void kmain(void) {
     }
     asteroid_serial_write("ASTEROID OS: NETBUF_POOL_INIT_OK\r\n");
     asteroid_serial_write("ASTEROID OS: NETWORK_FIREWALL_DEFAULT_DENY_OK\r\n");
+
+    if (e1000_driver_available) {
+        if (!qemu_network_dns_self_test()) {
+            asteroid_serial_write("ASTEROID OS: QEMU_E1000_DNS_FLOW_FAILED\\r\\n");
+            halt_forever();
+        }
+        asteroid_serial_write("ASTEROID OS: QEMU_E1000_ARP_UDP_DNS_FLOW_OK\\r\\n");
+    }
 
     if (e1000_driver_available) {
     /* Exercise the authorized Ring 3 TCP listener and UDP bind/send path with a temporary,
