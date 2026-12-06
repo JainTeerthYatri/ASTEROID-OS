@@ -22,6 +22,8 @@ cd "${SOURCE_DIR}"
   --with-rand-seed=none \
   --prefix="${OUTPUT_DIR}/install" \
   --openssldir="/asteroid/ssl" \
+  -fno-stack-protector -U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=0 \
+  -fno-pic -fno-pie \
   > "${OUTPUT_DIR}/configure.log" 2>&1
 
 make -j2 build_libs > "${OUTPUT_DIR}/build.log" 2>&1
@@ -53,7 +55,7 @@ cp libcrypto.a libssl.a "${OUTPUT_DIR}/"
   echo "OpenSSL version: ${VERSION}"
   echo "Pinned SHA-256: ${SHA256}"
   echo "Target: linux-x86_64 static archives"
-  echo "Build options: no-shared no-threads no-async no-dso no-module no-sock no-afalgeng no-ui-console no-autoload-config no-atexit no-secure-memory no-stdio no-posix-io no-filenames no-apps no-tests no-legacy no-comp no-zlib --with-rand-seed=none"
+  echo "Build options: no-shared no-threads no-async no-dso no-module no-sock no-afalgeng no-ui-console no-autoload-config no-atexit no-secure-memory no-stdio no-posix-io no-filenames no-apps no-tests no-legacy no-comp no-zlib --with-rand-seed=none -fno-stack-protector -U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=0 -fno-pic -fno-pie"
   echo "This probe does not establish freestanding runtime compatibility, secure entropy, trusted time, TLS correctness, PQ interoperability, or FIPS validation."
 } > "${OUTPUT_DIR}/RESULT.txt"
 
