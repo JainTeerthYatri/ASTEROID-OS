@@ -103,6 +103,12 @@ int32_t asteroid_trusted_time_snapshot_get(
     asteroid_trusted_time_now_t *now) {
     if (snapshot == NULL || now == NULL ||
         snapshot->authenticated != 1U ||
+        snapshot->source_count < 3U ||
+        snapshot->source_count > ASTEROID_ROUGHTIME_MAX_SERVERS ||
+        snapshot->uncertainty_seconds == 0U ||
+        snapshot->utc_midpoint_seconds <= snapshot->uncertainty_seconds ||
+        snapshot->generation == 0U ||
+        snapshot->expires_at_ticks <= snapshot->monotonic_ticks ||
         current_monotonic_ticks < snapshot->monotonic_ticks ||
         current_monotonic_ticks >= snapshot->expires_at_ticks)
         return -11;
