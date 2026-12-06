@@ -10,8 +10,22 @@ static uint64_t now_ticks = 100U;
 static uint8_t transmitted[64][600];
 static uint32_t transmitted_length[64];
 static uint32_t transmitted_count;
+static uint32_t arp_requests;
 
 uint64_t asteroid_timer_ticks(void) { return now_ticks; }
+
+bool asteroid_net_arp_lookup(const uint8_t address[4], uint8_t mac[6]) {
+    if (address[0] != 10U || address[1] != 0U ||
+        address[2] != 2U || address[3] != 2U) return false;
+    for (uint32_t i = 0; i < 6U; ++i) mac[i] = remote_mac[i];
+    return true;
+}
+
+int32_t asteroid_net_arp_request(uint32_t destination_ipv4) {
+    (void)destination_ipv4;
+    ++arp_requests;
+    return 0;
+}
 
 bool asteroid_net_get_ipv4(uint8_t ip[4], uint8_t mask[4]) {
     if (ip == 0 || mask == 0) return false;
@@ -185,6 +199,50 @@ static void test_retransmission_and_exhaustion(void) {
     assert(asteroid_tcp_accept_process(42U, 8080U, &socket) == -11);
 }
 
+static void test_active_connect(void) {
+    asteroid_tcp_stack_init();
+    transmitted_count = 0U;
+    arp_requests = 0U;
+    uint32_t socket = 0U;
+    assert(asteroid_tcp_connect_process(42U, 50000U, 0x0A000203U,
+        80U, &socket) == -11);
+    assert(arp_requests == 1U && socket == 0U);
+    assert(asteroid_tcp_connect_process(42U, 50000U, 0x0A000202U,
+        80U, &socket) == 0);
+    assert(socket != 0U && transmitted_count == 1U);
+    uint32_t client_isn = read32(transmitted[0] + 4U);
+    validate_transmitted(0U, ASTEROID_TCP_FLAG_SYN, client_isn, 0U);
+
+    input(0x0A000202U, 80U, 50000U, 900U, client_isn + 1U,
+          ASTEROID_TCP_FLAG_SYN | ASTEROID_TCP_FLAG_ACK, 0, 0U);
+    assert(transmitted_count == 2U);
+    validate_transmitted(1U, ASTEROID_TCP_FLAG_ACK,
+                         client_isn + 1U, 901U);
+
+    const uint8_t incoming[2] = {'o','k'};
+    input(0x0A000202U, 80U, 50000U, 901U, client_isn + 1U,
+          ASTEROID_TCP_FLAG_ACK | ASTEROID_TCP_FLAG_PSH, incoming, 2U);
+    assert(transmitted_count == 3U);
+    validate_transmitted(2U, ASTEROID_TCP_FLAG_ACK,
+                         client_isn + 1U, 903U);
+    uint8_t buffer[8] = {0};
+    assert(asteroid_tcp_receive_process(42U, socket, buffer, sizeof(buffer)) == 2);
+    assert(buffer[0] == 'o' && buffer[1] == 'k');
+
+    const uint8_t outgoing[2] = {'h','i'};
+    assert(asteroid_tcp_send_process(42U, socket, outgoing, 2U) == 2);
+    assert(transmitted_count == 4U);
+    validate_transmitted(3U, ASTEROID_TCP_FLAG_ACK | ASTEROID_TCP_FLAG_PSH,
+                         client_isn + 1U, 903U);
+    input(0x0A000202U, 80U, 50000U, 903U, client_isn + 3U,
+          ASTEROID_TCP_FLAG_ACK, 0, 0U);
+    assert(asteroid_tcp_close_process_socket(42U, socket) == 0);
+    assert(asteroid_tcp_connection_count() == 1U);
+    asteroid_tcp_close_process(42U);
+    assert(asteroid_tcp_connection_count() == 0U);
+    assert(asteroid_tcp_send_process(42U, socket, outgoing, 2U) == -9);
+}
+
 static void test_connection_capacity_and_rst(void) {
     asteroid_tcp_stack_init();
     transmitted_count = 0U;
@@ -233,6 +291,7 @@ static void test_connection_capacity_and_rst(void) {
 int main(void) {
     test_handshake_data_and_close();
     test_retransmission_and_exhaustion();
+    test_active_connect();
     test_connection_capacity_and_rst();
     puts("ASTEROID bounded TCP stack tests: PASS");
     return 0;

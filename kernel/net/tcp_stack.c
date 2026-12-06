@@ -269,14 +269,15 @@ int32_t asteroid_tcp_connect_process(uint32_t pid, uint16_t local_port,
         (uint8_t)(remote_ipv4 >> 24), (uint8_t)(remote_ipv4 >> 16),
         (uint8_t)(remote_ipv4 >> 8), (uint8_t)remote_ipv4
     };
+    uint8_t local_ip[4], mask[4];
+    if (!asteroid_net_get_ipv4(local_ip, mask)) return -19;
+    for (uint32_t i = 0; i < 4U; ++i)
+        if ((remote_ip[i] & mask[i]) != (local_ip[i] & mask[i])) return -101;
     uint8_t remote_mac[6];
     if (!asteroid_net_arp_lookup(remote_ip, remote_mac)) {
         int32_t arp_result = asteroid_net_arp_request(remote_ipv4);
         return arp_result == 0 ? -11 : arp_result;
     }
-    uint8_t local_ip[4], mask[4];
-    if (!asteroid_net_get_ipv4(local_ip, mask)) return -19;
-    (void)mask;
     uint32_t index = 0U;
     tcp_connection_t *c = allocate_connection(&index);
     if (c == 0) return -12;
