@@ -338,6 +338,34 @@ static int rt_test_build_response(
     return 1;
 }
 
+static int roughtime_measurement_policy_tests(void) {
+    asteroid_roughtime_server_t servers[3] = {{0}};
+    asteroid_roughtime_sample_t sample = {0};
+    if (asteroid_roughtime_measurement_tcp(40000U, servers, 2U,
+            100U, 60U, &sample) != -22)
+        return 0;
+    for (size_t i = 0U; i < 3U; ++i) {
+        servers[i].ipv4 = 0xC0A80111U + (uint32_t)i;
+        servers[i].port = 5319U;
+        memset(servers[i].public_key, (int)(0x20U + i),
+               sizeof(servers[i].public_key));
+        memset(servers[i].operator_id, (int)(0x40U + i),
+               sizeof(servers[i].operator_id));
+    }
+    /* Distinct keys operated by the same configured party do not form quorum. */
+    memcpy(servers[2].operator_id, servers[0].operator_id,
+           sizeof(servers[2].operator_id));
+    if (asteroid_roughtime_measurement_tcp(40000U, servers, 3U,
+            100U, 60U, &sample) != -22)
+        return 0;
+    memcpy(servers[2].operator_id, servers[1].operator_id,
+           sizeof(servers[2].operator_id));
+    if (asteroid_roughtime_measurement_tcp(40000U, servers, 3U,
+            100U, 60U, &sample) != -22)
+        return 0;
+    return 1;
+}
+
 static int roughtime_request_tests(void) {
     unsigned char nonce[ASTEROID_ROUGHTIME_NONCE_BYTES];
     unsigned char root_seed[32], delegated_seed[32];
@@ -494,6 +522,7 @@ void asteroid_main(void) {
     if (!mlkem_round_trip()) asteroid_exit(7);
     if (!roughtime_request_tests()) asteroid_exit(8);
     if (!trusted_time_snapshot_tests()) asteroid_exit(9);
+    if (!roughtime_measurement_policy_tests()) asteroid_exit(10);
 
     asteroid_exit(0);
 }
