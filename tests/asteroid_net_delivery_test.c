@@ -33,7 +33,7 @@ bool asteroid_e1000_receive(uint8_t *frame, uint32_t capacity,
 }
 
 bool asteroid_e1000_transmit(const uint8_t *frame, uint32_t length) {
-    if (frame == 0 || length > sizeof(tx[0]) || tx_count >= 4U) return false;
+    if (frame == 0 || length > sizeof(tx[0]) || tx_count >= 8U) return false;
     for (uint32_t i = 0; i < length; ++i) tx[tx_count][i] = frame[i];
     ++tx_count;
     return true;
@@ -144,9 +144,52 @@ static void test_arp_cache_conflict(void) {
     uint8_t cached[6];
     assert(asteroid_net_arp_lookup(remote_ip, cached));
     for (uint32_t i = 0; i < 6U; ++i) assert(cached[i] == remote_mac[i]);
+    const uint8_t unlearned_ip[4] = {10U,0U,2U,3U};
+    uint8_t unsolicited[42] = {0};
+    for (uint32_t i = 0; i < 6U; ++i) {
+        unsolicited[i] = local_mac[i];
+        unsolicited[6U+i] = spoof_mac[i];
+    }
+    put16(unsolicited + 12U, ASTEROID_NET_ETHERTYPE_ARP);
+    uint8_t *u = unsolicited + 14U;
+    put16(u, 1U); put16(u+2U, 0x0800U); u[4] = 6U; u[5] = 4U;
+    put16(u+6U, 2U);
+    for (uint32_t i = 0; i < 6U; ++i) {
+        u[8U+i] = spoof_mac[i];
+        u[18U+i] = local_mac[i];
+    }
+    for (uint32_t i = 0; i < 4U; ++i) {
+        u[14U+i] = unlearned_ip[i];
+        u[24U+i] = local_ip[i];
+    }
+    queue(unsolicited, sizeof(unsolicited));
+    assert(asteroid_net_poll() == 1U);
+    assert(!asteroid_net_arp_lookup(unlearned_ip, cached));
     asteroid_net_stats_t stats;
     asteroid_net_get_stats(&stats);
     assert(stats.arp_conflicts == 1U);
+    assert(stats.arp_unsolicited == 1U);
+
+    /* An ARP request is answered but never trusted as a cache-learning event. */
+    uint8_t request[42] = {0};
+    for (uint32_t i = 0; i < 6U; ++i) {
+        request[i] = 0xFFU;
+        request[6U+i] = spoof_mac[i];
+    }
+    put16(request + 12U, ASTEROID_NET_ETHERTYPE_ARP);
+    uint8_t *r = request + 14U;
+    put16(r, 1U); put16(r+2U, 0x0800U); r[4] = 6U; r[5] = 4U;
+    put16(r+6U, 1U);
+    for (uint32_t i = 0; i < 6U; ++i) r[8U+i] = spoof_mac[i];
+    for (uint32_t i = 0; i < 4U; ++i) {
+        r[14U+i] = unlearned_ip[i];
+        r[24U+i] = local_ip[i];
+    }
+    queue(request, sizeof(request));
+    assert(asteroid_net_poll() == 1U);
+    assert(tx_count == 2U);
+    assert(tx[1][20] == 0U && tx[1][21] == 2U);
+    assert(!asteroid_net_arp_lookup(unlearned_ip, cached));
 }
 
 static void test_icmp_echo(void) {
@@ -156,9 +199,9 @@ static void test_icmp_echo(void) {
     make_ipv4(frame, 1U, icmp, sizeof(icmp));
     queue(frame, sizeof(frame));
     assert(asteroid_net_poll() == 1U);
-    assert(tx_count == 2U);
-    assert(tx[1][12] == 0x08U && tx[1][13] == 0x00U);
-    assert(tx[1][14U+9U] == 1U && tx[1][14U+20U] == 0U);
+    assert(tx_count == 3U);
+    assert(tx[2][12] == 0x08U && tx[2][13] == 0x00U);
+    assert(tx[2][14U+9U] == 1U && tx[2][14U+20U] == 0U);
     for (uint32_t i = 0; i < 4U; ++i) {
         assert(tx[1][14U+12U+i] == local_ip[i]);
         assert(tx[1][14U+16U+i] == remote_ip[i]);
@@ -179,18 +222,18 @@ static void test_udp_delivery(void) {
     const uint8_t outbound_payload[3] = {0xD1U,0xD2U,0xD3U};
     assert(asteroid_net_udp_send(50000U, 0x0A000202U, 53U,
         outbound_payload, sizeof(outbound_payload)) == 0);
-    assert(tx_count == 3U);
-    assert(tx[2][12] == 0x08U && tx[2][13] == 0x00U);
-    assert(tx[2][14U+9U] == 17U);
-    assert(tx[2][14U+20U] == (uint8_t)(50000U >> 8));
-    assert(tx[2][14U+21U] == (uint8_t)50000U);
-    assert(tx[2][14U+22U] == 0U && tx[2][14U+23U] == 53U);
-    assert(tx[2][14U+28U] == 0xD1U && tx[2][14U+29U] == 0xD2U &&
-           tx[2][14U+30U] == 0xD3U);
+    assert(tx_count == 4U);
+    assert(tx[3][12] == 0x08U && tx[3][13] == 0x00U);
+    assert(tx[3][14U+9U] == 17U);
+    assert(tx[3][14U+20U] == (uint8_t)(50000U >> 8));
+    assert(tx[3][14U+21U] == (uint8_t)50000U);
+    assert(tx[3][14U+22U] == 0U && tx[3][14U+23U] == 53U);
+    assert(tx[3][14U+28U] == 0xD1U && tx[3][14U+29U] == 0xD2U &&
+           tx[3][14U+30U] == 0xD3U);
     assert(asteroid_net_udp_send(50000U, 0x0A000203U, 53U,
         outbound_payload, sizeof(outbound_payload)) == -11);
-    assert(tx_count == 4U);
-    assert(tx[3][12] == 0x08U && tx[3][13] == 0x06U);
+    assert(tx_count == 5U);
+    assert(tx[4][12] == 0x08U && tx[4][13] == 0x06U);
 }
 
 int main(void) {
