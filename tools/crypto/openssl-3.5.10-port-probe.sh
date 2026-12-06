@@ -38,7 +38,8 @@ awk '$1 == "U" { print $2 }' "${OUTPUT_DIR}/unresolved-symbols.raw.txt" \
 comm -23 "${OUTPUT_DIR}/undefined-symbols.txt" "${OUTPUT_DIR}/defined-symbols.txt" \
   > "${OUTPUT_DIR}/archive-external-symbols.txt"
 
-gcc -Iinclude -I. -O0 -ffreestanding -fno-builtin -fno-stack-protector -mno-red-zone -mno-mmx -mno-avx -mno-avx2 -mno-avx512f \
+gcc -Iinclude -I. -I"${GITHUB_WORKSPACE:-$(pwd)}/user/include" \
+  -O0 -ffreestanding -fno-builtin -fno-stack-protector -mno-red-zone -mno-mmx -mno-avx -mno-avx2 -mno-avx512f \
   -c "${GITHUB_WORKSPACE:-$(pwd)}/tools/crypto/openssl-link-probe.c" \
   -o "${OUTPUT_DIR}/openssl-link-probe.o"
 gcc -std=gnu11 -Wall -Wextra -Werror -I"${GITHUB_WORKSPACE:-$(pwd)}/user/include" \
