@@ -165,6 +165,11 @@ jobs:
             -Ikernel/crypto -o build/asteroid-tcp-stack-test
           build/asteroid-tcp-stack-test
 
+      - name: Compile user-space stream ABI and runtime smoke test
+        run: |
+          x86_64-linux-gnu-gcc -std=gnu11 -O2 -Wall -Wextra -Werror -ffreestanding -fno-builtin -m64 -mno-red-zone -Iuser/include -c user/lib/stream.c -o build/user-stream.o
+          x86_64-linux-gnu-gcc -std=gnu11 -O2 -Wall -Wextra -Werror -ffreestanding -fno-builtin -m64 -mno-red-zone -Iuser/include -c tests/user/stream_abi_compile.c -o build/user-stream-abi-smoke.o
+
       - name: Run ASTEROID E1000 ingress/egress firewall path tests
         run: |
           x86_64-linux-gnu-gcc -std=gnu11 -O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer -Wall -Wextra -Werror -Ikernel/include \
