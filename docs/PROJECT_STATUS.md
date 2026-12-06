@@ -1,13 +1,13 @@
 # ASTEROID OS — Project Status
 
-**Last audited:** 4 December 2026  
+**Last audited:** 6 December 2026  
 **Development branch:** `management-asteroid-os`  
 **Stable branch:** `main` (promoted after Stage 4B review)  
 **Backup branch:** `backup-asteroid-os` (synchronized with the promoted stable commit)
 
 ## Current stage
 
-**Current work: Stage 4F — Networking and Firewall (foundation integrated; validation and remaining protocol work in progress).** Stage 4E — Driver Foundation remains complete for its documented x86-64 QEMU/CI scope. The management branch includes the bounded driver registry, reverse-start lifecycle shutdown, PCI discovery/BAR probing, I/O/MMIO/IRQ/DMA resource-claim validation, and a QEMU E1000 driver with DMA TX and stop/restart coverage. Final code commit `9156e1e7ea4e6582df499836271e85737fe596b7` passed Boot Pipeline run `47374948579` and CodeQL run `47374948562`. Physical-hardware qualification and unsupported device families are not claimed.
+**Current work: Stage 4F.9.3 — OpenSSL runtime port, authenticated time, and X.509 trust integration (in progress).** Stage 4F.9.2 Ring 3 TCP end-to-end payload exchange and readiness/wait behavior are complete and runtime-verified. The capability-gated Ring 3 random-byte syscall is implemented and QEMU-tested, including capability denial and fail-closed behavior when RDSEED is unavailable. OpenSSL 3.5.10 LTS is the selected vetted dependency candidate; its pinned static build and selected TLS/PQC link probe pass, but the freestanding runtime adapter, authenticated trusted-time service, and certificate policy are not complete. Stage 4E — Driver Foundation remains complete for its documented x86-64 QEMU/CI scope. The management branch includes the bounded driver registry, reverse-start lifecycle shutdown, PCI discovery/BAR probing, I/O/MMIO/IRQ/DMA resource-claim validation, and a QEMU E1000 driver with DMA TX and stop/restart coverage. Final code commit `9156e1e7ea4e6582df499836271e85737fe596b7` passed Boot Pipeline run `47374948579` and CodeQL run `47374948562`. Physical-hardware qualification and unsupported device families are not claimed.
 
 
 **Stage 4A — Display Foundation: COMPLETE AND INTEGRATED.**
@@ -20,11 +20,22 @@
 
 ## Stage 4F — Networking and Firewall (in progress)
 
-The management branch contains a bounded kernel networking foundation: Ethernet II/one-tag VLAN parsing, fixed packet buffers, a 32-rule first-match default-deny firewall, strict ARP/IPv4/ICMP/UDP/TCP parsers, local-subnet ARP cache/reply and IPv4 delivery, ICMP Echo replies, bounded UDP endpoint delivery, process-owned UDP sockets, and a bounded TCP passive/active socket profile. UDP/TCP syscalls are capability-gated and validate user buffers; sockets are tied to process ownership and cleaned up at process exit. The existing Stage 4E QEMU E1000 polling driver is reused. Egress and ingress both pass through firewall policy.
+The management branch contains the bounded Ethernet/IPv4/ARP/ICMP/UDP/TCP stack, default-deny firewall, anti-spoof and rate-limit controls, process-owned capability-gated sockets, and QEMU E1000 packet-flow tests. Stage 4F.1–4F.8 and the 4F.10 validation gate are complete for their documented QEMU/CI scope. The stack remains a constrained single-interface, same-subnet implementation; it is not a general-purpose POSIX networking stack.
 
-Recent hardening adds configured-interface subnet validation, solicited-only ARP cache learning, rejection of unsolicited ARP replies, ARP conflict counters, ARP token-bucket limits, TCP conntrack sequence/ACK-window checks including handshake RST cleanup, peer-advertised TCP send-window handling, a ChaCha20-based boot PRNG seeded from Limine values plus RDSEED, and a live QEMU E1000 ARP plus UDP DNS request/response test. Host ASan/UBSan tests cover parsers, delivery, endpoint queues, connection tracking, anti-spoof/rate limits, TCP sockets, handshake-reset cleanup, and ChaCha20 known-answer behavior. The latest Boot Pipeline run [47640443734](https://github.com/JainTeerthYatri/ASTEROID-OS/actions/runs/47640443734) and CodeQL run [47640443769](https://github.com/JainTeerthYatri/ASTEROID-OS/actions/runs/47640443769) passed. The QEMU matrix verifies production/divide/invalid-opcode boots, persistent reboot, live E1000 ARP/UDP DNS flow, and no-RDSEED fail-closed behavior.
+### Stage 4F.9 secure transport sequence
 
-Important limitations remain: one configured IPv4 interface, same-subnet traffic only, no DHCP, gateway routing, IPv6, IP fragmentation/options, TCP options/window scaling/SACK/congestion control, or general POSIX socket ABI. TCP buffers are fixed at 512 bytes with one outstanding data segment. TCP initial sequence generation now uses a ChaCha20-based PRNG seeded from Limine best-effort entropy plus RDSEED; this is not independently audited or a certified CSPRNG. No TLS, AEAD secure channel, peer identity validation, ML-KEM, or ML-DSA integration exists. Stage 4F.10 automated validation and internal review have passed; Stage 4F.9 remains blocked pending reviewed entropy/randomness, user-space runtime, trusted time/trust-store, and vetted TLS/PQ integration. Do not expose TCP services to untrusted networks or claim quantum-safe transport. Stage 4F overall remains in progress. See `STAGE4F_NETWORKING_FIREWALL.md`, `STAGE4F9_SECURE_TRANSPORT_DECISION.md`, and `STAGE4F_SECURITY_REVIEW.md`.
+- **4F.9.1 — Kernel entropy foundation:** ChaCha20-based kernel generator with RDSEED fail-closed seeding; not independently reviewed or FIPS validated.
+- **4F.9.2 — End-to-end TCP communication:** COMPLETE. Ring 3 TCP payload exchange, stream readiness/wait syscall behavior, timeout/error handling, and socket close/cleanup have been runtime-verified.
+- **4F.9.3 — Trusted time and certificates:** IN PROGRESS. The capability-gated Ring 3 random-byte syscall is implemented and QEMU-tested. OpenSSL 3.5.10 LTS static archives and a selected TLS/PQC link probe build successfully. The current probe identifies 47 external runtime symbols still requiring ASTEROID adapters. Authenticated time statements, rollback/replay enforcement, in-memory trust store, X.509 chain/hostname/validity policy, and Ring 3 OpenSSL runtime execution are not yet implemented.
+- **4F.9.4 — TLS 1.3 over Ring 3 TCP:** NOT STARTED; depends on completion of 4F.9.3 and a custom ASTEROID stream BIO.
+- **4F.9.5 — ML-KEM integration:** NOT STARTED; use the vetted library implementation and verify interoperability, not a handwritten kernel primitive.
+- **4F.9.6 / 4F.9.7:** ML-DSA and broader interoperability/security validation remain later gates.
+
+### Latest regression audit — 6 December 2026
+
+The two commits immediately preceding the audit were `c0f8142` (Ring 3 writable-data/BSS loader test integration) and `f6e6ab8` (force initialized and read-only test data into separate ELF sections). Their CodeQL runs passed. Their Boot Pipeline runs failed because the test ELF was 8,992 bytes while the VFS tar loader intentionally caps a single file allocation at 4,000 bytes; the initramfs mount therefore returned error 5 before Ring 3 tests ran. The test itself did not require increasing the VFS allocation limit. Commit `f06516f` changes only the test ELF linker's maximum page size, retaining separate RX/RW load segments while reducing the image to 1,280 bytes in a local reproduction. Boot Pipeline and CodeQL for `f06516f` were still running when this status entry was written; do not treat the fix as CI-verified until both runs complete successfully.
+
+Important limitations: no TLS, authenticated peer identity, trusted UTC service, X.509 validation, ML-KEM, or ML-DSA integration is complete. The ChaCha20-based kernel generator is not independently audited or certified. Do not expose TCP services to untrusted networks or claim secure/quantum-safe transport. See `STAGE4F_NETWORKING_FIREWALL.md`, `STAGE4F9_SECURE_TRANSPORT_DECISION.md`, `STAGE4F9_3_TRUSTED_TIME_CERTIFICATES.md`, and `STAGE4F_SECURITY_REVIEW.md`.
 
 ## Verified implemented capabilities
 
