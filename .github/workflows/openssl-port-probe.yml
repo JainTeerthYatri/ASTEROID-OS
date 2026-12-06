@@ -16,7 +16,9 @@ on:
       - user/lib/stream.c
       - user/include/asteroid/roughtime.h
       - user/lib/trusted_time.c
+      - user/lib/x509_verify.c
       - user/include/asteroid/trusted_time.h
+      - user/include/asteroid/x509_verify.h
       - tests/asteroid_runtime_test.c
       - tests/user/openssl_smoke.c
       - tests/user/openssl-start.S
