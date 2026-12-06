@@ -297,7 +297,6 @@ uint32_t asteroid_net_poll(void) {
                     asteroid_udp_packet_t udp;
                     valid = asteroid_udp_parse(transport, tlen, &ipv4, &udp);
                     if (valid) {
-                        increment_saturating(&statistics.udp_valid);
                         info.ports_valid = true;
                     } else {
                         increment_saturating(&statistics.malformed_transport);
