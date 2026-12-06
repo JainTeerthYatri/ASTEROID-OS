@@ -4,7 +4,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-/* Deterministic seed entry used by host tests and trusted kernel callers. */
+/* Deterministic seed entry is available only in explicitly marked host tests. */
 #ifdef ASTEROID_RANDOM_TESTING
 bool asteroid_random_init(const uint64_t *seed_values, uint64_t value_count);
 bool asteroid_random_test_reseed(const uint64_t *seed_values, uint64_t value_count);
