@@ -17,7 +17,7 @@ tar -xzf "${ARCHIVE}" -C "${WORK_ROOT}"
 cd "${SOURCE_DIR}"
 
 ./Configure linux-x86_64 \
-  no-shared no-threads no-async no-dso no-module no-sock no-stdio \
+  no-shared no-threads no-async no-dso no-module no-sock no-afalgeng no-ui-console no-stdio \
   no-posix-io no-filenames no-apps no-tests no-legacy no-comp no-zlib \
   --with-rand-seed=none \
   --prefix="${OUTPUT_DIR}/install" \
@@ -53,7 +53,7 @@ cp libcrypto.a libssl.a "${OUTPUT_DIR}/"
   echo "OpenSSL version: ${VERSION}"
   echo "Pinned SHA-256: ${SHA256}"
   echo "Target: linux-x86_64 static archives"
-  echo "Build options: no-shared no-threads no-async no-dso no-module no-sock no-stdio no-posix-io no-filenames no-apps no-tests no-legacy no-comp no-zlib --with-rand-seed=none"
+  echo "Build options: no-shared no-threads no-async no-dso no-module no-sock no-afalgeng no-ui-console no-stdio no-posix-io no-filenames no-apps no-tests no-legacy no-comp no-zlib --with-rand-seed=none"
   echo "This probe does not establish freestanding runtime compatibility, secure entropy, trusted time, TLS correctness, PQ interoperability, or FIPS validation."
 } > "${OUTPUT_DIR}/RESULT.txt"
 
