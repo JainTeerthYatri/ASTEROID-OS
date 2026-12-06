@@ -337,9 +337,9 @@ int32_t asteroid_tcp_accept_process(uint32_t pid, uint16_t port,
     return -11;
 }
 
-uint32_t asteroid_tcp_status_process(uint32_t pid, uint32_t socket_id) {
+int32_t asteroid_tcp_status_process(uint32_t pid, uint32_t socket_id) {
     tcp_connection_t *c = find_socket(pid, socket_id, 0);
-    if (c == 0) return (uint32_t)(int32_t)-9;
+    if (c == 0) return -9;
     uint32_t status = 0U;
     if (c->state == TCP_STATE_ESTABLISHED ||
         c->state == TCP_STATE_CLOSE_WAIT ||
