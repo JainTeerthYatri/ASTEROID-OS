@@ -141,6 +141,22 @@ static void test_udp_delivery(void) {
     assert(udp_calls == 1U && udp_source == 0x0A000202U);
     assert(udp_source_port == 40000U && udp_first == 0x5AU);
     assert(asteroid_udp_unbind(9000U));
+
+    const uint8_t outbound_payload[3] = {0xD1U,0xD2U,0xD3U};
+    assert(asteroid_net_udp_send(50000U, 0x0A000202U, 53U,
+        outbound_payload, sizeof(outbound_payload)) == 0);
+    assert(tx_count == 3U);
+    assert(tx[2][12] == 0x08U && tx[2][13] == 0x00U);
+    assert(tx[2][14U+9U] == 17U);
+    assert(tx[2][14U+20U] == (uint8_t)(50000U >> 8));
+    assert(tx[2][14U+21U] == (uint8_t)50000U);
+    assert(tx[2][14U+22U] == 0U && tx[2][14U+23U] == 53U);
+    assert(tx[2][14U+28U] == 0xD1U && tx[2][14U+29U] == 0xD2U &&
+           tx[2][14U+30U] == 0xD3U);
+    assert(asteroid_net_udp_send(50000U, 0x0A000203U, 53U,
+        outbound_payload, sizeof(outbound_payload)) == -11);
+    assert(tx_count == 4U);
+    assert(tx[3][12] == 0x08U && tx[3][13] == 0x06U);
 }
 
 int main(void) {
@@ -157,6 +173,8 @@ int main(void) {
     assert(asteroid_firewall_add_ipv4_rule(ASTEROID_FIREWALL_EGRESS,
         0U,0U,0U,0U,1U,0U,0U,ASTEROID_FIREWALL_ALLOW));
     assert(asteroid_firewall_add_ipv4_rule(ASTEROID_FIREWALL_INGRESS,
+        0U,0U,0U,0U,17U,0U,0U,ASTEROID_FIREWALL_ALLOW));
+    assert(asteroid_firewall_add_ipv4_rule(ASTEROID_FIREWALL_EGRESS,
         0U,0U,0U,0U,17U,0U,0U,ASTEROID_FIREWALL_ALLOW));
     test_arp_reply();
     test_icmp_echo();
