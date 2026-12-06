@@ -372,6 +372,42 @@ void asteroid_syscall_dispatch(void *raw_frame) {
             frame->rax = asteroid_tcp_status_process(pid, (uint32_t)frame->rdi);
             break;
         }
+        case ASTEROID_SYS_TCP_WAIT: {
+            if (!from_user) { frame->rax = (uint64_t)(int64_t)-1; break; }
+            asteroid_pid_t pid = asteroid_process_current_pid();
+            if (!asteroid_process_has_capability(pid, ASTEROID_CAP_NETWORK_SEND) &&
+                !asteroid_process_has_capability(pid, ASTEROID_CAP_NETWORK_RECEIVE)) {
+                frame->rax = (uint64_t)(int64_t)-13; break;
+            }
+            if (frame->rdi == 0U || frame->rdi > UINT32_MAX ||
+                frame->rsi == 0U || frame->rsi > 0x0FU) {
+                frame->rax = (uint64_t)(int64_t)-22; break;
+            }
+            uint64_t started = asteroid_timer_ticks();
+            uint64_t timeout = frame->rdx;
+            for (;;) {
+                int32_t status = asteroid_tcp_status_process(pid, (uint32_t)frame->rdi);
+                if (status < 0) {
+                    frame->rax = (uint64_t)(int64_t)status;
+                    break;
+                }
+                uint32_t ready = (uint32_t)status & (uint32_t)frame->rsi;
+                if (ready != 0U) {
+                    frame->rax = ready;
+                    break;
+                }
+                if (timeout != 0U &&
+                    asteroid_timer_ticks() - started >= timeout) {
+                    frame->rax = 0U;
+                    break;
+                }
+                /* Sleep until a timer/network scheduling opportunity. The
+                   timer preempts this task, allowing the kernel poll loop to
+                   service RX and advance TCP before this wait is resumed. */
+                __asm__ volatile ("sti; hlt; cli" : : : "memory");
+            }
+            break;
+        }
         case ASTEROID_SYS_TCP_CLOSE: {
             if (!from_user) { frame->rax = (uint64_t)(int64_t)-1; break; }
             asteroid_pid_t pid = asteroid_process_current_pid();
