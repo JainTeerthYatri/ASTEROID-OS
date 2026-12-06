@@ -38,5 +38,7 @@ bool asteroid_ramdisk_init(asteroid_block_device_t *device,
     device->write_sectors = NULL;
     device->flush = NULL;
     device->context = &ramdisk;
+    device->read_only_mapping = ramdisk.bytes;
+    device->read_only_mapping_size = image_size;
     return true;
 }
