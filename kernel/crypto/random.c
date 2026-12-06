@@ -205,8 +205,10 @@ bool asteroid_random_is_ready(void) {
 
 bool asteroid_random_fill(uint8_t *output, uint32_t length) {
     if (!random_ready || (length != 0U && output == 0)) return false;
+    if ((uint64_t)length > RANDOM_RESEED_INTERVAL_BYTES) return false;
     if ((uint64_t)length > RANDOM_RESEED_INTERVAL_BYTES -
-        random_bytes_since_reseed) return false;
+        random_bytes_since_reseed && !asteroid_random_reseed_boot())
+        return false;
     uint32_t written = 0U;
     while (written < length) {
         if (random_output_offset >= RANDOM_OUTPUT_BYTES) random_rekey();
