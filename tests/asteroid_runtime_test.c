@@ -56,9 +56,10 @@ void _start(void) {
         host_exit(8);
 
     int values[5] = {9, 1, 7, 2, 3};
+    static const int expected[5] = {1, 2, 3, 7, 9};
     qsort(values, 5U, sizeof(values[0]), compare_ints);
     for (int i = 0; i < 5; ++i)
-        if (values[i] != i + 1) host_exit(9);
+        if (values[i] != expected[i]) host_exit(9);
 
     char *copy = strdup("asteroid");
     if (copy == NULL || strcmp(copy, "asteroid") != 0) host_exit(10);
