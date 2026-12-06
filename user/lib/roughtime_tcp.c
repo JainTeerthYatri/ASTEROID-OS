@@ -6,6 +6,7 @@
 #include <openssl/crypto.h>
 #include <openssl/evp.h>
 #include <openssl/sha.h>
+#include <openssl/sha.h>
 #include <stdint.h>
 #include <stddef.h>
 #include <string.h>
