@@ -14,6 +14,10 @@ extern "C" {
 #define ASTEROID_STREAM_EAGAIN (-11)
 #define ASTEROID_STREAM_EFAULT (-14)
 #define ASTEROID_STREAM_EINVAL (-22)
+#define ASTEROID_STREAM_CONNECTED 0x01U
+#define ASTEROID_STREAM_READABLE  0x02U
+#define ASTEROID_STREAM_WRITABLE  0x04U
+#define ASTEROID_STREAM_CLOSING   0x08U
 
 typedef struct {
     uint32_t id;
@@ -32,6 +36,8 @@ int32_t asteroid_stream_unlisten(uint16_t local_port);
 int32_t asteroid_stream_accept(uint16_t local_port, asteroid_stream_t *out);
 int32_t asteroid_stream_connect(uint16_t local_port, uint32_t remote_ipv4,
                                 uint16_t remote_port, asteroid_stream_t *out);
+/* Returns readiness bits or a negative errno; never blocks. */
+int32_t asteroid_stream_status(asteroid_stream_t *stream);
 int32_t asteroid_stream_send(asteroid_stream_t *stream, const void *data,
                              uint32_t length);
 int32_t asteroid_stream_recv(asteroid_stream_t *stream, void *buffer,
