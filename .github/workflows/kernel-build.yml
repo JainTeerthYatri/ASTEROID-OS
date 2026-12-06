@@ -50,6 +50,8 @@ jobs:
             esac
             x86_64-linux-gnu-ld -nostdlib -static -z max-page-size=0x1000 -T tests/user/stream-smoke.ld -o "$output" "build/random-smoke-$mode.o" build/user-random.o
           done
+          x86_64-linux-gnu-gcc -c -Os -std=gnu11 -Wall -Wextra -Werror -ffreestanding -fno-stack-protector -fno-pic -fno-pie -fno-builtin -m64 -march=x86-64 -mno-red-zone -mno-mmx -mno-sse -mno-sse2 -mcmodel=small -Iuser/include tests/user/elf_data_smoke.c -o build/elf-data-smoke.o
+          x86_64-linux-gnu-ld -nostdlib -static -z max-page-size=0x1000 -T tests/user/elf-data-smoke.ld -o rootfs/bin/elf-data-smoke.elf build/elf-data-smoke.o
           x86_64-linux-gnu-gcc -c -Os -std=gnu11 -Wall -Wextra -Werror -ffreestanding -fno-stack-protector -fno-pic -fno-pie -fno-builtin -m64 -march=x86-64 -mno-red-zone -mno-mmx -mno-sse -mno-sse2 -mcmodel=small tests/user/shell.c -o build/shell.o
           x86_64-linux-gnu-ld -nostdlib -static -z max-page-size=0x1000 -T tests/user/shell.ld -o rootfs/bin/asteroid-sh.elf build/shell.o
           tar --format=ustar -C rootfs -cf build/initramfs.tar etc bin
@@ -424,6 +426,7 @@ jobs:
           grep -q "ASTEROID OS: STREAM_TCP_RING3_E2E_AND_WAIT_OK" build/production-serial.log
           grep -q "ASTEROID OS: RING3_RANDOM_READY_OK" build/production-serial.log
           grep -q "ASTEROID OS: RING3_RANDOM_CAPABILITY_DENIED_OK" build/production-serial.log
+          grep -q "ASTEROID OS: RING3_ELF_DATA_BSS_OK" build/production-serial.log
           build_iso_and_test divide build-divide/asteroid-kernel.elf "ASTEROID OS: TEST_DIVIDE_EXCEPTION_OK"
           build_iso_and_test invalid build-invalid/asteroid-kernel.elf "ASTEROID OS: TEST_INVALID_OPCODE_EXCEPTION_OK"
 
@@ -448,6 +451,7 @@ jobs:
           grep -q "ASTEROID OS: STREAM_ABI_RING3_EXECUTION_OK" "$no_rdseed_log"
           grep -q "ASTEROID OS: RING3_RANDOM_FAIL_CLOSED_OK" "$no_rdseed_log"
           grep -q "ASTEROID OS: RING3_RANDOM_CAPABILITY_DENIED_OK" "$no_rdseed_log"
+          grep -q "ASTEROID OS: RING3_ELF_DATA_BSS_OK" "$no_rdseed_log"
           grep -q "ASTEROID OS: NETWORK_CAPABILITY_QEMU_TEST_SKIPPED_NO_RNG" "$no_rdseed_log"
           grep -q "ASTEROID OS: QEMU_E1000_ARP_UDP_DNS_FLOW_OK" "$no_rdseed_log"
           grep -q "ASTEROID OS: BOOT_OK" "$no_rdseed_log"
