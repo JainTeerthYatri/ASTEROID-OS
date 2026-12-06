@@ -135,12 +135,22 @@ static bool run_ring3_random_smoke(const char *name, const char *path,
     }
     __asm__ volatile ("sti" : : : "memory");
     int32_t exit_code = -999;
-    int32_t wait_result = asteroid_process_wait(pid, &exit_code);
+    bool completed = false;
+    uint64_t deadline = asteroid_timer_ticks() + 200U;
+    while (asteroid_timer_ticks() < deadline) {
+        int32_t wait_result = asteroid_process_wait(pid, &exit_code);
+        if (wait_result == 0) {
+            completed = true;
+            break;
+        }
+        if (wait_result != -11) break;
+        __asm__ volatile ("hlt" : : : "memory");
+    }
     if ((saved_flags & (1ULL << 9)) != 0U)
         __asm__ volatile ("sti" : : : "memory");
     else
         __asm__ volatile ("cli" : : : "memory");
-    return wait_result == 0 && exit_code == 0;
+    return completed && exit_code == 0;
 }
 
 static volatile bool qemu_dns_response_valid;
