@@ -70,6 +70,10 @@ int32_t asteroid_trusted_time_snapshot_accept(
             sample->midpoint_utc_seconds - sample->radius_seconds;
         uint64_t sample_upper =
             sample->midpoint_utc_seconds + sample->radius_seconds;
+        /* A new measurement must not place its entire interval behind the
+           previous monotonic prediction. This prevents a published UTC point
+           estimate from stepping backwards within overlapping uncertainty. */
+        if (sample_upper < predicted_midpoint) return -34;
         uint64_t intersection_lower =
             sample_lower > expected_lower ? sample_lower : expected_lower;
         uint64_t intersection_upper =
@@ -77,14 +81,25 @@ int32_t asteroid_trusted_time_snapshot_accept(
         if (intersection_lower > intersection_upper)
             return -34;
 
-        midpoint = intersection_lower +
-            (intersection_upper - intersection_lower) / 2U;
         uint64_t intersection_width =
             intersection_upper - intersection_lower;
-        uint64_t intersection_radius =
-            intersection_width / 2U + intersection_width % 2U;
+        uint64_t intersection_radius;
+        if (sample_lower <= predicted_midpoint) {
+            midpoint = predicted_midpoint;
+            uint64_t left_radius = midpoint - intersection_lower;
+            uint64_t right_radius = intersection_upper - midpoint;
+            intersection_radius = left_radius > right_radius
+                ? left_radius : right_radius;
+        } else {
+            midpoint = intersection_lower + intersection_width / 2U;
+            intersection_radius =
+                intersection_width / 2U + intersection_width % 2U;
+        }
         if (intersection_radius == 0U) intersection_radius = 1U;
-        if (intersection_radius > UINT32_MAX) return -34;
+        if (intersection_radius > UINT32_MAX ||
+            intersection_radius * 1000U >
+                ASTEROID_TRUSTED_TIME_MAX_UNCERTAINTY_MILLISECONDS)
+            return -34;
         radius = (uint32_t)intersection_radius;
     }
 
