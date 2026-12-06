@@ -214,6 +214,12 @@ int32_t asteroid_roughtime_query_tcp(
     const uint8_t pinned_server_key[ASTEROID_ROUGHTIME_PUBLIC_KEY_BYTES],
     uint32_t timeout_ticks, uint32_t maximum_radius_seconds,
     asteroid_roughtime_sample_t *sample) {
+    if (local_port == 0U || server_ipv4 == 0U || server_port == 0U ||
+        pinned_server_key == NULL || sample == NULL ||
+        timeout_ticks == 0U || timeout_ticks > RT_TCP_MAX_TIMEOUT_TICKS ||
+        maximum_radius_seconds == 0U ||
+        maximum_radius_seconds > ASTEROID_ROUGHTIME_MAX_RADIUS_SECONDS)
+        return -22;
     uint8_t nonce[ASTEROID_ROUGHTIME_NONCE_BYTES];
     uint8_t response[ASTEROID_ROUGHTIME_PACKET_BYTES];
     size_t response_length = 0U;
