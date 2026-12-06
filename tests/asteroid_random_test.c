@@ -74,6 +74,7 @@ int main(void) {
 
     assert(asteroid_random_u32(&word));
     assert(!asteroid_random_test_reseed(seed_a, 3U));
+    assert(!asteroid_random_test_reseed(zero_seed, 4U));
     assert(asteroid_random_is_ready());
     assert(asteroid_random_test_reseed(seed_b, 4U));
     assert(asteroid_random_is_ready());
