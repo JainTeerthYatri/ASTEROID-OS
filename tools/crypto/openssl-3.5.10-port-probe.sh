@@ -45,6 +45,17 @@ gcc -std=gnu11 -Wall -Wextra -Werror -I"${GITHUB_WORKSPACE:-$(pwd)}/user/include
   -O0 -ffreestanding -fno-builtin -fno-stack-protector -fno-pic -fno-pie -fno-tree-vectorize -mno-red-zone -mno-mmx -mno-avx -mno-avx2 -mno-avx512f \
   -c "${GITHUB_WORKSPACE:-$(pwd)}/user/lib/asteroid_runtime.c" \
   -o "${OUTPUT_DIR}/asteroid-runtime.o"
+
+gcc -std=gnu11 -Wall -Wextra -Werror -Wno-deprecated-declarations \
+  -I"${GITHUB_WORKSPACE:-$(pwd)}/user/include" -Iinclude -I. \
+  -O0 -ffreestanding -fno-builtin -fno-stack-protector -fno-pic -fno-pie -fno-tree-vectorize -mno-red-zone -mno-mmx -mno-avx -mno-avx2 -mno-avx512f \
+  -c "${GITHUB_WORKSPACE:-$(pwd)}/user/lib/openssl_rand.c" \
+  -o "${OUTPUT_DIR}/openssl-rand-adapter.o"
+gcc -std=gnu11 -Wall -Wextra -Werror -ffreestanding -fno-builtin \
+  -fno-stack-protector -fno-pic -fno-pie -fno-tree-vectorize -mno-red-zone -mno-mmx -mno-avx -mno-avx2 -mno-avx512f \
+  -I"${GITHUB_WORKSPACE:-$(pwd)}/user/include" \
+  -c "${GITHUB_WORKSPACE:-$(pwd)}/user/lib/random.c" \
+  -o "${OUTPUT_DIR}/openssl-user-random.o"
 gcc -std=gnu11 -Wall -Wextra -Werror -O0 -ffreestanding -fno-builtin \
   -fno-stack-protector -fno-pic -fno-pie -fno-tree-vectorize -mno-red-zone -mno-mmx -mno-avx -mno-avx2 -mno-avx512f \
   -c "${GITHUB_WORKSPACE:-$(pwd)}/tests/asteroid_runtime_test.c" \
@@ -53,7 +64,10 @@ ld -static -nostdlib -e _start -o "${OUTPUT_DIR}/asteroid-runtime-test" \
   "${OUTPUT_DIR}/asteroid-runtime-test.o" "${OUTPUT_DIR}/asteroid-runtime.o"
 "${OUTPUT_DIR}/asteroid-runtime-test"
 ld -r -o "${OUTPUT_DIR}/openssl-link-probe-reloc.o" \
-  "${OUTPUT_DIR}/openssl-link-probe.o" "${OUTPUT_DIR}/asteroid-runtime.o" \
+  "${OUTPUT_DIR}/openssl-link-probe.o" \
+  "${OUTPUT_DIR}/openssl-rand-adapter.o" \
+  "${OUTPUT_DIR}/openssl-user-random.o" \
+  "${OUTPUT_DIR}/asteroid-runtime.o" \
   libssl.a libcrypto.a
 nm -u "${OUTPUT_DIR}/openssl-link-probe-reloc.o" \
   | awk '$1 == "U" { print $2 }' | sort -u \
