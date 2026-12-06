@@ -719,6 +719,12 @@ void kmain(void) {
     }
     asteroid_serial_write("ASTEROID OS: ADDRESS_SPACE_INIT_OK\r\n");
 
+    if (!asteroid_address_space_test_user_read_protection()) {
+        asteroid_serial_write("ASTEROID OS: USER_READ_PERMISSION_TEST_FAILED\r\n");
+        halt_forever();
+    }
+    asteroid_serial_write("ASTEROID OS: USER_READ_SUPERVISOR_DENIED_OK\r\n");
+
     const uint64_t test_virtual_address = 0x0000400000000000ULL;
     void *vmm_test_page = asteroid_pmm_alloc_page();
     if (vmm_test_page == NULL) {
