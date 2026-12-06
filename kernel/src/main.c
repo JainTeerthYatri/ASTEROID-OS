@@ -840,6 +840,26 @@ void kmain(void) {
         halt_forever();
     }
     asteroid_serial_write("ASTEROID OS: VFS_MOUNT_READ_STAT_OK\r\n");
+    asteroid_vfs_stat_t large_file_stat;
+    uint8_t large_file_tail[16];
+    size_t large_file_read = 0U;
+    if (!asteroid_vfs_stat("/etc/vfs-large-probe.bin", &large_file_stat) ||
+        large_file_stat.type != ASTEROID_VFS_REGULAR ||
+        large_file_stat.size != 8192U ||
+        !asteroid_vfs_read("/etc/vfs-large-probe.bin", 8176U,
+                           large_file_tail, sizeof(large_file_tail),
+                           &large_file_read) ||
+        large_file_read != sizeof(large_file_tail)) {
+        asteroid_serial_write("ASTEROID OS: VFS_LARGE_FILE_ZERO_COPY_FAILED\\r\\n");
+        halt_forever();
+    }
+    for (size_t i = 0; i < sizeof(large_file_tail); ++i) {
+        if (large_file_tail[i] != 0U) {
+            asteroid_serial_write("ASTEROID OS: VFS_LARGE_FILE_ZERO_COPY_FAILED\\r\\n");
+            halt_forever();
+        }
+    }
+    asteroid_serial_write("ASTEROID OS: VFS_LARGE_FILE_ZERO_COPY_OK\\r\\n");
     asteroid_vfs_dirent_t etc_entries[8];
     size_t etc_count = asteroid_vfs_list("/etc", etc_entries, 8);
     if (etc_count < 2U) {
