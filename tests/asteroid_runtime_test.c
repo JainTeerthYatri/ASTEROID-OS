@@ -8,6 +8,7 @@
 extern int __xpg_strerror_r(int, char *, size_t);
 extern int __isoc23_sscanf(const char *, const char *, ...);
 extern long __isoc23_strtol(const char *, char **, int);
+extern unsigned long __isoc23_strtoul(const char *, char **, int);
 
 static void host_exit(int status) {
     register long number __asm__("rax") = 60;
@@ -68,16 +69,22 @@ void _start(void) {
     char *end = NULL;
     if (__isoc23_strtol("0x2a!", &end, 0) != 42L || end == NULL || *end != '!')
         host_exit(11);
-    int parsed = 0;
+    if (__isoc23_strtoul("0b1010!", &end, 0) != 10UL || end == NULL || *end != '!')
+        host_exit(12);
+    int parsed = 0, first = 0, second = 0;
     char word[16];
     if (__isoc23_sscanf("42 asteroid", "%d %s", &parsed, word) != 2 ||
         parsed != 42 || strcmp(word, "asteroid") != 0)
-        host_exit(12);
+        host_exit(13);
+    if (__isoc23_sscanf("123", "%2d%d", &first, &second) != 2 ||
+        first != 12 || second != 3)
+        host_exit(16);
 
     const unsigned short *const *ctype = __ctype_b_loc();
     const int *const *tolower_table = __ctype_tolower_loc();
     if (((*ctype)['A'] & 0x0100U) == 0U ||
-        (*tolower_table)['A'] != 'a') host_exit(13);
+        ((*ctype)['F'] & 0x1000U) == 0U ||
+        (*tolower_table)['A'] != 'a') host_exit(15);
 
     char error_text[64];
     if (__xpg_strerror_r(EINVAL, error_text, sizeof(error_text)) != 0 ||
