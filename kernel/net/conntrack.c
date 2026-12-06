@@ -160,6 +160,14 @@ static asteroid_conntrack_result_t process_tcp(
 
     switch (entry->state) {
         case ENTRY_TCP_SYN_SENT:
+            if (!forward && (flags & (TCP_RST | TCP_ACK)) ==
+                            (TCP_RST | TCP_ACK) &&
+                (flags & (TCP_SYN | TCP_FIN)) == 0U &&
+                packet->tcp_payload_length == 0U &&
+                packet->tcp_acknowledgement == entry->client_next_sequence) {
+                clear_entry(entry);
+                return ASTEROID_CONNTRACK_ALLOW;
+            }
             if (forward && tcp_initial_syn(packet) &&
                 packet->tcp_sequence == entry->client_sequence) {
                 entry->client_window = packet->tcp_window;
@@ -182,6 +190,19 @@ static asteroid_conntrack_result_t process_tcp(
             return ASTEROID_CONNTRACK_DROP;
 
         case ENTRY_TCP_SYN_RECEIVED:
+            if ((flags & TCP_RST) != 0U &&
+                packet->tcp_payload_length == 0U) {
+                uint32_t expected_sequence = forward
+                    ? entry->client_next_sequence : entry->server_next_sequence;
+                uint32_t expected_acknowledgement = forward
+                    ? entry->server_next_sequence : entry->client_next_sequence;
+                if (packet->tcp_sequence == expected_sequence &&
+                    ((flags & TCP_ACK) == 0U ||
+                     packet->tcp_acknowledgement == expected_acknowledgement)) {
+                    clear_entry(entry);
+                    return ASTEROID_CONNTRACK_ALLOW;
+                }
+            }
             if (!forward && (flags & (TCP_SYN | TCP_ACK)) ==
                             (TCP_SYN | TCP_ACK) &&
                 (flags & (TCP_FIN | TCP_RST)) == 0U &&
