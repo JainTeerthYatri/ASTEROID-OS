@@ -25,6 +25,7 @@
 #include <asteroid/e1000.h>
 #include <asteroid/net.h>
 #include <asteroid/netbuf.h>
+#include <asteroid/udp.h>
 #include <asteroid/firewall.h>
 
 extern void asteroid_enter_user_mode(uintptr_t user_rip, uintptr_t user_rsp,
@@ -2032,6 +2033,56 @@ void kmain(void) {
     }
     asteroid_serial_write("ASTEROID OS: NETBUF_POOL_INIT_OK\r\n");
     asteroid_serial_write("ASTEROID OS: NETWORK_FIREWALL_DEFAULT_DENY_OK\r\n");
+
+    /* Exercise the authorized Ring 3 UDP bind/send path with a temporary,
+       explicit ARP egress rule. The default-deny policy is restored after. */
+    static const uint8_t network_capability_allow_program[] = {
+        0xB8,10,0,0,0, 0xBF,0x8C,0x23,0,0, 0xCD,0x80,
+        0x48,0x83,0xF8,0x00, 0x75,0x2B,
+        0xB8,11,0,0,0, 0xBF,0x02,0x02,0,0x0A,
+        0xBE,0x8C,0x23,0,0, 0xBA,0x35,0,0,0,
+        0x45,0x31,0xD2, 0x45,0x31,0xC0, 0xCD,0x80,
+        0x48,0x83,0xF8,0xF5, 0x75,0x09,
+        0xB8,2,0,0,0, 0x31,0xFF, 0xCD,0x80,
+        0x0F,0x0B
+    };
+    if (asteroid_firewall_rule_count() != 0U ||
+        !asteroid_firewall_add_rule(ASTEROID_FIREWALL_EGRESS,
+            ASTEROID_NET_ETHERTYPE_ARP, ASTEROID_FIREWALL_ALLOW)) {
+        asteroid_serial_write("ASTEROID OS: NETWORK_CAPABILITY_POLICY_SETUP_FAILED\r\n");
+        halt_forever();
+    }
+    asteroid_pid_t network_allow_pid = asteroid_process_create_user(
+        "network-allow-test", network_capability_allow_program,
+        sizeof(network_capability_allow_program));
+    if (network_allow_pid < 2U ||
+        !asteroid_process_grant_capabilities(network_allow_pid,
+            ASTEROID_CAP_NETWORK_BIND | ASTEROID_CAP_NETWORK_SEND)) {
+        asteroid_serial_write("ASTEROID OS: NETWORK_CAPABILITY_GRANT_FAILED\r\n");
+        halt_forever();
+    }
+    static asteroid_process_info_t network_allow_info;
+    uint64_t network_allow_deadline = asteroid_timer_ticks() + 200U;
+    __asm__ volatile("sti" : : : "memory");
+    while (asteroid_process_get_info(network_allow_pid, &network_allow_info) &&
+           network_allow_info.state != ASTEROID_PROCESS_EXITED &&
+           asteroid_timer_ticks() < network_allow_deadline)
+        __asm__ volatile("hlt" : : : "memory");
+    __asm__ volatile("cli" : : : "memory");
+    if (!asteroid_process_get_info(network_allow_pid, &network_allow_info) ||
+        network_allow_info.state != ASTEROID_PROCESS_EXITED ||
+        network_allow_info.exit_code != 0 ||
+        asteroid_udp_process_owns_port(network_allow_pid, 9100U) ||
+        !asteroid_process_reap(network_allow_pid)) {
+        asteroid_serial_write("ASTEROID OS: NETWORK_CAPABILITY_ALLOW_FAILED\r\n");
+        halt_forever();
+    }
+    asteroid_firewall_reset();
+    if (asteroid_firewall_rule_count() != 0U) {
+        asteroid_serial_write("ASTEROID OS: NETWORK_DEFAULT_DENY_RESTORE_FAILED\r\n");
+        halt_forever();
+    }
+    asteroid_serial_write("ASTEROID OS: NETWORK_SYSCALL_CAPABILITY_ALLOW_AND_CLEANUP_OK\r\n");
     asteroid_serial_write("ASTEROID OS: BOOT_OK\r\n");
     __asm__ volatile("sti" : : : "memory");
     for (;;) {
