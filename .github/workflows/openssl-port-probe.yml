@@ -6,6 +6,7 @@ on:
       - management-asteroid-os
     paths:
       - tools/crypto/openssl-3.5.10-port-probe.sh
+      - tools/crypto/openssl-link-probe.c
       - .github/workflows/openssl-port-probe.yml
   workflow_dispatch:
 
