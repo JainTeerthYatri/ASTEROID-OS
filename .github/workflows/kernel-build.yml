@@ -154,7 +154,7 @@ jobs:
 
       - name: Run ChaCha20 RFC 8439 and seeded RNG tests
         run: |
-          x86_64-linux-gnu-gcc -std=gnu11 -O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer -Wall -Wextra -Werror -Ikernel/include -Ikernel/crypto \
+          x86_64-linux-gnu-gcc -std=gnu11 -O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer -Wall -Wextra -Werror -DASTEROID_RANDOM_TESTING -Ikernel/include -Ikernel/crypto \
             tests/asteroid_random_test.c kernel/crypto/random.c -o build/asteroid-random-test
           build/asteroid-random-test
 
