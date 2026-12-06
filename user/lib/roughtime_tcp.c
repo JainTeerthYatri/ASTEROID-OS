@@ -6,7 +6,6 @@
 #include <openssl/crypto.h>
 #include <openssl/evp.h>
 #include <openssl/sha.h>
-#include <openssl/sha.h>
 #include <stdint.h>
 #include <stddef.h>
 #include <string.h>
@@ -385,10 +384,10 @@ int32_t asteroid_roughtime_measurement_tcp(
         if (i + 1U < query_count) {
             result = asteroid_random_bytes(random_suffix,
                                              sizeof(random_suffix));
-            if (result != 0) goto cleanup;
+            if (result != 0) goto failed;
             if (response_length > ASTEROID_ROUGHTIME_PACKET_BYTES) {
                 result = -74;
-                goto cleanup;
+                goto failed;
             }
             memcpy(hash_input, response, response_length);
             memcpy(hash_input + response_length, random_suffix,
@@ -396,7 +395,7 @@ int32_t asteroid_roughtime_measurement_tcp(
             if (!rt_tcp_hash32(hash_input,
                     response_length + sizeof(random_suffix), nonce)) {
                 result = -5;
-                goto cleanup;
+                goto failed;
             }
         }
     }
@@ -411,7 +410,7 @@ int32_t asteroid_roughtime_measurement_tcp(
                                    samples[j].radius_seconds;
             if (earlier_lower > later_upper) {
                 result = -34;
-                goto cleanup;
+                goto failed;
             }
         }
         sorted_midpoints[i] = samples[i].midpoint_utc_seconds;
@@ -444,14 +443,14 @@ int32_t asteroid_roughtime_measurement_tcp(
         combined_radius > maximum_radius_seconds ||
         combined_radius > UINT32_MAX) {
         result = -34;
-        goto cleanup;
+        goto failed;
     }
 
     for (size_t i = 0U; i < server_count; ++i)
         memcpy(server_keys + i * 32U, servers[i].public_key, 32U);
     if (!rt_tcp_hash32(server_keys, server_count * 32U, quorum_key_id)) {
         result = -5;
-        goto cleanup;
+        goto failed;
     }
     sample->midpoint_utc_seconds = median;
     sample->radius_seconds = (uint32_t)combined_radius;
