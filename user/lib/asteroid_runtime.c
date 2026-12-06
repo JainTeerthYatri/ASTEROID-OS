@@ -67,7 +67,7 @@ unsigned long strtoul(const char *text, char **end, int base);
 #undef readdir
 #undef closedir
 
-#define ASTEROID_RUNTIME_HEAP_BYTES (1024U * 1024U)
+#define ASTEROID_RUNTIME_HEAP_BYTES (4U * 1024U * 1024U)
 #define ASTEROID_RUNTIME_TICKS_PER_SECOND 100U
 #define ASTEROID_HEAP_MAGIC 0x41535452544D454DULL
 #define ASTEROID_HEAP_FREE 0U
