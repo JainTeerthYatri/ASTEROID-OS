@@ -359,6 +359,24 @@ void asteroid_syscall_dispatch(void *raw_frame) {
             frame->rax = result == 0 ? socket_id : (uint64_t)(int64_t)result;
             break;
         }
+        case ASTEROID_SYS_TCP_CONNECT: {
+            if (!from_user) { frame->rax = (uint64_t)(int64_t)-1; break; }
+            asteroid_pid_t pid = asteroid_process_current_pid();
+            if (!asteroid_process_has_capability(pid, ASTEROID_CAP_NETWORK_SEND)) {
+                frame->rax = (uint64_t)(int64_t)-13; break;
+            }
+            if (frame->rdi == 0U || frame->rdi > 65535U ||
+                frame->rsi == 0U || frame->rsi > UINT32_MAX ||
+                frame->rdx == 0U || frame->rdx > 65535U) {
+                frame->rax = (uint64_t)(int64_t)-22; break;
+            }
+            uint32_t socket_id = 0U;
+            int32_t result = asteroid_tcp_connect_process(pid,
+                (uint16_t)frame->rdi, (uint32_t)frame->rsi,
+                (uint16_t)frame->rdx, &socket_id);
+            frame->rax = result == 0 ? socket_id : (uint64_t)(int64_t)result;
+            break;
+        }
         case ASTEROID_SYS_TCP_CLOSE: {
             if (!from_user) { frame->rax = (uint64_t)(int64_t)-1; break; }
             asteroid_pid_t pid = asteroid_process_current_pid();
