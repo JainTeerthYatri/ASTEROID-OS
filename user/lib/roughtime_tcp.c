@@ -33,16 +33,17 @@ static uint32_t rt_tcp_remaining(uint64_t start, uint32_t timeout_ticks) {
     return timeout_ticks - (uint32_t)(now - start);
 }
 
-static int32_t rt_tcp_wait(uint32_t socket_id, uint32_t events,
+static int32_t rt_tcp_wait(asteroid_stream_t *stream, uint32_t events,
                            uint64_t start, uint32_t timeout_ticks) {
     uint32_t remaining = rt_tcp_remaining(start, timeout_ticks);
     if (remaining == 0U) return RT_TCP_ERR_TIMEOUT;
-    int32_t result = asteroid_stream_wait(socket_id, events, remaining);
-    if (result == -11) return RT_TCP_ERR_TIMEOUT;
-    return result < 0 ? result : 0;
+    int32_t result = asteroid_stream_wait(stream, events, remaining);
+    if (result == 0) return RT_TCP_ERR_TIMEOUT;
+    if (result < 0) return result;
+    return (((uint32_t)result & events) != 0U) ? 0 : RT_TCP_ERR_CLOSED;
 }
 
-static int32_t rt_tcp_send_all(uint32_t socket_id, const uint8_t *data,
+static int32_t rt_tcp_send_all(asteroid_stream_t *stream, const uint8_t *data,
                                size_t length, uint64_t start,
                                uint32_t timeout_ticks) {
     size_t offset = 0U;
@@ -50,21 +51,21 @@ static int32_t rt_tcp_send_all(uint32_t socket_id, const uint8_t *data,
         size_t remaining = length - offset;
         uint32_t chunk = remaining > RT_TCP_CHUNK_BYTES
             ? RT_TCP_CHUNK_BYTES : (uint32_t)remaining;
-        int32_t sent = asteroid_stream_send(socket_id, data + offset, chunk);
+        int32_t sent = asteroid_stream_send(stream, data + offset, chunk);
         if (sent > 0) {
             if ((uint32_t)sent > chunk) return -5;
             offset += (size_t)sent;
             continue;
         }
         if (sent != -11) return sent == 0 ? RT_TCP_ERR_CLOSED : sent;
-        int32_t waited = rt_tcp_wait(socket_id,
-            ASTEROID_STREAM_WAIT_WRITABLE, start, timeout_ticks);
+        int32_t waited = rt_tcp_wait(stream,
+            ASTEROID_STREAM_WRITABLE, start, timeout_ticks);
         if (waited < 0) return waited;
     }
     return 0;
 }
 
-static int32_t rt_tcp_read_exact(uint32_t socket_id, uint8_t *data,
+static int32_t rt_tcp_read_exact(asteroid_stream_t *stream, uint8_t *data,
                                 size_t length, uint64_t start,
                                 uint32_t timeout_ticks) {
     size_t offset = 0U;
@@ -72,8 +73,7 @@ static int32_t rt_tcp_read_exact(uint32_t socket_id, uint8_t *data,
         size_t remaining = length - offset;
         uint32_t chunk = remaining > RT_TCP_CHUNK_BYTES
             ? RT_TCP_CHUNK_BYTES : (uint32_t)remaining;
-        int32_t received = asteroid_stream_recv(socket_id, data + offset,
-                                                chunk);
+        int32_t received = asteroid_stream_recv(stream, data + offset, chunk);
         if (received > 0) {
             if ((uint32_t)received > chunk) return -5;
             offset += (size_t)received;
@@ -81,8 +81,8 @@ static int32_t rt_tcp_read_exact(uint32_t socket_id, uint8_t *data,
         }
         if (received != -11)
             return received == 0 ? RT_TCP_ERR_CLOSED : received;
-        int32_t waited = rt_tcp_wait(socket_id,
-            ASTEROID_STREAM_WAIT_READABLE, start, timeout_ticks);
+        int32_t waited = rt_tcp_wait(stream,
+            ASTEROID_STREAM_READABLE, start, timeout_ticks);
         if (waited < 0) return waited;
     }
     return 0;
@@ -106,7 +106,7 @@ int32_t asteroid_roughtime_query_tcp(
     uint8_t header[RT_TCP_HEADER_BYTES];
     size_t request_length = 0U;
     size_t response_length = 0U;
-    uint32_t socket_id = 0U;
+    asteroid_stream_t stream = {0};
     int32_t result = asteroid_random_bytes(nonce, sizeof(nonce));
     if (result != 0) goto cleanup;
     result = asteroid_roughtime_build_request(nonce, pinned_server_key,
@@ -122,7 +122,7 @@ int32_t asteroid_roughtime_query_tcp(
     int32_t connected;
     for (;;) {
         connected = asteroid_stream_connect(local_port, server_ipv4,
-                                             server_port);
+                                             server_port, &stream);
         if (connected >= 0) break;
         if (connected != -11) {
             result = connected;
@@ -134,16 +134,15 @@ int32_t asteroid_roughtime_query_tcp(
         }
         __asm__ volatile ("pause");
     }
-    socket_id = (uint32_t)connected;
-    if (socket_id == 0U) {
+    if (stream.id == 0U) {
         result = -5;
         goto cleanup;
     }
 
-    result = rt_tcp_send_all(socket_id, request, request_length, start,
+    result = rt_tcp_send_all(&stream, request, request_length, start,
                              timeout_ticks);
     if (result != 0) goto cleanup;
-    result = rt_tcp_read_exact(socket_id, header, sizeof(header), start,
+    result = rt_tcp_read_exact(&stream, header, sizeof(header), start,
                                timeout_ticks);
     if (result != 0) goto cleanup;
     if (memcmp(header, "ROUGHTIM", 8U) != 0) {
@@ -158,7 +157,7 @@ int32_t asteroid_roughtime_query_tcp(
     }
     response_length = RT_TCP_HEADER_BYTES + (size_t)message_length;
     memcpy(response, header, sizeof(header));
-    result = rt_tcp_read_exact(socket_id, response + RT_TCP_HEADER_BYTES,
+    result = rt_tcp_read_exact(&stream, response + RT_TCP_HEADER_BYTES,
         (size_t)message_length, start, timeout_ticks);
     if (result != 0) goto cleanup;
 
@@ -167,8 +166,8 @@ int32_t asteroid_roughtime_query_tcp(
         maximum_radius_seconds, sample);
 
 cleanup:
-    if (socket_id != 0U) {
-        int32_t close_result = asteroid_stream_close(socket_id);
+    if (stream.id != 0U) {
+        int32_t close_result = asteroid_stream_close(&stream);
         if (result == 0 && close_result != 0) result = close_result;
     }
     OPENSSL_cleanse(nonce, sizeof(nonce));
