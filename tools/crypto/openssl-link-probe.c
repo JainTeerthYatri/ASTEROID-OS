@@ -32,6 +32,8 @@ int asteroid_openssl_link_probe(void) {
     unsigned char roughtime_packet[ASTEROID_ROUGHTIME_PACKET_BYTES] = {0};
     size_t roughtime_length = 0U;
     asteroid_roughtime_sample_t roughtime_sample = {0};
+    asteroid_roughtime_backoff_t roughtime_backoff = {0};
+    asteroid_roughtime_server_t roughtime_servers[3] = {{0}};
     asteroid_trusted_time_snapshot_t time_snapshot = {0};
     asteroid_trusted_time_now_t trusted_now;
     (void)asteroid_openssl_install_rand_method();
@@ -46,6 +48,8 @@ int asteroid_openssl_link_probe(void) {
         server_key, 60U, &roughtime_sample);
     (void)asteroid_roughtime_query_tcp(40000U, 0xC0000201U, 2002U,
         server_key, 1000U, 60U, &roughtime_sample);
+    (void)asteroid_roughtime_measurement_tcp(40000U, roughtime_servers,
+        3U, 1000U, 60U, &roughtime_backoff, &roughtime_sample);
     SSL_CTX *context = SSL_CTX_new(TLS_client_method());
     if (context == NULL) return 1;
 
