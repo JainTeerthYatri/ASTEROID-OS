@@ -1,7 +1,7 @@
 # Stage 4F.9.3 — Cryptographic Dependency Evaluation
 
 **Evaluation date:** 2026-12-06  
-**Status:** OpenSSL 3.5.10 LTS selected as the primary *porting candidate*. This is not yet an adopted runtime dependency and no TLS or certificate-verification feature is enabled.
+**Status:** OpenSSL 3.5.10 LTS remains the primary vetted runtime candidate. Static archives, selected freestanding dependency linking, and the initial Ring 3 OpenSSL/RAND/X.509/ML-KEM smoke path are implemented. TLS 1.3 and production certificate/time integration are not complete.
 
 ## Candidate decision
 
@@ -28,24 +28,28 @@ Source: https://www.wolfssl.com/download/
 
 ## Porting probe result
 
-The pinned 3.5.10 static-library build completed successfully in GitHub Actions. A link-only probe that references the intended TLS 1.3 client path, custom BIO callbacks, explicit certificate-verification time, RAND API, ML-KEM-768 and ML-DSA-65 also linked OpenSSL's internal archive dependencies.
+The pinned OpenSSL 3.5.10 static-library build completed successfully in GitHub Actions. The expanded freestanding link probe now includes:
+- TLS 1.3 client and custom BIO entry points;
+- explicit certificate verification time and X.509 APIs;
+- the ASTEROID kernel-backed RAND adapter;
+- ML-KEM-768 and ML-DSA-65 symbols;
+- the Roughtime v1 verifier and monotonic trusted-time snapshot helper.
 
-The selected link probe currently leaves 47 external runtime symbols unresolved. The remaining set is primarily:
-- basic allocation and memory/string functions;
-- ctype, errno, fortified-libc and conversion helpers exposed by the Linux host build;
-- monotonic/realtime clock and UTC conversion functions;
-- process identity and environment lookups;
-- directory/stat functions that will be unavailable to the in-memory certificate store.
+The selected link probe has **zero unresolved external symbols**. The complete static archives still expose **53 external symbols** in broader or unused code paths. These include libc allocation/string helpers, ctype/errno/conversion functions, clock and UTC conversion calls, process/environment lookups, and directory/stat/logging operations. The full-archive inventory is not the same as the dependency set pulled into the selected Ring 3 executable. The CI artifact 'asteroid-openssl-3.5.10-port-probe' contains 'archive-external-symbols.txt', 'link-probe-unresolved-symbols.txt', the runtime and adapter objects, and the pinned archives.
 
-The reduced build no longer requires POSIX socket or stdio symbols in the selected link probe. Directory operations will be stubbed to fail closed; certificates will be loaded from memory. The unresolved-symbol list is preserved in the CI artifact `asteroid-openssl-3.5.10-port-probe` as `link-probe-unresolved-symbols.txt`.
+A separate Ring 3 static ELF now links the selected OpenSSL objects with the ASTEROID runtime and kernel random adapter. The QEMU Boot Pipeline passed the initial 'OPENSSL_RING3_RUNTIME_OK' smoke marker on checkpoint 'e4b386014a'; the test exercises OpenSSL initialization, capability-gated kernel entropy, X.509 chain/SAN/expiry/revocation policy checks, and an ML-KEM-768 keygen/encapsulation/decapsulation round trip. The original 4 KiB user stack caused a QEMU page fault; the ELF loader now maps a bounded 64 KiB RW/NX stack with an unmapped guard page, and that Boot Pipeline passed.
 
-**Interpretation:** the OpenSSL candidate is buildable as static archives and its required TLS/PQC code paths can be selected by the linker. It is not yet freestanding or runnable in ASTEROID. The next task is a small ASTEROID C runtime and platform shim, followed by a Ring 3 link/run probe. Do not interpret this result as TLS functionality or cryptographic validation.
+The OpenSSL RAND integration currently uses the deprecated 'RAND_METHOD' compatibility interface ('RAND_set_rand_method') to route RAND requests directly to the kernel CSPRNG. This is an initial runtime bridge, not the final provider architecture. Before production adoption, the RAND bridge must be reviewed and migrated to a supported OpenSSL 3 provider/EVP_RAND integration if the library's provider-based operations do not consistently honor the compatibility method. No host entropy source is enabled and no external seed bytes are credited as entropy.
+
+The Roughtime v1 verifier and in-memory monotonic snapshot helper are compiled and linked in the expanded port probe. Their full positive/negative QEMU fixture suite is still being validated. No network transport, three-server/two-pass consensus, persistent anti-rollback, TLS 1.3 client integration, or authenticated-time-to-X.509 production path is claimed.
+
+**Interpretation:** the selected OpenSSL/TLS/PQC/RAND/Roughtime/time-snapshot code paths can be linked into the freestanding Ring 3 runtime, and the initial crypto smoke tests execute in QEMU. This is not yet a complete native OpenSSL port, general-purpose POSIX runtime, TLS implementation, or production trusted-time service.
 
 ## ASTEROID-specific porting constraints
 
 The current user-space layer is a freestanding syscall wrapper environment, not a POSIX system. It does not yet provide a complete C runtime, allocator, standard file descriptors, POSIX sockets, an OS entropy syscall, or authenticated UTC.
 
-The OpenSSL build probe therefore disables facilities that must not be silently mapped to Linux host services:
+The OpenSSL static-library build still uses the linux-x86_64 Configure target as a source/build feasibility target; it is not a native ASTEROID Configure target. The selected code is separately compiled/linked into the freestanding Ring 3 ELF. The OpenSSL build probe disables facilities that must not be silently mapped to Linux host services:
 
 - static libraries only; no shared objects or dynamically loaded providers;
 - no threads, async engine, DSO, socket BIO, stdio BIO, or POSIX file I/O;
@@ -54,11 +58,11 @@ The OpenSSL build probe therefore disables facilities that must not be silently 
 - custom BIO over the ASTEROID stream ABI;
 - explicit authenticated UTC passed to certificate verification; RTC, PIT ticks, unauthenticated NTP/DNS/DHCP and host wall-clock time are not trust anchors.
 
-The first probe compiles static `libcrypto` and `libssl` for the x86-64 build environment and inventories unresolved external symbols. A successful host-target compile is only a build-feasibility result; it does not prove the libraries can run in Ring 3 or that their platform dependencies have been safely replaced.
+The probe compiles static libcrypto and libssl for the x86-64 build environment, inventories full-archive external symbols, and separately relocatably links the selected freestanding adapter/code paths. The successful selected-path link and QEMU smoke test do not prove every OpenSSL feature is portable or that all 53 full-archive external symbols are safely implemented.
 
 ## Entropy and time policy
 
-The kernel currently has a fail-closed RDSEED-seeded ChaCha generator. It is not independently reviewed or FIPS validated. A Ring 3 random-byte syscall and a reviewed seed-source adapter are prerequisites. Do not claim OpenSSL is seeded merely because the kernel generator reports ready; test syscall failure, reseed failure, and provider initialization failure explicitly.
+The kernel currently has a fail-closed RDSEED-seeded ChaCha generator. It is not independently reviewed or FIPS validated. A capability-gated Ring 3 random-byte syscall is implemented and QEMU-tested, including denial and no-RDSEED failure. The initial OpenSSL RAND bridge routes requests to that syscall and the Ring 3 smoke passes; its deprecated compatibility API must be reviewed/migrated before production. Do not claim FIPS validation or independent cryptographic review.
 
 Trusted UTC remains separate from monotonic timer ticks. Certificate verification must fail closed if the authenticated time statement is absent, expired, replayed, rolled back, or outside its stated uncertainty bounds.
 
@@ -79,12 +83,12 @@ The OpenSSL downloads page currently lists a 3.5.9 FIPS validation entry; that d
 
 ## Next implementation order
 
-1. Complete the OpenSSL 3.5.10 static build and unresolved-symbol probe.
-2. Add a capability-gated Ring 3 random-byte syscall backed by the existing kernel CSPRNG; test failure and concurrency paths.
-3. Add only the minimal freestanding runtime and ASTEROID platform adapters required by the measured unresolved-symbol list.
-4. Implement authenticated time statement verification and rollback/replay protection.
-5. Add memory-backed certificate loading and strict X.509 policy tests.
-6. Only after these gates, integrate TLS 1.3 over the custom stream BIO and test hybrid ML-KEM key exchange interoperability.
-7. Keep ML-DSA certificate authentication as a separately tested authentication/interoperability gate.
+1. Complete QEMU validation of the Roughtime v1 positive/negative response fixture and monotonic snapshot tests.
+2. Implement Roughtime UDP/TCP transport, pinned server-list provisioning, and the RFC multi-server/two-pass consistency policy.
+3. Define protected or reboot-fresh anti-rollback policy; do not claim persistence until storage integrity is established.
+4. Connect authenticated time and uncertainty bounds to X.509 chain/hostname/validity/revocation verification.
+5. Replace or formally approve the deprecated RAND_METHOD bridge with a supported OpenSSL 3 provider/EVP_RAND design.
+6. Integrate TLS 1.3 over the ASTEROID Ring 3 TCP custom BIO and verify a real handshake in QEMU.
+7. Treat ML-KEM as an initial smoke-tested primitive only; complete wire interoperability and TLS hybrid group validation. Keep ML-DSA certificate authentication as a separate later gate.
 
 No cryptographic primitive, TLS protocol, KEM, signature scheme, KDF, or AEAD is to be implemented from scratch in the kernel.
