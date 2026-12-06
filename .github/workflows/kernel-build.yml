@@ -320,7 +320,7 @@ jobs:
 
             set +e
             timeout 10s qemu-system-x86_64 \
-              -machine pc -cpu qemu64,-apic -m 512M -cdrom "$iso" -boot d \
+              -machine pc -cpu qemu64,+rdseed,-apic -m 512M -cdrom "$iso" -boot d \
               -netdev user,id=net0 -device e1000,netdev=net0 \
               -drive "file=$disk,format=raw,if=ide,index=0" \
               -display none -serial "file:$log2" -monitor none \
@@ -343,7 +343,7 @@ jobs:
               nodisk_log="build/production-no-disk-serial.log"
               set +e
               timeout 10s qemu-system-x86_64 \
-                -machine pc -cpu qemu64,-apic -m 512M -cdrom "$iso" -boot d \
+                -machine pc -cpu qemu64,+rdseed,-apic -m 512M -cdrom "$iso" -boot d \
               -netdev user,id=net0 -device e1000,netdev=net0 \
                 -display none -serial "file:$nodisk_log" -monitor none \
                 -no-reboot -no-shutdown \
