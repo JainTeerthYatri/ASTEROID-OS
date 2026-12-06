@@ -230,7 +230,7 @@ jobs:
             qemu_status=$?
             set -e
             cat "$log"
-            grep -q "ASTEROID OS: CSPRNG_BOOT_ENTROPY_READY" "$log"
+            grep -q "ASTEROID OS: RNG_BOOT_SEED_READY" "$log"
             grep -q "ASTEROID OS: GDT_INIT_OK" "$log"
             grep -q "ASTEROID OS: TSS_LOAD_OK" "$log"
             grep -q "ASTEROID OS: IDT_INIT_OK" "$log"
@@ -298,7 +298,7 @@ jobs:
             grep -q "ASTEROID OS: E1000_LIFECYCLE_RESTART_OK" "$log"
             grep -q "ASTEROID OS: VFS_ELF_EXECUTION_OK" "$log"
             if [ "$label" = "production" ]; then
-              grep -q "ASTEROID OS: CSPRNG_BOOT_ENTROPY_READY" "$log"
+              grep -q "ASTEROID OS: RNG_BOOT_SEED_READY" "$log"
               grep -q "ASTEROID OS: FRAMEBUFFER_SELF_TEST_OK" "$log"
               grep -q "ASTEROID OS: COMPOSITOR_POINTER_ROUTING_OK" "$log"
               grep -q "ASTEROID OS: GRAPHICS_MATH_SELF_TEST_OK" "$log"
@@ -333,7 +333,7 @@ jobs:
               echo "$label reboot QEMU exited unexpectedly with status $reboot_status"
               exit 1
             fi
-            grep -q "ASTEROID OS: CSPRNG_BOOT_ENTROPY_READY" "$log2"
+            grep -q "ASTEROID OS: RNG_BOOT_SEED_READY" "$log2"
             grep -q "$expected" "$log2"
             grep -q "ASTEROID OS: PERSISTFS_REBOOT_READ_OK" "$log2"
             grep -q "ASTEROID OS: PERSISTFS_VFS_INTEGRATION_OK" "$log"
@@ -355,7 +355,7 @@ jobs:
                 echo "No-disk QEMU boot exited unexpectedly with status $nodisk_status"
                 exit 1
               fi
-              grep -q "ASTEROID OS: CSPRNG_BOOT_ENTROPY_READY" "$nodisk_log"
+              grep -q "ASTEROID OS: RNG_BOOT_SEED_READY" "$nodisk_log"
               grep -q "ASTEROID OS: USER_SHELL_PERSISTENT_STORAGE_UNAVAILABLE_OK" "$nodisk_log"
               grep -q "ASTEROID OS: E1000_DRIVER_INIT_OK" "$nodisk_log"
               grep -q "ASTEROID OS: E1000_TX_SELF_TEST_OK" "$nodisk_log"
@@ -368,6 +368,27 @@ jobs:
           build_iso_and_test production build/asteroid-kernel.elf "ASTEROID OS: BOOT_OK"
           build_iso_and_test divide build-divide/asteroid-kernel.elf "ASTEROID OS: TEST_DIVIDE_EXCEPTION_OK"
           build_iso_and_test invalid build-invalid/asteroid-kernel.elf "ASTEROID OS: TEST_INVALID_OPCODE_EXCEPTION_OK"
+
+          no_rdseed_log="build/production-no-rdseed-serial.log"
+          set +e
+          timeout 10s qemu-system-x86_64 \
+            -machine pc -cpu qemu64,-rdseed,-apic -m 512M \
+            -cdrom build/asteroid-production.iso -boot d \
+            -netdev user,id=net0 -device e1000,netdev=net0 \
+            -display none -serial "file:$no_rdseed_log" -monitor none \
+            -no-reboot -no-shutdown \
+            -d int,cpu_reset,guest_errors -D "build/production-no-rdseed-qemu-trace.log"
+          no_rdseed_status=$?
+          set -e
+          cat "$no_rdseed_log"
+          if [ "$no_rdseed_status" -ne 124 ] && [ "$no_rdseed_status" -ne 0 ]; then
+            echo "No-RDSEED QEMU boot exited unexpectedly with status $no_rdseed_status"
+            exit 1
+          fi
+          grep -q "ASTEROID OS: RNG_BOOT_SEED_UNAVAILABLE" "$no_rdseed_log"
+          grep -q "ASTEROID OS: TCP_RANDOM_FAIL_CLOSED_OK" "$no_rdseed_log"
+          grep -q "ASTEROID OS: QEMU_E1000_ARP_UDP_DNS_FLOW_OK" "$no_rdseed_log"
+          grep -q "ASTEROID OS: BOOT_OK" "$no_rdseed_log"
 
       - name: Upload kernels, ISOs, and serial logs
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
@@ -391,6 +412,8 @@ jobs:
             build/production-reboot-qemu-trace.log
             build/divide-reboot-qemu-trace.log
             build/invalid-reboot-qemu-trace.log
+            build/production-no-rdseed-serial.log
+            build/production-no-rdseed-qemu-trace.log
             build/*-persistent.img
             build/initramfs.tar
             rootfs/bin/fs-smoke.elf

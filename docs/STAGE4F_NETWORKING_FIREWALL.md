@@ -108,7 +108,7 @@ Stage 4F is complete only when the selected protocol scope is integrated end-to-
 
 ## Stage 4F.9 decision
 
-Secure transport is intentionally not implemented in the kernel. The architecture decision and prerequisites are recorded in `STAGE4F9_SECURE_TRANSPORT_DECISION.md`. Do not call ASTEROID's current networking quantum-safe or secure against active network attackers.
+Secure transport is intentionally not implemented in the kernel. The boot PRNG now fails closed when RDSEED is unavailable; the QEMU pipeline verifies both the seeded and no-RDSEED paths, including TCP socket refusal when random seeding is unavailable. The PRNG is not independently reviewed and is not a TLS-ready user-space entropy service. The architecture decision and prerequisites are recorded in `STAGE4F9_SECURE_TRANSPORT_DECISION.md`. Do not call ASTEROID's current networking quantum-safe or secure against active network attackers.
 
 ## Stage 4F.10 live QEMU packet-flow check
 

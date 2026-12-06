@@ -345,6 +345,11 @@ int main(void) {
         0x1020304050607080ULL, 0x1122334455667788ULL,
         0x8877665544332211ULL, 0xA5A5C3C35A5A3C3CULL
     };
+    assert(!asteroid_random_init(NULL, 0U));
+    assert(!asteroid_tcp_listen_process(42U, 8080U));
+    uint32_t unavailable_socket = 0U;
+    assert(asteroid_tcp_connect_process(42U, 50000U, 0x0A000202U, 80U,
+                                        &unavailable_socket) == -19);
     assert(asteroid_random_init(seed, 4U));
     test_peer_window_and_data_on_final_ack();
     test_handshake_data_and_close();

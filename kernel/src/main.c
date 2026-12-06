@@ -573,9 +573,9 @@ void kmain(void) {
         entropy_request.response->values != NULL &&
         asteroid_random_init_boot(entropy_request.response->values,
                                   entropy_request.response->value_count)) {
-        asteroid_serial_write("ASTEROID OS: CSPRNG_BOOT_ENTROPY_READY\r\n");
+        asteroid_serial_write("ASTEROID OS: RNG_BOOT_SEED_READY\r\n");
     } else {
-        asteroid_serial_write("ASTEROID OS: CSPRNG_BOOT_ENTROPY_UNAVAILABLE\r\n");
+        asteroid_serial_write("ASTEROID OS: RNG_BOOT_SEED_UNAVAILABLE\r\n");
     }
 
     asteroid_gdt_init();
@@ -2156,7 +2156,18 @@ void kmain(void) {
         asteroid_serial_write("ASTEROID OS: QEMU_E1000_ARP_UDP_DNS_FLOW_OK\r\n");
     }
 
-    if (e1000_driver_available) {
+    if (e1000_driver_available && !asteroid_random_is_ready()) {
+        uint32_t unavailable_socket = 0U;
+        if (asteroid_tcp_listen_process(2U, 65000U) ||
+            asteroid_tcp_connect_process(2U, 65001U, 0x0A000203U, 53U,
+                                         &unavailable_socket) != -19) {
+            asteroid_serial_write("ASTEROID OS: TCP_RANDOM_FAIL_CLOSED_FAILED\r\n");
+            halt_forever();
+        }
+        asteroid_serial_write("ASTEROID OS: TCP_RANDOM_FAIL_CLOSED_OK\r\n");
+    }
+
+    if (e1000_driver_available && asteroid_random_is_ready()) {
     /* Exercise the authorized Ring 3 TCP listener and UDP bind/send path with a temporary,
        explicit ARP egress rule. The default-deny policy is restored after. */
     static const uint8_t network_capability_allow_program[] = {

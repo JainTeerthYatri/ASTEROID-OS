@@ -32,7 +32,7 @@ Trying to bypass these prerequisites by adding custom cryptographic code to the 
 
 ## Required implementation sequence
 
-1. Independently review and harden the existing kernel random generator: document RDSEED trust assumptions, add robust entropy-source health/reseed policy, test failure paths, and preserve fail-closed behavior with no fallback to timestamps or predictable counters.
+1. Independently review and harden the existing kernel random generator: document RDSEED trust assumptions, add robust entropy-source health/reseed policy, test failure paths (including the QEMU no-RDSEED boot), and preserve fail-closed behavior with no fallback to timestamps or predictable counters.
 2. Complete the user-space runtime and streaming socket ABI needed by a TLS implementation.
 3. Add trusted time and certificate/trust-store handling, including hostname and chain validation.
 4. Port a maintained TLS library as a user-space component; evaluate OpenSSL 3.5.x and the hybrid `X25519MLKEM768` TLS 1.3 group as the initial candidate.
