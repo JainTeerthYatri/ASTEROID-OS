@@ -665,6 +665,7 @@ int nanosleep(const struct timespec *request, struct timespec *remaining) {
 /* Wall-clock time is deliberately unavailable until the authenticated
    trusted-time service is initialized. RTC and host time are never trusted. */
 int gettimeofday(struct timeval *value, void *timezone_value) {
+    (void)value;
     (void)timezone_value;
     asteroid_errno_value = EAGAIN;
     return -1;
