@@ -1,10 +1,20 @@
 #include <asteroid/udp.h>
 
 typedef struct {
+    bool used;
+    asteroid_udp_user_datagram_t datagram;
+} udp_queued_datagram_t;
+
+typedef struct {
     bool active;
+    bool user_owned;
     uint16_t port;
+    uint32_t owner_pid;
     asteroid_udp_receive_fn receive;
     void *context;
+    uint8_t queue_head;
+    uint8_t queue_count;
+    udp_queued_datagram_t queue[ASTEROID_UDP_USER_QUEUE_DEPTH];
 } udp_endpoint_t;
 
 static udp_endpoint_t endpoints[ASTEROID_UDP_ENDPOINT_CAPACITY];
@@ -69,6 +79,7 @@ bool asteroid_udp_bind(uint16_t port, asteroid_udp_receive_fn receive,
             free_slot = i;
     }
     if (free_slot == ASTEROID_UDP_ENDPOINT_CAPACITY) return false;
+    endpoints[free_slot] = (udp_endpoint_t){0};
     endpoints[free_slot].active = true;
     endpoints[free_slot].port = port;
     endpoints[free_slot].receive = receive;
@@ -96,13 +107,92 @@ bool asteroid_udp_deliver(const uint8_t source_ipv4[4],
                       ((uint32_t)source_ipv4[1] << 16) |
                       ((uint32_t)source_ipv4[2] << 8) | source_ipv4[3];
     for (uint32_t i = 0; i < ASTEROID_UDP_ENDPOINT_CAPACITY; ++i) {
-        if (endpoints[i].active &&
-            endpoints[i].port == destination_port) {
-            asteroid_udp_receive_fn callback = endpoints[i].receive;
-            void *context = endpoints[i].context;
-            callback(source, source_port, payload, payload_length, context);
+        udp_endpoint_t *endpoint = &endpoints[i];
+        if (!endpoint->active || endpoint->port != destination_port) continue;
+        if (endpoint->user_owned) {
+            if (payload_length > ASTEROID_UDP_USER_PAYLOAD_MAX ||
+                endpoint->queue_count >= ASTEROID_UDP_USER_QUEUE_DEPTH)
+                return false;
+            uint32_t slot = (endpoint->queue_head + endpoint->queue_count) %
+                            ASTEROID_UDP_USER_QUEUE_DEPTH;
+            asteroid_udp_user_datagram_t *d = &endpoint->queue[slot].datagram;
+            d->source_ipv4 = source;
+            d->source_port = source_port;
+            d->payload_length = (uint16_t)payload_length;
+            for (uint32_t j = 0; j < payload_length; ++j) d->payload[j] = payload[j];
+            endpoint->queue[slot].used = true;
+            ++endpoint->queue_count;
+            return true;
+        }
+        asteroid_udp_receive_fn callback = endpoint->receive;
+        void *context = endpoint->context;
+        if (callback == 0) return false;
+        callback(source, source_port, payload, payload_length, context);
+        return true;
+    }
+    return false;
+}
+
+bool asteroid_udp_bind_process(uint32_t pid, uint16_t port) {
+    if (pid <= 1U || port == 0U) return false;
+    uint32_t free_slot = ASTEROID_UDP_ENDPOINT_CAPACITY;
+    for (uint32_t i = 0; i < ASTEROID_UDP_ENDPOINT_CAPACITY; ++i) {
+        if (endpoints[i].active && endpoints[i].port == port) return false;
+        if (!endpoints[i].active && free_slot == ASTEROID_UDP_ENDPOINT_CAPACITY)
+            free_slot = i;
+    }
+    if (free_slot == ASTEROID_UDP_ENDPOINT_CAPACITY) return false;
+    endpoints[free_slot] = (udp_endpoint_t){
+        .active = true, .user_owned = true, .port = port, .owner_pid = pid
+    };
+    return true;
+}
+
+bool asteroid_udp_unbind_process(uint32_t pid, uint16_t port) {
+    if (pid <= 1U || port == 0U) return false;
+    for (uint32_t i = 0; i < ASTEROID_UDP_ENDPOINT_CAPACITY; ++i) {
+        if (endpoints[i].active && endpoints[i].user_owned &&
+            endpoints[i].owner_pid == pid && endpoints[i].port == port) {
+            endpoints[i] = (udp_endpoint_t){0};
             return true;
         }
     }
     return false;
+}
+
+void asteroid_udp_close_process(uint32_t pid) {
+    if (pid <= 1U) return;
+    for (uint32_t i = 0; i < ASTEROID_UDP_ENDPOINT_CAPACITY; ++i)
+        if (endpoints[i].active && endpoints[i].user_owned &&
+            endpoints[i].owner_pid == pid)
+            endpoints[i] = (udp_endpoint_t){0};
+}
+
+bool asteroid_udp_process_owns_port(uint32_t pid, uint16_t port) {
+    if (pid <= 1U || port == 0U) return false;
+    for (uint32_t i = 0; i < ASTEROID_UDP_ENDPOINT_CAPACITY; ++i)
+        if (endpoints[i].active && endpoints[i].user_owned &&
+            endpoints[i].owner_pid == pid && endpoints[i].port == port)
+            return true;
+    return false;
+}
+
+int32_t asteroid_udp_receive_process(uint32_t pid,
+                                     asteroid_udp_user_datagram_t *datagram) {
+    if (pid <= 1U || datagram == 0) return -9;
+    for (uint32_t i = 0; i < ASTEROID_UDP_ENDPOINT_CAPACITY; ++i) {
+        udp_endpoint_t *endpoint = &endpoints[i];
+        if (!endpoint->active || !endpoint->user_owned ||
+            endpoint->owner_pid != pid) continue;
+        if (endpoint->queue_count == 0U) return -11;
+        udp_queued_datagram_t *queued = &endpoint->queue[endpoint->queue_head];
+        if (!queued->used) return -5;
+        *datagram = queued->datagram;
+        *queued = (udp_queued_datagram_t){0};
+        endpoint->queue_head = (uint8_t)((endpoint->queue_head + 1U) %
+                                         ASTEROID_UDP_USER_QUEUE_DEPTH);
+        --endpoint->queue_count;
+        return 0;
+    }
+    return -9;
 }

@@ -18,9 +18,12 @@ enum {
     ASTEROID_CAP_FILESYSTEM_READ = 1U << 2,
     ASTEROID_CAP_FILESYSTEM_WRITE = 1U << 3,
     ASTEROID_CAP_FILESYSTEM_DELETE = 1U << 4,
-    ASTEROID_CAP_PROCESS_WAIT = 1U << 5
+    ASTEROID_CAP_PROCESS_WAIT = 1U << 5,
+    ASTEROID_CAP_NETWORK_BIND = 1U << 6,
+    ASTEROID_CAP_NETWORK_SEND = 1U << 7,
+    ASTEROID_CAP_NETWORK_RECEIVE = 1U << 8
 };
-#define ASTEROID_CAP_ALL ((asteroid_capability_mask_t)((1U << 6) - 1U))
+#define ASTEROID_CAP_ALL ((asteroid_capability_mask_t)((1U << 9) - 1U))
 typedef struct { asteroid_pid_t pid; asteroid_pid_t parent_pid; asteroid_process_state_t state; int32_t exit_code; char name[ASTEROID_PROCESS_NAME_MAX]; } asteroid_process_info_t;
 bool asteroid_process_init(void);
 /* Only the kernel bootstrap context (PID 1) can grant rights to READY tasks. */

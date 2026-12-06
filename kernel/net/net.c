@@ -242,6 +242,79 @@ static bool dispatch_ipv4(const uint8_t *frame,
     return false;
 }
 
+static uint32_t checksum_add_bytes(uint32_t sum, const uint8_t *data,
+                                   uint32_t length) {
+    uint32_t i = 0U;
+    for (; i + 1U < length; i += 2U) {
+        sum += ((uint32_t)data[i] << 8) | data[i + 1U];
+        sum = (sum & 0xFFFFU) + (sum >> 16);
+    }
+    if (i < length) sum += (uint32_t)data[i] << 8;
+    return (sum & 0xFFFFU) + (sum >> 16);
+}
+
+static bool send_arp_request(const uint8_t destination_ip[4]) {
+    uint8_t frame[42] = {0};
+    for (uint32_t i = 0; i < 6U; ++i) {
+        frame[i] = 0xFFU;
+        frame[6U+i] = local_mac[i];
+    }
+    write_be16(frame + 12U, ASTEROID_NET_ETHERTYPE_ARP);
+    uint8_t *arp = frame + 14U;
+    write_be16(arp, 1U);
+    write_be16(arp + 2U, 0x0800U);
+    arp[4] = 6U; arp[5] = 4U;
+    write_be16(arp + 6U, 1U);
+    for (uint32_t i = 0; i < 6U; ++i) arp[8U+i] = local_mac[i];
+    for (uint32_t i = 0; i < 4U; ++i) {
+        arp[14U+i] = local_ipv4[i];
+        arp[24U+i] = destination_ip[i];
+    }
+    return asteroid_net_send(frame, sizeof(frame)) == 0;
+}
+
+int32_t asteroid_net_udp_send(uint16_t source_port, uint32_t destination_ipv4,
+                              uint16_t destination_port,
+                              const uint8_t *payload, uint32_t payload_length) {
+    if (!network_configured || source_port == 0U || destination_port == 0U ||
+        destination_ipv4 == 0U ||
+        (payload_length != 0U && payload == 0) ||
+        payload_length > ASTEROID_NET_FRAME_MAX - 14U - IPV4_HEADER_SIZE - UDP_HEADER_SIZE)
+        return -22;
+    uint8_t destination_ip[4] = {
+        (uint8_t)(destination_ipv4 >> 24), (uint8_t)(destination_ipv4 >> 16),
+        (uint8_t)(destination_ipv4 >> 8), (uint8_t)destination_ipv4
+    };
+    for (uint32_t i = 0; i < 4U; ++i)
+        if ((destination_ip[i] & local_netmask[i]) !=
+            (local_ipv4[i] & local_netmask[i])) return -101;
+    uint8_t destination_mac[6];
+    if (!cache_lookup(destination_ip, destination_mac)) {
+        (void)send_arp_request(destination_ip);
+        return -11;
+    }
+    uint16_t udp_length = (uint16_t)(UDP_HEADER_SIZE + payload_length);
+    uint8_t segment[ASTEROID_NET_FRAME_MAX - 14U - IPV4_HEADER_SIZE];
+    write_be16(segment, source_port);
+    write_be16(segment + 2U, destination_port);
+    write_be16(segment + 4U, udp_length);
+    segment[6] = 0U; segment[7] = 0U;
+    for (uint32_t i = 0; i < payload_length; ++i)
+        segment[UDP_HEADER_SIZE+i] = payload[i];
+    uint32_t sum = 0U;
+    sum = checksum_add_bytes(sum, local_ipv4, 4U);
+    sum = checksum_add_bytes(sum, destination_ip, 4U);
+    sum += 17U + udp_length;
+    sum = checksum_add_bytes(sum, segment, udp_length);
+    sum = (sum & 0xFFFFU) + (sum >> 16);
+    sum = (sum & 0xFFFFU) + (sum >> 16);
+    uint16_t udp_checksum = (uint16_t)~sum;
+    if (udp_checksum == 0U) udp_checksum = 0xFFFFU;
+    write_be16(segment + 6U, udp_checksum);
+    return send_ipv4_packet(destination_mac, destination_ip, 17U,
+                            segment, udp_length) ? 0 : -13;
+}
+
 uint32_t asteroid_net_poll(void) {
     uint32_t processed = 0U;
     for (uint32_t budget = 0; budget < ASTEROID_NET_POLL_BUDGET; ++budget) {

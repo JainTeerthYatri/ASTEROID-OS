@@ -44,6 +44,13 @@ uint32_t asteroid_net_poll(void);
 /* Sends a complete Ethernet frame only after ASTEROID egress policy allows it. */
 int asteroid_net_send(const uint8_t *frame, uint32_t length);
 
+/* Sends one IPv4 UDP datagram. Returns -11 after emitting ARP when the
+   neighbor is not cached, -101 when outside the configured subnet, and
+   -13 when policy/device transmission rejects the packet. */
+int32_t asteroid_net_udp_send(uint16_t source_port, uint32_t destination_ipv4,
+                              uint16_t destination_port,
+                              const uint8_t *payload, uint32_t payload_length);
+
 void asteroid_net_get_stats(asteroid_net_stats_t *stats);
 
 #endif

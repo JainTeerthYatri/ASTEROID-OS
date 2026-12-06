@@ -15,7 +15,10 @@ typedef enum {
     ASTEROID_SYS_CAT = 7,
     ASTEROID_SYS_WRITEFILE = 8,
     ASTEROID_SYS_DELETEFILE = 9,
-    ASTEROID_SYS_COUNT = 10
+    ASTEROID_SYS_UDP_BIND = 10,
+    ASTEROID_SYS_UDP_SEND = 11,
+    ASTEROID_SYS_UDP_RECV = 12,
+    ASTEROID_SYS_COUNT = 13
 } asteroid_syscall_number_t;
 void asteroid_syscall_init(void);
 void asteroid_syscall_dispatch(void *interrupt_frame);

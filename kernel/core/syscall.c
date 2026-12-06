@@ -9,6 +9,8 @@
 #include <asteroid/heap.h>
 #include <asteroid/persistfs.h>
 #include <asteroid/user_range.h>
+#include <asteroid/net.h>
+#include <asteroid/udp.h>
 
 struct asteroid_interrupt_frame {
     uint64_t r15, r14, r13, r12, r11, r10, r9, r8;
@@ -184,6 +186,63 @@ void asteroid_syscall_dispatch(void *raw_frame) {
                 break;
             }
             frame->rax = asteroid_vfs_delete(path) ? 0U : (uint64_t)(int64_t)-2;
+            break;
+        }
+        case ASTEROID_SYS_UDP_BIND: {
+            if (!from_user) { frame->rax = (uint64_t)(int64_t)-1; break; }
+            asteroid_pid_t pid = asteroid_process_current_pid();
+            if (!asteroid_process_has_capability(pid, ASTEROID_CAP_NETWORK_BIND)) {
+                frame->rax = (uint64_t)(int64_t)-13; break;
+            }
+            if (frame->rdi == 0U || frame->rdi > 65535U) {
+                frame->rax = (uint64_t)(int64_t)-22; break;
+            }
+            frame->rax = asteroid_udp_bind_process(pid, (uint16_t)frame->rdi)
+                ? 0U : (uint64_t)(int64_t)-98;
+            break;
+        }
+        case ASTEROID_SYS_UDP_SEND: {
+            if (!from_user) { frame->rax = (uint64_t)(int64_t)-1; break; }
+            asteroid_pid_t pid = asteroid_process_current_pid();
+            if (!asteroid_process_has_capability(pid, ASTEROID_CAP_NETWORK_SEND)) {
+                frame->rax = (uint64_t)(int64_t)-13; break;
+            }
+            if (frame->rdi > UINT32_MAX || frame->rsi == 0U ||
+                frame->rsi > 65535U || frame->rdx == 0U ||
+                frame->rdx > 65535U || frame->r8 > ASTEROID_UDP_USER_PAYLOAD_MAX) {
+                frame->rax = (uint64_t)(int64_t)-22; break;
+            }
+            if (!asteroid_udp_process_owns_port(pid, (uint16_t)frame->rsi)) {
+                frame->rax = (uint64_t)(int64_t)-13; break;
+            }
+            uint8_t payload[ASTEROID_UDP_USER_PAYLOAD_MAX];
+            size_t length = (size_t)frame->r8;
+            if (length != 0U &&
+                !asteroid_process_copy_from_user(payload, (uintptr_t)frame->r10, length)) {
+                frame->rax = (uint64_t)(int64_t)-14; break;
+            }
+            int32_t result = asteroid_net_udp_send((uint16_t)frame->rsi,
+                (uint32_t)frame->rdi, (uint16_t)frame->rdx, payload,
+                (uint32_t)length);
+            frame->rax = (uint64_t)(int64_t)result;
+            break;
+        }
+        case ASTEROID_SYS_UDP_RECV: {
+            if (!from_user) { frame->rax = (uint64_t)(int64_t)-1; break; }
+            asteroid_pid_t pid = asteroid_process_current_pid();
+            if (!asteroid_process_has_capability(pid, ASTEROID_CAP_NETWORK_RECEIVE)) {
+                frame->rax = (uint64_t)(int64_t)-13; break;
+            }
+            if (!asteroid_process_user_buffer_writable((uintptr_t)frame->rdi,
+                    sizeof(asteroid_udp_user_datagram_t))) {
+                frame->rax = (uint64_t)(int64_t)-14; break;
+            }
+            asteroid_udp_user_datagram_t datagram;
+            int32_t result = asteroid_udp_receive_process(pid, &datagram);
+            if (result == 0 &&
+                !asteroid_process_copy_to_user((uintptr_t)frame->rdi,
+                    &datagram, sizeof(datagram))) result = -14;
+            frame->rax = (uint64_t)(int64_t)result;
             break;
         }
         case ASTEROID_SYS_EXIT:
