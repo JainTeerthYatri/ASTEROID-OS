@@ -362,7 +362,13 @@ void asteroid_syscall_dispatch(void *raw_frame) {
         case ASTEROID_SYS_TCP_CLOSE: {
             if (!from_user) { frame->rax = (uint64_t)(int64_t)-1; break; }
             asteroid_pid_t pid = asteroid_process_current_pid();
-            if (!asteroid_process_has_capability(pid, ASTEROID_CAP_NETWORK_BIND)) {
+            /* Closing an owned TCP socket must also be possible for a
+               send-only or receive-only client. The stack verifies socket
+               ownership by PID, so this does not grant access to other
+               processes' connections. */
+            if (!asteroid_process_has_capability(pid, ASTEROID_CAP_NETWORK_BIND) &&
+                !asteroid_process_has_capability(pid, ASTEROID_CAP_NETWORK_SEND) &&
+                !asteroid_process_has_capability(pid, ASTEROID_CAP_NETWORK_RECEIVE)) {
                 frame->rax = (uint64_t)(int64_t)-13; break;
             }
             if (frame->rdi > UINT32_MAX) {
