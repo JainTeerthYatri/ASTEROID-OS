@@ -147,7 +147,7 @@ fail:
     return 0;
 }
 
-void _start(void) {
+void asteroid_main(void) {
     if (OPENSSL_init_crypto(OPENSSL_INIT_NO_LOAD_CONFIG, NULL) != 1)
         asteroid_exit(1);
 
