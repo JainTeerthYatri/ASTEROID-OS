@@ -337,6 +337,30 @@ int32_t asteroid_tcp_accept_process(uint32_t pid, uint16_t port,
     return -11;
 }
 
+uint32_t asteroid_tcp_status_process(uint32_t pid, uint32_t socket_id) {
+    tcp_connection_t *c = find_socket(pid, socket_id, 0);
+    if (c == 0) return (uint32_t)(int32_t)-9;
+    uint32_t status = 0U;
+    if (c->state == TCP_STATE_ESTABLISHED ||
+        c->state == TCP_STATE_CLOSE_WAIT ||
+        c->state == TCP_STATE_FIN_WAIT_1 ||
+        c->state == TCP_STATE_FIN_WAIT_2 ||
+        c->state == TCP_STATE_LAST_ACK ||
+        c->state == TCP_STATE_TIME_WAIT)
+        status |= 0x01U; /* connected / handshake completed */
+    if (c->receive_length != 0U) status |= 0x02U; /* readable */
+    if (c->state == TCP_STATE_ESTABLISHED && !c->pending &&
+        c->remote_window != 0U)
+        status |= 0x04U; /* writable without blocking */
+    if (c->state == TCP_STATE_CLOSE_WAIT ||
+        c->state == TCP_STATE_FIN_WAIT_1 ||
+        c->state == TCP_STATE_FIN_WAIT_2 ||
+        c->state == TCP_STATE_LAST_ACK ||
+        c->state == TCP_STATE_TIME_WAIT)
+        status |= 0x08U; /* peer sent FIN or local close is in progress */
+    return status;
+}
+
 int32_t asteroid_tcp_send_process(uint32_t pid, uint32_t socket_id,
                                   const uint8_t *payload, uint32_t length) {
     tcp_connection_t *c = find_socket(pid, socket_id, 0);
