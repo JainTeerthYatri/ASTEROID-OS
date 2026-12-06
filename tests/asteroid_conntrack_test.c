@@ -18,6 +18,7 @@ static asteroid_firewall_packet_info_t packet(
         .tcp_flags = flags,
         .tcp_sequence = seq,
         .tcp_acknowledgement = ack,
+        .tcp_window = 4096U,
         .now_ticks = now
     };
     return p;
@@ -70,10 +71,23 @@ static void test_tcp_handshake_and_teardown(void) {
     asteroid_firewall_packet_info_t data = packet(
         6U, 0x0A000001U, 0x0A000002U, 443U, 40000U, 0x018U,
         701U, 101U, 13U);
+    data.tcp_payload_length = 4U;
     assert(asteroid_conntrack_process(ASTEROID_FIREWALL_INGRESS,
         &data, false) == ASTEROID_CONNTRACK_ALLOW);
-
+    assert(asteroid_conntrack_process(ASTEROID_FIREWALL_INGRESS,
+        &data, false) == ASTEROID_CONNTRACK_ALLOW);
+    data.tcp_payload_length = 0U;
+    data.tcp_sequence = 705U;
+    data.tcp_flags = 0x010U;
+    data.tcp_acknowledgement = 5101U;
+    assert(asteroid_conntrack_process(ASTEROID_FIREWALL_INGRESS,
+        &data, false) == ASTEROID_CONNTRACK_DROP);
+    data.tcp_acknowledgement = 101U;
+    data.tcp_sequence = 5705U;
     data.tcp_flags = 0x004U;
+    assert(asteroid_conntrack_process(ASTEROID_FIREWALL_INGRESS,
+        &data, false) == ASTEROID_CONNTRACK_DROP);
+    data.tcp_sequence = 705U;
     assert(asteroid_conntrack_process(ASTEROID_FIREWALL_INGRESS,
         &data, false) == ASTEROID_CONNTRACK_ALLOW);
     assert(asteroid_conntrack_count() == 0U);

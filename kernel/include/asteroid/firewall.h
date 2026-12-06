@@ -31,6 +31,8 @@ typedef struct {
     uint16_t tcp_flags;
     uint32_t tcp_sequence;
     uint32_t tcp_acknowledgement;
+    uint32_t tcp_payload_length;
+    uint16_t tcp_window;
     uint64_t now_ticks;
 } asteroid_firewall_packet_info_t;
 

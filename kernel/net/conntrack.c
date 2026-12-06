@@ -30,6 +30,10 @@ typedef struct {
     uint8_t fin_mask;
     uint32_t client_sequence;
     uint32_t server_sequence;
+    uint32_t client_next_sequence;
+    uint32_t server_next_sequence;
+    uint16_t client_window;
+    uint16_t server_window;
     uint64_t expires_at;
 } connection_entry_t;
 
@@ -93,9 +97,33 @@ static connection_entry_t *allocate_entry(void) {
     return 0;
 }
 
-static bool tcp_initial_syn(uint16_t flags) {
+static bool tcp_initial_syn(const asteroid_firewall_packet_info_t *packet) {
+    uint16_t flags = packet->tcp_flags;
     return (flags & TCP_SYN) != 0U &&
-           (flags & (TCP_ACK | TCP_FIN | TCP_RST)) == 0U;
+           (flags & (TCP_ACK | TCP_FIN | TCP_RST)) == 0U &&
+           packet->tcp_payload_length == 0U;
+}
+
+static bool tcp_sequence_in_window(uint32_t sequence, uint32_t expected,
+                                   uint16_t window, uint32_t payload_length,
+                                   bool fin) {
+    uint32_t span = payload_length + (fin ? 1U : 0U);
+    uint32_t ahead = sequence - expected;
+    if (ahead == 0U) return true;
+    if (ahead < 0x80000000U) return ahead <= window;
+    uint32_t behind = expected - sequence;
+    return behind <= window && span <= behind;
+}
+
+static bool tcp_ack_in_window(uint32_t acknowledgement, uint32_t expected,
+                              uint16_t window) {
+    return (uint32_t)(expected - acknowledgement) <= window;
+}
+
+static void tcp_advance_sequence(uint32_t *expected, uint32_t sequence,
+                                 uint32_t payload_length, bool fin) {
+    if (sequence == *expected)
+        *expected += payload_length + (fin ? 1U : 0U);
 }
 
 static asteroid_conntrack_result_t process_tcp(
@@ -106,10 +134,11 @@ static asteroid_conntrack_result_t process_tcp(
     connection_entry_t *entry = find_entry(direction, packet, &forward);
     uint64_t now = packet->now_ticks;
     uint16_t flags = packet->tcp_flags;
+    bool fin = (flags & TCP_FIN) != 0U;
 
     if (entry == 0) {
         if (!policy_allow) return ASTEROID_CONNTRACK_NOT_TRACKED;
-        if (!tcp_initial_syn(flags)) return ASTEROID_CONNTRACK_DROP;
+        if (!tcp_initial_syn(packet)) return ASTEROID_CONNTRACK_DROP;
         entry = allocate_entry();
         if (entry == 0) return ASTEROID_CONNTRACK_DROP;
         *entry = (connection_entry_t){
@@ -121,6 +150,8 @@ static asteroid_conntrack_result_t process_tcp(
             .destination_port = packet->destination_port,
             .protocol = 6U,
             .client_sequence = packet->tcp_sequence,
+            .client_next_sequence = packet->tcp_sequence + 1U,
+            .client_window = packet->tcp_window,
             .expires_at = deadline(now, TCP_HANDSHAKE_TIMEOUT_TICKS)
         };
         return ASTEROID_CONNTRACK_ALLOW;
@@ -128,17 +159,21 @@ static asteroid_conntrack_result_t process_tcp(
 
     switch (entry->state) {
         case ENTRY_TCP_SYN_SENT:
-            if (forward && tcp_initial_syn(flags) &&
+            if (forward && tcp_initial_syn(packet) &&
                 packet->tcp_sequence == entry->client_sequence) {
+                entry->client_window = packet->tcp_window;
                 entry->expires_at = deadline(now, TCP_HANDSHAKE_TIMEOUT_TICKS);
                 return ASTEROID_CONNTRACK_ALLOW;
             }
             if (!forward && (flags & (TCP_SYN | TCP_ACK)) ==
                             (TCP_SYN | TCP_ACK) &&
                 (flags & (TCP_FIN | TCP_RST)) == 0U &&
+                packet->tcp_payload_length == 0U &&
                 packet->tcp_acknowledgement ==
-                    entry->client_sequence + 1U) {
+                    entry->client_next_sequence) {
                 entry->server_sequence = packet->tcp_sequence;
+                entry->server_next_sequence = packet->tcp_sequence + 1U;
+                entry->server_window = packet->tcp_window;
                 entry->state = ENTRY_TCP_SYN_RECEIVED;
                 entry->expires_at = deadline(now, TCP_HANDSHAKE_TIMEOUT_TICKS);
                 return ASTEROID_CONNTRACK_ALLOW;
@@ -148,51 +183,76 @@ static asteroid_conntrack_result_t process_tcp(
         case ENTRY_TCP_SYN_RECEIVED:
             if (!forward && (flags & (TCP_SYN | TCP_ACK)) ==
                             (TCP_SYN | TCP_ACK) &&
+                (flags & (TCP_FIN | TCP_RST)) == 0U &&
+                packet->tcp_payload_length == 0U &&
                 packet->tcp_sequence == entry->server_sequence &&
                 packet->tcp_acknowledgement ==
-                    entry->client_sequence + 1U) {
+                    entry->client_next_sequence) {
+                entry->server_window = packet->tcp_window;
                 entry->expires_at = deadline(now, TCP_HANDSHAKE_TIMEOUT_TICKS);
                 return ASTEROID_CONNTRACK_ALLOW;
             }
             if (forward && (flags & TCP_ACK) != 0U &&
                 (flags & (TCP_SYN | TCP_FIN | TCP_RST)) == 0U &&
-                packet->tcp_sequence == entry->client_sequence + 1U &&
+                packet->tcp_sequence == entry->client_next_sequence &&
                 packet->tcp_acknowledgement ==
-                    entry->server_sequence + 1U) {
+                    entry->server_next_sequence) {
                 entry->state = ENTRY_TCP_ESTABLISHED;
+                entry->client_window = packet->tcp_window;
                 entry->expires_at = deadline(now,
                     TCP_ESTABLISHED_TIMEOUT_TICKS);
-                return ASTEROID_CONNTRACK_ALLOW;
+                /* Continue so a legal third-handshake ACK may carry data. */
+            } else {
+                return ASTEROID_CONNTRACK_DROP;
             }
-            return ASTEROID_CONNTRACK_DROP;
+            /* fall through */
 
         case ENTRY_TCP_ESTABLISHED:
+        case ENTRY_TCP_CLOSING: {
+            if ((flags & TCP_SYN) != 0U) return ASTEROID_CONNTRACK_DROP;
+            uint32_t *expected_sequence = forward
+                ? &entry->client_next_sequence : &entry->server_next_sequence;
+            uint32_t other_expected = forward
+                ? entry->server_next_sequence : entry->client_next_sequence;
+            uint16_t receive_window = forward
+                ? entry->server_window : entry->client_window;
+            uint16_t ack_window = forward
+                ? entry->client_window : entry->server_window;
+
             if ((flags & TCP_RST) != 0U) {
+                if (!tcp_sequence_in_window(packet->tcp_sequence,
+                        *expected_sequence, receive_window, 0U, false) ||
+                    ((flags & TCP_ACK) != 0U &&
+                     !tcp_ack_in_window(packet->tcp_acknowledgement,
+                                        other_expected, ack_window)))
+                    return ASTEROID_CONNTRACK_DROP;
                 clear_entry(entry);
                 return ASTEROID_CONNTRACK_ALLOW;
             }
-            if ((flags & TCP_SYN) != 0U) return ASTEROID_CONNTRACK_DROP;
-            if ((flags & TCP_FIN) != 0U) {
+            if ((flags & TCP_ACK) == 0U ||
+                !tcp_sequence_in_window(packet->tcp_sequence,
+                    *expected_sequence, receive_window,
+                    packet->tcp_payload_length, fin) ||
+                !tcp_ack_in_window(packet->tcp_acknowledgement,
+                                   other_expected, ack_window))
+                return ASTEROID_CONNTRACK_DROP;
+
+            if (forward) entry->client_window = packet->tcp_window;
+            else entry->server_window = packet->tcp_window;
+            tcp_advance_sequence(expected_sequence, packet->tcp_sequence,
+                                 packet->tcp_payload_length, fin);
+            if (fin) {
                 entry->state = ENTRY_TCP_CLOSING;
                 entry->fin_mask |= forward ? 1U : 2U;
                 entry->expires_at = deadline(now, TCP_CLOSING_TIMEOUT_TICKS);
             } else {
                 entry->expires_at = deadline(now,
-                    TCP_ESTABLISHED_TIMEOUT_TICKS);
+                    entry->state == ENTRY_TCP_CLOSING
+                        ? TCP_CLOSING_TIMEOUT_TICKS
+                        : TCP_ESTABLISHED_TIMEOUT_TICKS);
             }
             return ASTEROID_CONNTRACK_ALLOW;
-
-        case ENTRY_TCP_CLOSING:
-            if ((flags & TCP_RST) != 0U) {
-                clear_entry(entry);
-                return ASTEROID_CONNTRACK_ALLOW;
-            }
-            if ((flags & (TCP_ACK | TCP_FIN)) == 0U ||
-                (flags & TCP_SYN) != 0U) return ASTEROID_CONNTRACK_DROP;
-            if ((flags & TCP_FIN) != 0U)
-                entry->fin_mask |= forward ? 1U : 2U;
-            entry->expires_at = deadline(now, TCP_CLOSING_TIMEOUT_TICKS);
-            return ASTEROID_CONNTRACK_ALLOW;
+        }
 
         default:
             clear_entry(entry);

@@ -435,6 +435,8 @@ uint32_t asteroid_net_poll(void) {
                         info.tcp_flags = tcp.flags;
                         info.tcp_sequence = tcp.sequence;
                         info.tcp_acknowledgement = tcp.acknowledgement;
+                        info.tcp_payload_length = tcp.payload_length;
+                        info.tcp_window = tcp.window;
                         increment_saturating(&statistics.tcp_valid);
                     } else {
                         increment_saturating(&statistics.malformed_transport);
@@ -552,6 +554,8 @@ int asteroid_net_send(const uint8_t *frame, uint32_t length) {
             info.tcp_flags = tcp.flags;
             info.tcp_sequence = tcp.sequence;
             info.tcp_acknowledgement = tcp.acknowledgement;
+            info.tcp_payload_length = tcp.payload_length;
+            info.tcp_window = tcp.window;
         }
         increment_saturating(&statistics.ipv4_valid);
     }
