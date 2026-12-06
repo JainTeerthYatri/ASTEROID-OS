@@ -2153,6 +2153,38 @@ void kmain(void) {
     asteroid_serial_write("ASTEROID OS: NETBUF_POOL_INIT_OK\r\n");
     asteroid_serial_write("ASTEROID OS: NETWORK_FIREWALL_DEFAULT_DENY_OK\r\n");
 
+    if (asteroid_random_is_ready()) {
+        const char *stream_argv[] = {"stream-smoke", NULL};
+        const char *stream_envp[] = {"ASTEROID_STREAM_ABI=1", NULL};
+        asteroid_pid_t stream_pid = asteroid_process_create_elf_from_vfs(
+            "stream-abi-smoke", "/bin/stream-smoke.elf",
+            stream_argv, stream_envp);
+        if (stream_pid < 2U ||
+            !asteroid_process_grant_capabilities(stream_pid,
+                ASTEROID_CAP_NETWORK_BIND | ASTEROID_CAP_NETWORK_RECEIVE)) {
+            asteroid_serial_write("ASTEROID OS: STREAM_ABI_TEST_CREATE_FAILED\r\n");
+            halt_forever();
+        }
+        asteroid_process_info_t stream_info;
+        uint64_t stream_deadline = asteroid_timer_ticks() + 300U;
+        __asm__ volatile("sti" : : : "memory");
+        while (asteroid_timer_ticks() < stream_deadline) {
+            if (asteroid_process_get_info(stream_pid, &stream_info) &&
+                stream_info.state == ASTEROID_PROCESS_EXITED) break;
+            __asm__ volatile("hlt" : : : "memory");
+        }
+        __asm__ volatile("cli" : : : "memory");
+        int32_t stream_status = -999;
+        if (asteroid_process_wait(stream_pid, &stream_status) != 0 ||
+            stream_status != 0) {
+            asteroid_serial_write("ASTEROID OS: STREAM_ABI_RING3_EXECUTION_FAILED\r\n");
+            halt_forever();
+        }
+        asteroid_serial_write("ASTEROID OS: STREAM_ABI_RING3_EXECUTION_OK\r\n");
+    } else {
+        asteroid_serial_write("ASTEROID OS: STREAM_ABI_RING3_TEST_SKIPPED_NO_ENTROPY\r\n");
+    }
+
     if (e1000_driver_available) {
         if (!qemu_network_dns_self_test()) {
             asteroid_serial_write("ASTEROID OS: QEMU_E1000_DNS_FLOW_FAILED\r\n");
