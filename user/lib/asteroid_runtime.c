@@ -222,7 +222,7 @@ void *realloc(void *pointer, size_t size) {
 }
 
 int posix_memalign(void **result, size_t alignment, size_t size) {
-    if (result == NULL || alignment < sizeof(void *) ||
+    if (alignment < sizeof(void *) ||
         (alignment & (alignment - 1U)) != 0U ||
         alignment % sizeof(void *) != 0U) return EINVAL;
     if (alignment > SIZE_MAX - sizeof(void *) ||
@@ -282,7 +282,6 @@ void *memchr(const void *memory, int value, size_t length) {
 
 size_t strlen(const char *text) {
     size_t length = 0U;
-    if (text == NULL) return 0U;
     while (text[length] != '\0') ++length;
     return length;
 }
@@ -593,7 +592,7 @@ static void qsort_sift_down(uint8_t *base, size_t root, size_t count,
 
 void qsort(void *base, size_t count, size_t size,
            int (*compare)(const void *, const void *)) {
-    if (base == NULL || compare == NULL || size == 0U || count < 2U ||
+    if (size == 0U || count < 2U ||
         count > SIZE_MAX / size) return;
     uint8_t *bytes = (uint8_t *)base;
     for (size_t start = count / 2U; start != 0U; --start)
@@ -628,11 +627,11 @@ void abort(void) {
 }
 
 int clock_gettime(clockid_t clock_id, struct timespec *value) {
-    if (value == NULL || (clock_id != CLOCK_MONOTONIC
+    if (clock_id != CLOCK_MONOTONIC
 #ifdef CLOCK_MONOTONIC_RAW
         && clock_id != CLOCK_MONOTONIC_RAW
 #endif
-        )) { asteroid_errno_value = EINVAL; return -1; }
+        ) { asteroid_errno_value = EINVAL; return -1; }
     int64_t ticks = syscall0(ASTEROID_SYS_TICKS);
     if (ticks < 0) { asteroid_errno_value = EIO; return -1; }
     value->tv_sec = (time_t)((uint64_t)ticks / ASTEROID_RUNTIME_TICKS_PER_SECOND);
@@ -661,7 +660,6 @@ int nanosleep(const struct timespec *request, struct timespec *remaining) {
    trusted-time service is initialized. RTC and host time are never trusted. */
 int gettimeofday(struct timeval *value, void *timezone_value) {
     (void)timezone_value;
-    if (value == NULL) { asteroid_errno_value = EINVAL; return -1; }
     asteroid_errno_value = EAGAIN;
     return -1;
 }
