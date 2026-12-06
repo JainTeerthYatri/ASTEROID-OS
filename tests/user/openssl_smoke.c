@@ -1,5 +1,6 @@
 #include <asteroid/random.h>
 #include <asteroid/openssl_rand.h>
+#include <asteroid/roughtime.h>
 #include <asteroid/syscall.h>
 #include <openssl/crypto.h>
 #include <openssl/evp.h>
@@ -109,6 +110,33 @@ cleanup:
     return ok;
 }
 
+static int roughtime_request_tests(void) {
+    unsigned char nonce[ASTEROID_ROUGHTIME_NONCE_BYTES];
+    unsigned char server_key[ASTEROID_ROUGHTIME_PUBLIC_KEY_BYTES];
+    unsigned char request[ASTEROID_ROUGHTIME_PACKET_BYTES];
+    asteroid_roughtime_sample_t sample;
+    size_t request_length = 0U;
+    memset(server_key, 0x42, sizeof(server_key));
+    if (asteroid_random_bytes(nonce, sizeof(nonce)) != 0 ||
+        asteroid_roughtime_build_request(nonce, server_key, request,
+            sizeof(request), &request_length) != 0 ||
+        request_length != ASTEROID_ROUGHTIME_PACKET_BYTES ||
+        memcmp(request, "ROUGHTIM", 8U) != 0)
+        return 0;
+
+    /* A request is not a response; malformed/truncated input must fail closed. */
+    if (asteroid_roughtime_verify_response(request, request_length,
+            request, request_length, nonce, server_key, 60U, &sample) != -74)
+        return 0;
+    if (asteroid_roughtime_verify_response(request, request_length - 1U,
+            request, request_length - 1U, nonce, server_key, 60U, &sample) != -22)
+        return 0;
+    OPENSSL_cleanse(nonce, sizeof(nonce));
+    OPENSSL_cleanse(server_key, sizeof(server_key));
+    OPENSSL_cleanse(request, sizeof(request));
+    return 1;
+}
+
 static int certificate_policy_tests(void) {
     const unsigned char *root_cursor = ASTEROID_TEST_ROOT_DER;
     const unsigned char *leaf_cursor = ASTEROID_TEST_LEAF_DER;
@@ -178,6 +206,7 @@ void asteroid_main(void) {
 
     if (!certificate_policy_tests()) asteroid_exit(6);
     if (!mlkem_round_trip()) asteroid_exit(7);
+    if (!roughtime_request_tests()) asteroid_exit(8);
 
     asteroid_exit(0);
 }
