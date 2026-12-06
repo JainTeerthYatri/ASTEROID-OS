@@ -52,6 +52,7 @@ The development branch now contains an initial, deliberately bounded user-mode A
 - `user/include/asteroid/stream.h` defines the initial stream handle and API.
 - `user/lib/stream.c` implements listen, accept, connect, send, receive, and close wrappers over the existing kernel TCP syscalls.
 - The API validates null handles, zero ports, zero/oversized transfers, and clears a handle only after a successful close.
+- TCP close now accepts a process holding bind, send, or receive capability; the TCP stack still checks that the socket belongs to the calling PID, allowing outbound-only clients to release their own sockets without granting cross-process access.
 - `tests/user/stream_abi_compile.c` and a CI compile gate check that both the runtime and a representative user program compile as freestanding x86-64 objects with warnings treated as errors.
 
 The API intentionally exposes the existing TCP implementation's current contract: it is nonblocking, has a 512-byte maximum transfer, and active connect can return `-11` while ARP resolution is pending. The caller retries after network progress. No blocking wait, poll/select, descriptor table, general-purpose C runtime, allocator, dynamic linker, TLS, or certificate service is claimed.
