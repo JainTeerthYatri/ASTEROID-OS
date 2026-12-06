@@ -14,6 +14,8 @@
 
 #define ARP_CACHE_CAPACITY 16U
 #define ARP_CACHE_TTL_TICKS 3000U
+#define ARP_PENDING_CAPACITY 16U
+#define ARP_PENDING_TTL_TICKS 500U
 #define IPV4_HEADER_SIZE 20U
 #define UDP_HEADER_SIZE 8U
 
@@ -24,8 +26,15 @@ typedef struct {
     uint64_t expires;
 } arp_cache_entry_t;
 
+typedef struct {
+    bool valid;
+    uint32_t address;
+    uint64_t expires;
+} arp_pending_entry_t;
+
 static asteroid_net_stats_t statistics;
 static arp_cache_entry_t arp_cache[ARP_CACHE_CAPACITY];
+static arp_pending_entry_t arp_pending[ARP_PENDING_CAPACITY];
 static uint8_t local_mac[6];
 static uint8_t local_ipv4[4];
 static uint8_t local_netmask[4];
@@ -72,23 +81,88 @@ static uint16_t checksum(const uint8_t *data, uint32_t length) {
     return (uint16_t)~sum;
 }
 
-static bool cache_update(const uint8_t address[4], const uint8_t mac[6]) {
-    uint32_t ip = ipv4_to_u32(address);
-    if (ip == 0U || !mac_is_unicast(mac)) return false;
+static void expire_pending_arp(uint64_t now) {
+    for (uint32_t i = 0; i < ARP_PENDING_CAPACITY; ++i)
+        if (arp_pending[i].valid && arp_pending[i].expires <= now)
+            arp_pending[i] = (arp_pending_entry_t){0};
+}
+
+static bool pending_arp_record(uint32_t address) {
+    uint64_t now = asteroid_timer_ticks();
+    expire_pending_arp(now);
+    uint32_t free_slot = ARP_PENDING_CAPACITY;
+    for (uint32_t i = 0; i < ARP_PENDING_CAPACITY; ++i) {
+        if (arp_pending[i].valid && arp_pending[i].address == address) {
+            arp_pending[i].expires = now + ARP_PENDING_TTL_TICKS;
+            return true;
+        }
+        if (!arp_pending[i].valid && free_slot == ARP_PENDING_CAPACITY)
+            free_slot = i;
+    }
+    if (free_slot == ARP_PENDING_CAPACITY) return false;
+    arp_pending[free_slot] = (arp_pending_entry_t){
+        .valid = true, .address = address,
+        .expires = now + ARP_PENDING_TTL_TICKS
+    };
+    return true;
+}
+
+static void pending_arp_remove(uint32_t address) {
+    for (uint32_t i = 0; i < ARP_PENDING_CAPACITY; ++i)
+        if (arp_pending[i].valid && arp_pending[i].address == address)
+            arp_pending[i] = (arp_pending_entry_t){0};
+}
+
+static bool pending_arp_consume(uint32_t address) {
+    uint64_t now = asteroid_timer_ticks();
+    expire_pending_arp(now);
+    for (uint32_t i = 0; i < ARP_PENDING_CAPACITY; ++i) {
+        if (arp_pending[i].valid && arp_pending[i].address == address) {
+            arp_pending[i] = (arp_pending_entry_t){0};
+            return true;
+        }
+    }
+    return false;
+}
+
+static bool mac_equal(const uint8_t a[6], const uint8_t b[6]) {
+    uint8_t difference = 0U;
+    for (uint32_t i = 0; i < 6U; ++i)
+        difference |= (uint8_t)(a[i] ^ b[i]);
+    return difference == 0U;
+}
+
+static bool cache_observe_arp_request(const asteroid_arp_packet_t *request) {
+    if (request == 0 || request->operation != 1U) return false;
+    uint32_t ip = ipv4_to_u32(request->sender_protocol);
+    if (ip == 0U) return true; /* ARP probe has no sender mapping to learn. */
+    uint64_t now = asteroid_timer_ticks();
+    for (uint32_t i = 0; i < ARP_CACHE_CAPACITY; ++i) {
+        if (!arp_cache[i].valid || arp_cache[i].address != ip ||
+            arp_cache[i].expires <= now) continue;
+        if (!mac_equal(arp_cache[i].mac, request->sender_hardware)) {
+            increment_saturating(&statistics.arp_conflicts);
+            return false;
+        }
+    }
+    /* Requests are not trusted as evidence for populating the ARP cache. */
+    return true;
+}
+
+static bool cache_update_from_arp_reply(const asteroid_arp_packet_t *reply) {
+    if (reply == 0 || reply->operation != 2U ||
+        !ipv4_equal(reply->target_protocol, local_ipv4) ||
+        !mac_equal(reply->target_hardware, local_mac)) return false;
+    uint32_t ip = ipv4_to_u32(reply->sender_protocol);
+    if (ip == 0U || !mac_is_unicast(reply->sender_hardware)) return false;
     uint32_t slot = ARP_CACHE_CAPACITY;
     uint64_t now = asteroid_timer_ticks();
     for (uint32_t i = 0; i < ARP_CACHE_CAPACITY; ++i) {
         if (arp_cache[i].valid && arp_cache[i].address == ip) {
-            if (arp_cache[i].expires > now) {
-                uint8_t difference = 0U;
-                for (uint32_t j = 0; j < 6U; ++j)
-                    difference |= (uint8_t)(arp_cache[i].mac[j] ^ mac[j]);
-                if (difference != 0U) {
-                    increment_saturating(&statistics.arp_conflicts);
-                    return false;
-                }
-                arp_cache[i].expires = now + ARP_CACHE_TTL_TICKS;
-                return true;
+            if (arp_cache[i].expires > now &&
+                !mac_equal(arp_cache[i].mac, reply->sender_hardware)) {
+                increment_saturating(&statistics.arp_conflicts);
+                return false;
             }
             slot = i;
             break;
@@ -97,13 +171,17 @@ static bool cache_update(const uint8_t address[4], const uint8_t mac[6]) {
             (!arp_cache[i].valid || arp_cache[i].expires <= now)) slot = i;
     }
     if (slot == ARP_CACHE_CAPACITY) return false;
+    if (!pending_arp_consume(ip)) {
+        increment_saturating(&statistics.arp_unsolicited);
+        return false;
+    }
     arp_cache[slot].valid = true;
     arp_cache[slot].address = ip;
-    for (uint32_t i = 0; i < 6U; ++i) arp_cache[slot].mac[i] = mac[i];
+    for (uint32_t i = 0; i < 6U; ++i)
+        arp_cache[slot].mac[i] = reply->sender_hardware[i];
     arp_cache[slot].expires = now + ARP_CACHE_TTL_TICKS;
     return true;
 }
-
 bool asteroid_net_arp_lookup(const uint8_t address[4], uint8_t mac[6]) {
     uint32_t ip = ipv4_to_u32(address);
     uint64_t now = asteroid_timer_ticks();
@@ -136,6 +214,8 @@ bool asteroid_net_init(const uint8_t mac[6], const uint8_t ipv4[4],
     if (!asteroid_net_guard_configure_ipv4(ipv4, netmask)) return false;
     for (uint32_t i = 0; i < ARP_CACHE_CAPACITY; ++i)
         arp_cache[i] = (arp_cache_entry_t){0};
+    for (uint32_t i = 0; i < ARP_PENDING_CAPACITY; ++i)
+        arp_pending[i] = (arp_pending_entry_t){0};
     network_configured = true;
     return true;
 }
@@ -270,6 +350,8 @@ static uint32_t checksum_add_bytes(uint32_t sum, const uint8_t *data,
 }
 
 static bool send_arp_request(const uint8_t destination_ip[4]) {
+    uint32_t address = ipv4_to_u32(destination_ip);
+    if (!pending_arp_record(address)) return false;
     uint8_t frame[42] = {0};
     for (uint32_t i = 0; i < 6U; ++i) {
         frame[i] = 0xFFU;
@@ -286,9 +368,10 @@ static bool send_arp_request(const uint8_t destination_ip[4]) {
         arp[14U+i] = local_ipv4[i];
         arp[24U+i] = destination_ip[i];
     }
-    return asteroid_net_send(frame, sizeof(frame)) == 0;
+    if (asteroid_net_send(frame, sizeof(frame)) == 0) return true;
+    pending_arp_remove(address);
+    return false;
 }
-
 int32_t asteroid_net_udp_send(uint16_t source_port, uint32_t destination_ipv4,
                               uint16_t destination_port,
                               const uint8_t *payload, uint32_t payload_length) {
@@ -464,15 +547,16 @@ uint32_t asteroid_net_poll(void) {
         bool dispatched = false;
         if (parsed.ether_type == ASTEROID_NET_ETHERTYPE_ARP) {
             if (arp.operation == 2U) {
-                dispatched = cache_update(arp.sender_protocol, arp.sender_hardware);
+                dispatched = cache_update_from_arp_reply(&arp);
             } else if (arp.operation == 1U) {
-                if (ipv4_to_u32(arp.sender_protocol) != 0U)
-                    (void)cache_update(arp.sender_protocol, arp.sender_hardware);
-                if (network_configured &&
-                    ipv4_equal(arp.target_protocol, local_ipv4))
+                if (!cache_observe_arp_request(&arp)) {
+                    dispatched = false;
+                } else if (network_configured &&
+                    ipv4_equal(arp.target_protocol, local_ipv4)) {
                     dispatched = send_arp_reply(&arp);
-                else
+                } else {
                     dispatched = true;
+                }
             }
         } else if (parsed.ether_type == ASTEROID_NET_ETHERTYPE_IPV4) {
             dispatched = dispatch_ipv4(frame, &parsed);

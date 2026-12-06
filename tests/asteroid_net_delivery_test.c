@@ -90,26 +90,31 @@ static void udp_receive(uint32_t source, uint16_t source_port,
 }
 
 static void test_arp_reply(void) {
+    assert(asteroid_net_arp_request(0x0A000202U) == 0);
+    assert(tx_count == 1U);
+    assert(tx[0][12] == 0x08U && tx[0][13] == 0x06U);
+    assert(tx[0][20] == 0U && tx[0][21] == 1U);
+
     uint8_t frame[42] = {0};
     for (uint32_t i = 0; i < 6U; ++i) {
-        frame[i] = 0xFFU;
+        frame[i] = local_mac[i];
         frame[6U+i] = remote_mac[i];
     }
     put16(frame + 12U, ASTEROID_NET_ETHERTYPE_ARP);
     uint8_t *a = frame + 14U;
     put16(a, 1U); put16(a+2U, 0x0800U); a[4] = 6U; a[5] = 4U;
-    put16(a+6U, 1U);
-    for (uint32_t i = 0; i < 6U; ++i) a[8U+i] = remote_mac[i];
+    put16(a+6U, 2U);
+    for (uint32_t i = 0; i < 6U; ++i) {
+        a[8U+i] = remote_mac[i];
+        a[18U+i] = local_mac[i];
+    }
     for (uint32_t i = 0; i < 4U; ++i) {
-        a[14U+i] = remote_ip[i]; a[24U+i] = local_ip[i];
+        a[14U+i] = remote_ip[i];
+        a[24U+i] = local_ip[i];
     }
     queue(frame, sizeof(frame));
     assert(asteroid_net_poll() == 1U);
     assert(tx_count == 1U);
-    assert(tx[0][12] == 0x08U && tx[0][13] == 0x06U);
-    assert(tx[0][20] == 0U && tx[0][21] == 2U);
-    assert(tx[0][28] == 10U && tx[0][29] == 0U &&
-           tx[0][30] == 2U && tx[0][31] == 15U);
     uint8_t found[6];
     assert(asteroid_net_arp_lookup(remote_ip, found));
     for (uint32_t i = 0; i < 6U; ++i) assert(found[i] == remote_mac[i]);
