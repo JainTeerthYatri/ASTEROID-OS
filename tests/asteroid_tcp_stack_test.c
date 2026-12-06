@@ -134,6 +134,8 @@ static void test_handshake_data_and_close(void) {
     assert(asteroid_tcp_accept_process(43U, 8080U, &socket) == -9);
     assert(asteroid_tcp_accept_process(42U, 8080U, &socket) == 0);
     assert(socket != 0U);
+    assert(asteroid_tcp_status_process(42U, socket) == 0x05);
+    assert(asteroid_tcp_status_process(43U, socket) == -9);
     assert(asteroid_tcp_accept_process(42U, 8080U, &socket) == -11);
 
     const uint8_t inbound[3] = {'a','b','c'};
@@ -142,12 +144,14 @@ static void test_handshake_data_and_close(void) {
     assert(transmitted_count == 2U);
     validate_transmitted(1U, ASTEROID_TCP_FLAG_ACK,
                          server_isn + 1U, 104U);
+    assert(asteroid_tcp_status_process(42U, socket) == 0x07);
     uint8_t receive_buffer[8] = {0};
     assert(asteroid_tcp_receive_process(43U, socket, receive_buffer, 8U) == -9);
     assert(asteroid_tcp_receive_process(42U, socket, receive_buffer, 8U) == 3);
     assert(receive_buffer[0] == 'a' && receive_buffer[1] == 'b' &&
            receive_buffer[2] == 'c');
     assert(transmitted_count == 3U); /* receive-window update ACK */
+    assert(asteroid_tcp_status_process(42U, socket) == 0x05);
     validate_transmitted(2U, ASTEROID_TCP_FLAG_ACK, server_isn + 1U, 104U);
     assert(asteroid_tcp_receive_process(42U, socket, receive_buffer, 8U) == -11);
 
@@ -168,6 +172,7 @@ static void test_handshake_data_and_close(void) {
     assert(asteroid_tcp_receive_process(42U, socket, receive_buffer, 8U) == -11);
 
     assert(asteroid_tcp_close_process_socket(42U, socket) == 0);
+    assert(asteroid_tcp_status_process(42U, socket) == 0x09);
     assert(transmitted_count == 6U);
     validate_transmitted(5U, ASTEROID_TCP_FLAG_FIN | ASTEROID_TCP_FLAG_ACK,
                          server_isn + 4U, 104U);
@@ -285,6 +290,7 @@ static void test_connection_capacity_and_rst(void) {
     input(0x0A000202U, 43000U, 8080U, 501U, isn + 1U,
           ASTEROID_TCP_FLAG_RST, 0, 0U);
     assert(asteroid_tcp_connection_count() == 0U);
+    assert(asteroid_tcp_status_process(42U, socket) == -9);
     assert(asteroid_tcp_send_process(42U, socket, (const uint8_t *)"x", 1U) == -9);
 
     asteroid_tcp_stack_init();
