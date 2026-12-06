@@ -11,6 +11,7 @@ static uint8_t transmitted[64][600];
 static uint32_t transmitted_length[64];
 static uint32_t transmitted_count;
 static uint32_t arp_requests;
+static uint16_t peer_window = ASTEROID_TCP_BUFFER_MAX;
 
 uint64_t asteroid_timer_ticks(void) { return now_ticks; }
 
@@ -75,6 +76,7 @@ static void make_packet(asteroid_ipv4_packet_t *ip,
         .sequence = sequence,
         .acknowledgement = acknowledgement,
         .flags = flags,
+        .window = peer_window,
         .header_length = 20U,
         .payload_length = length
     };
@@ -141,12 +143,14 @@ static void test_handshake_data_and_close(void) {
     assert(asteroid_tcp_receive_process(42U, socket, receive_buffer, 8U) == 3);
     assert(receive_buffer[0] == 'a' && receive_buffer[1] == 'b' &&
            receive_buffer[2] == 'c');
+    assert(transmitted_count == 3U); /* receive-window update ACK */
+    validate_transmitted(2U, ASTEROID_TCP_FLAG_ACK, server_isn + 1U, 104U);
     assert(asteroid_tcp_receive_process(42U, socket, receive_buffer, 8U) == -11);
 
     const uint8_t outbound[3] = {'x','y','z'};
     assert(asteroid_tcp_send_process(42U, socket, outbound, 3U) == 3);
-    assert(transmitted_count == 3U);
-    validate_transmitted(2U, ASTEROID_TCP_FLAG_ACK | ASTEROID_TCP_FLAG_PSH,
+    assert(transmitted_count == 4U);
+    validate_transmitted(3U, ASTEROID_TCP_FLAG_ACK | ASTEROID_TCP_FLAG_PSH,
                          server_isn + 1U, 104U);
     assert(asteroid_tcp_send_process(42U, socket, outbound, 3U) == -11);
     input(0x0A000202U, 40000U, 8080U, 104U, server_isn + 4U,
@@ -154,21 +158,21 @@ static void test_handshake_data_and_close(void) {
 
     input(0x0A000202U, 40000U, 8080U, 200U, server_isn + 4U,
           ASTEROID_TCP_FLAG_ACK | ASTEROID_TCP_FLAG_PSH, inbound, 3U);
-    assert(transmitted_count == 4U);
-    validate_transmitted(3U, ASTEROID_TCP_FLAG_ACK,
+    assert(transmitted_count == 5U);
+    validate_transmitted(4U, ASTEROID_TCP_FLAG_ACK,
                          server_isn + 4U, 104U);
     assert(asteroid_tcp_receive_process(42U, socket, receive_buffer, 8U) == -11);
 
     assert(asteroid_tcp_close_process_socket(42U, socket) == 0);
-    assert(transmitted_count == 5U);
-    validate_transmitted(4U, ASTEROID_TCP_FLAG_FIN | ASTEROID_TCP_FLAG_ACK,
+    assert(transmitted_count == 6U);
+    validate_transmitted(5U, ASTEROID_TCP_FLAG_FIN | ASTEROID_TCP_FLAG_ACK,
                          server_isn + 4U, 104U);
     input(0x0A000202U, 40000U, 8080U, 104U, server_isn + 5U,
           ASTEROID_TCP_FLAG_ACK, 0, 0U);
     input(0x0A000202U, 40000U, 8080U, 104U, server_isn + 5U,
           ASTEROID_TCP_FLAG_FIN | ASTEROID_TCP_FLAG_ACK, 0, 0U);
-    assert(transmitted_count == 6U);
-    validate_transmitted(5U, ASTEROID_TCP_FLAG_ACK,
+    assert(transmitted_count == 7U);
+    validate_transmitted(6U, ASTEROID_TCP_FLAG_ACK,
                          server_isn + 5U, 105U);
     now_ticks += 6000U;
     asteroid_tcp_stack_tick();
@@ -294,7 +298,47 @@ static void test_connection_capacity_and_rst(void) {
     asteroid_tcp_close_process(43U);
 }
 
+static void test_peer_window_and_data_on_final_ack(void) {
+    asteroid_tcp_stack_init();
+    transmitted_count = 0U;
+    peer_window = ASTEROID_TCP_BUFFER_MAX;
+    assert(asteroid_tcp_listen_process(42U, 8082U));
+    input(0x0A000202U, 40002U, 8082U, 700U, 0U,
+          ASTEROID_TCP_FLAG_SYN, 0, 0U);
+    uint32_t server_isn = read32(transmitted[0] + 4U);
+    const uint8_t first = 'q';
+    input(0x0A000202U, 40002U, 8082U, 701U, server_isn + 1U,
+          ASTEROID_TCP_FLAG_ACK | ASTEROID_TCP_FLAG_PSH, &first, 1U);
+    uint32_t socket = 0U;
+    assert(asteroid_tcp_accept_process(42U, 8082U, &socket) == 0);
+    uint8_t received[4] = {0};
+    assert(asteroid_tcp_receive_process(42U, socket, received, sizeof(received)) == 1);
+    assert(received[0] == first);
+
+    asteroid_tcp_stack_init();
+    transmitted_count = 0U;
+    peer_window = ASTEROID_TCP_BUFFER_MAX;
+    uint32_t client_socket = 0U;
+    assert(asteroid_tcp_connect_process(42U, 50100U, 0x0A000202U,
+        80U, &client_socket) == 0);
+    uint32_t client_isn = read32(transmitted[0] + 4U);
+    peer_window = 2U;
+    input(0x0A000202U, 80U, 50100U, 900U, client_isn + 1U,
+          ASTEROID_TCP_FLAG_SYN | ASTEROID_TCP_FLAG_ACK, 0, 0U);
+    peer_window = ASTEROID_TCP_BUFFER_MAX;
+    const uint8_t payload[4] = {'a','b','c','d'};
+    assert(asteroid_tcp_send_process(42U, client_socket, payload, sizeof(payload)) == 2);
+    assert(transmitted_count == 3U && transmitted_length[2] == 22U);
+    assert(transmitted[2][20] == 'a' && transmitted[2][21] == 'b');
+    peer_window = 0U;
+    input(0x0A000202U, 80U, 50100U, 901U, client_isn + 3U,
+          ASTEROID_TCP_FLAG_ACK, 0, 0U);
+    peer_window = ASTEROID_TCP_BUFFER_MAX;
+    assert(asteroid_tcp_send_process(42U, client_socket, payload, sizeof(payload)) == -11);
+}
+
 int main(void) {
+    test_peer_window_and_data_on_final_ack();
     test_handshake_data_and_close();
     test_retransmission_and_exhaustion();
     test_active_connect();
