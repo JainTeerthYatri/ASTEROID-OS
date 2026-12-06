@@ -1,0 +1,34 @@
+#ifndef ASTEROID_ROUGHTIME_H
+#define ASTEROID_ROUGHTIME_H
+
+#include <stddef.h>
+#include <stdint.h>
+
+#define ASTEROID_ROUGHTIME_NONCE_BYTES 32U
+#define ASTEROID_ROUGHTIME_PUBLIC_KEY_BYTES 32U
+#define ASTEROID_ROUGHTIME_PACKET_BYTES 1024U
+#define ASTEROID_ROUGHTIME_MAX_PATH_NODES 32U
+
+typedef struct {
+    uint64_t midpoint_utc_seconds;
+    uint32_t radius_seconds;
+    uint8_t server_key_id[32];
+} asteroid_roughtime_sample_t;
+
+/* Build an RFC 10049 Roughtime v1 UDP request (1024-byte packet). */
+int32_t asteroid_roughtime_build_request(
+    const uint8_t nonce[ASTEROID_ROUGHTIME_NONCE_BYTES],
+    const uint8_t pinned_server_key[ASTEROID_ROUGHTIME_PUBLIC_KEY_BYTES],
+    uint8_t *packet, size_t packet_capacity, size_t *packet_length);
+
+/* Verify packet framing, nonce, delegated Ed25519 signatures, Merkle proof,
+   key validity interval, and bounded time radius. No clock is trusted here. */
+int32_t asteroid_roughtime_verify_response(
+    const uint8_t *request_packet, size_t request_length,
+    const uint8_t *response_packet, size_t response_length,
+    const uint8_t nonce[ASTEROID_ROUGHTIME_NONCE_BYTES],
+    const uint8_t pinned_server_key[ASTEROID_ROUGHTIME_PUBLIC_KEY_BYTES],
+    uint32_t maximum_radius_seconds,
+    asteroid_roughtime_sample_t *sample);
+
+#endif
