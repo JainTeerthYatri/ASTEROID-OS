@@ -438,7 +438,8 @@ void asteroid_tcp_stack_input(const asteroid_ipv4_packet_t *ip,
                               const asteroid_tcp_packet_t *tcp,
                               const uint8_t *payload) {
     if (ip == 0 || source_mac == 0 || tcp == 0 ||
-        tcp->header_length != 20U ||
+        tcp->header_length < 20U || tcp->header_length > 60U ||
+        (tcp->header_length & 3U) != 0U ||
         (tcp->payload_length != 0U && payload == 0) ||
         tcp->payload_length > ASTEROID_TCP_BUFFER_MAX) return;
     uint32_t local_ip = address_to_u32(ip->destination);
