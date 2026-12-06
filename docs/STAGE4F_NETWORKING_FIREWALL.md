@@ -104,7 +104,7 @@ Stage 4F is complete only when the selected protocol scope is integrated end-to-
 - Fixed 512-byte send/receive buffers and one outstanding data segment per connection.
 - Same-subnet active connect only; no default gateway, route selection, or retransmission across neighbor changes.
 - No TCP options in the state machine, window scaling, SACK, congestion control, ECN negotiation, or full socket readiness/stream semantics.
-- Initial sequence generation is non-cryptographic. A cryptographic entropy provider is a prerequisite before exposing TCP listeners to untrusted networks.
+- Initial sequence generation now uses a ChaCha20-based PRNG seeded from Limine best-effort entropy mixed with CPU RDSEED. This has not received independent cryptographic review and has no runtime reseed/health telemetry; do not treat it as a certified CSPRNG or expose TCP listeners to untrusted networks.
 
 ## Stage 4F.9 decision
 

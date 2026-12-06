@@ -36,7 +36,7 @@ static bool rdseed64(uint64_t *value) {
         uint64_t candidate = 0U;
         uint8_t success = 0U;
         __asm__ volatile ("rdseed %0; setc %1"
-            : "=r"(candidate), "=qm"(success) : : "cc");
+            : "=&r"(candidate), "=qm"(success) : : "cc");
         if (success != 0U) {
             *value = candidate;
             return true;

@@ -24,7 +24,7 @@ Before selecting parameter sets or code, review the current NIST FIPS 203 and FI
 
 1. The userland environment is a freestanding ELF shell/program model, not a POSIX environment with a C runtime, allocator, thread model, or dynamic linker suitable for a large TLS library.
 2. TCP is a bounded prototype: 512-byte buffers, one outstanding data segment, same-subnet connect, and no TCP options, window scaling, SACK, congestion control, or general stream/readiness semantics.
-3. There is no kernel CSPRNG/entropy API. The current TCP initial-sequence generator is explicitly non-cryptographic and must not be repurposed for keys, nonces, or certificates.
+3. The kernel now has a ChaCha20-based boot PRNG. Its production initialization requires four Limine best-effort seed values plus four RDSEED words, rejects consecutive repeated RDSEED values, XOR-mixes the sources, and rekeys before output. This improves TCP initial-sequence unpredictability, but the generator is not independently reviewed, has no runtime entropy pool/reseed or comprehensive health telemetry, and must not be treated as a certified CSPRNG or reused for TLS keys/nonces without further review. Limine explicitly describes its entropy values as best-effort and not guaranteed hardware-grade.
 4. There is no trusted wall-clock service, certificate trust-store interface, hostname verification service, or secure key-storage/erasure contract.
 5. No vetted TLS library has been ported, built, tested, or independently reviewed for ASTEROID's ABI and memory model.
 
@@ -32,7 +32,7 @@ Trying to bypass these prerequisites by adding custom cryptographic code to the 
 
 ## Required implementation sequence
 
-1. Define and test a kernel CSPRNG interface with documented entropy sources, initialization health checks, failure behavior, and no fallback to timestamps or predictable counters.
+1. Independently review and harden the existing kernel random generator: document RDSEED trust assumptions, add robust entropy-source health/reseed policy, test failure paths, and preserve fail-closed behavior with no fallback to timestamps or predictable counters.
 2. Complete the user-space runtime and streaming socket ABI needed by a TLS implementation.
 3. Add trusted time and certificate/trust-store handling, including hostname and chain validation.
 4. Port a maintained TLS library as a user-space component; evaluate OpenSSL 3.5.x and the hybrid `X25519MLKEM768` TLS 1.3 group as the initial candidate.
@@ -42,8 +42,8 @@ Trying to bypass these prerequisites by adding custom cryptographic code to the 
 
 ## Acceptance criteria
 
-- No custom cryptographic primitive.
-- No use of non-cryptographic TCP sequence state or PIT ticks as entropy.
+- No custom cryptographic primitive for TLS, KEM, signatures, KDF, or AEAD. The current ChaCha20-based kernel PRNG is a separate boot-seeded utility and is not an independently reviewed secure-transport implementation.
+- No use of non-cryptographic TCP sequence state or PIT ticks as entropy. QEMU RDSEED emulation verifies the boot path, not physical hardware entropy quality.
 - Peer identity is verified; no anonymous or unauthenticated fallback.
 - TLS 1.3 negotiation and post-quantum/hybrid key establishment are explicitly verified in tests.
 - Traffic keys are derived through the reviewed TLS key schedule and records use AEAD.
