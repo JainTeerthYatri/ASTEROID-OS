@@ -104,7 +104,7 @@ static bool random_init_seed(const uint64_t *seed_values, uint64_t value_count) 
 bool asteroid_random_init_boot(const uint64_t *boot_values,
                                uint64_t value_count) {
     /* Clear any prior state before attempting a fresh, fail-closed seed. */
-    (void)asteroid_random_init(0, 0U);
+    (void)random_init_seed(0, 0U);
     if (boot_values == 0 || value_count < 4U || !cpu_supports_rdseed())
         return false;
 
