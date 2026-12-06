@@ -51,7 +51,7 @@ jobs:
             x86_64-linux-gnu-ld -nostdlib -static -z max-page-size=0x1000 -T tests/user/stream-smoke.ld -o "$output" "build/random-smoke-$mode.o" build/user-random.o
           done
           x86_64-linux-gnu-gcc -c -Os -std=gnu11 -Wall -Wextra -Werror -ffreestanding -fno-stack-protector -fno-pic -fno-pie -fno-builtin -m64 -march=x86-64 -mno-red-zone -mno-mmx -mno-sse -mno-sse2 -mcmodel=small -Iuser/include tests/user/elf_data_smoke.c -o build/elf-data-smoke.o
-          x86_64-linux-gnu-ld -nostdlib -static -z max-page-size=0x1000 -T tests/user/elf-data-smoke.ld -o rootfs/bin/elf-data-smoke.elf build/elf-data-smoke.o
+          x86_64-linux-gnu-ld -nostdlib -static -z max-page-size=0x100 -T tests/user/elf-data-smoke.ld -o rootfs/bin/elf-data-smoke.elf build/elf-data-smoke.o
           x86_64-linux-gnu-gcc -c -Os -std=gnu11 -Wall -Wextra -Werror -ffreestanding -fno-stack-protector -fno-pic -fno-pie -fno-builtin -m64 -march=x86-64 -mno-red-zone -mno-mmx -mno-sse -mno-sse2 -mcmodel=small tests/user/shell.c -o build/shell.o
           x86_64-linux-gnu-ld -nostdlib -static -z max-page-size=0x1000 -T tests/user/shell.ld -o rootfs/bin/asteroid-sh.elf build/shell.o
           tar --format=ustar -C rootfs -cf build/initramfs.tar etc bin
