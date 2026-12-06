@@ -90,6 +90,10 @@ x86_64-linux-gnu-gcc -c -Os -std=gnu11 -Wall -Wextra -Werror \
   -mcmodel=small -I"${WORKSPACE}/user/include" \
   "${WORKSPACE}/user/lib/random.c" -o "${WORKSPACE}/build/openssl-user-random.o"
 
+x86_64-linux-gnu-gcc -c -m64 -march=x86-64 \
+  "${WORKSPACE}/tests/user/openssl-start.S" \
+  -o "${WORKSPACE}/build/openssl-start.o"
+
 x86_64-linux-gnu-gcc -c -O1 -std=gnu11 -Wall -Wextra -Werror \
   -Wno-deprecated-declarations -ffreestanding -fno-stack-protector \
   -fno-pic -fno-pie -fno-builtin -fno-tree-vectorize \
@@ -104,6 +108,7 @@ x86_64-linux-gnu-gcc -c -O1 -std=gnu11 -Wall -Wextra -Werror \
 x86_64-linux-gnu-ld -nostdlib -static -z max-page-size=0x1000 \
   -T "${WORKSPACE}/tests/user/openssl-smoke.ld" \
   -o "${ROOTFS_BIN}/openssl-smoke.elf" \
+  "${WORKSPACE}/build/openssl-start.o" \
   "${WORKSPACE}/build/openssl-smoke.o" \
   "${WORKSPACE}/build/openssl-user-random.o" \
   "${OUTPUT_DIR}/asteroid-runtime.o" \
