@@ -51,6 +51,7 @@ The development branch now contains an initial, deliberately bounded user-mode A
 - `user/include/asteroid/syscall.h` publishes syscall ABI version 1 and the stable syscall numbers. The documented calling convention is `INT 0x80`, syscall number in RAX, and up to three arguments in RDI/RSI/RDX; negative errno values are returned in RAX.
 - `user/include/asteroid/stream.h` defines the initial stream handle and API.
 - `user/lib/stream.c` implements listen, accept, connect, send, receive, and close wrappers over the existing kernel TCP syscalls.
+- `asteroid_stream_status()` and syscall 21 expose nonblocking readiness bits: connected, readable, writable, and closing. The kernel validates process capabilities and socket ownership before returning status; stale handles return `-9`.
 - The API validates null handles, zero ports, zero/oversized transfers, and clears a handle only after a successful close.
 - TCP close now accepts a process holding bind, send, or receive capability; the TCP stack still checks that the socket belongs to the calling PID, allowing outbound-only clients to release their own sockets without granting cross-process access.
 - `tests/user/stream_abi_compile.c` and a CI compile gate check that both the runtime and a representative user program compile as freestanding x86-64 objects with warnings treated as errors.
@@ -62,7 +63,7 @@ A Ring 3 ELF smoke program now calls the user wrappers through the real `INT 0x8
 ## Required implementation sequence
 
 1. Independently review and harden the existing kernel random generator: document RDSEED trust assumptions, add robust entropy-source health/reseed policy, test failure paths (including the QEMU no-RDSEED boot), and preserve fail-closed behavior with no fallback to timestamps or predictable counters.
-2. Complete the user-space runtime and streaming socket ABI. The initial nonblocking stream wrappers and Ring 3 listener-control smoke test are in place; add end-to-end payload exchange, readiness/wait semantics, and lifecycle/error-path tests before porting TLS.
+2. Complete the user-space runtime and streaming socket ABI. The initial nonblocking stream wrappers and Ring 3 listener-control smoke test are in place; add end-to-end payload exchange, event-driven wait/sleep integration, and lifecycle/error-path tests before porting TLS. The new readiness query is a nonblocking status snapshot, not a blocking wait or scheduler event subscription.
 3. Add trusted time and certificate/trust-store handling, including hostname and chain validation.
 4. Port a maintained TLS library as a user-space component; evaluate OpenSSL 3.5.x and the hybrid `X25519MLKEM768` TLS 1.3 group as the initial candidate.
 5. Confirm current FIPS 203/FIPS 204 errata and select the peer-authentication/signature profile; do not assume ML-DSA certificate interoperability without testing it.
@@ -89,4 +90,4 @@ A Ring 3 ELF smoke program now calls the user wrappers through the real `INT 0x8
 - Limine protocol entropy feature (pinned protocol revision): https://github.com/Limine-Bootloader/limine-protocol/blob/877c2d4c50e170575f8b8e7fbf7b8fa89b1dc157/PROTOCOL.md#entropy-feature
 - ChaCha20 IETF block-function test vector (RFC 8439, section 2.3.2): https://datatracker.ietf.org/doc/html/rfc8439#section-2.3.2
 
-**Current outcome:** Stage 4F.9 remains in progress. 4F.9.1 has passed Boot Pipeline and CodeQL. The initial 4F.9.2 stream ABI has passed compile checks and Ring 3 listener-control smoke tests in both RDSEED-ready and no-RDSEED QEMU boots, but payload exchange and readiness/wait semantics remain. Independent cryptographic review, trusted time/certificate handling, vetted TLS, and post-quantum integration are not complete. No secure transport, quantum-safe transport, or network identity guarantee is present in the current kernel.
+**Current outcome:** Stage 4F.9 remains in progress. 4F.9.1 has passed Boot Pipeline and CodeQL. The initial 4F.9.2 stream ABI has passed compile checks and Ring 3 listener-control smoke tests in both RDSEED-ready and no-RDSEED QEMU boots, but end-to-end payload exchange and blocking/event-driven wait semantics remain. A nonblocking readiness snapshot API is now present. Independent cryptographic review, trusted time/certificate handling, vetted TLS, and post-quantum integration are not complete. No secure transport, quantum-safe transport, or network identity guarantee is present in the current kernel.
