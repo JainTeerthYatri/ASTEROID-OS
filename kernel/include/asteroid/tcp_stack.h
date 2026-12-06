@@ -15,6 +15,11 @@
    outstanding segment per connection, no TCP options or active connect. */
 void asteroid_tcp_stack_init(void);
 bool asteroid_tcp_listen_process(uint32_t pid, uint16_t port);
+/* Active connect is same-subnet only. Returns -11 after ARP discovery is sent;
+   retry after the neighbor reply has been processed. */
+int32_t asteroid_tcp_connect_process(uint32_t pid, uint16_t local_port,
+                                     uint32_t remote_ipv4, uint16_t remote_port,
+                                     uint32_t *socket_id);
 bool asteroid_tcp_unlisten_process(uint32_t pid, uint16_t port);
 int32_t asteroid_tcp_accept_process(uint32_t pid, uint16_t port,
                                     uint32_t *socket_id);

@@ -328,6 +328,20 @@ int32_t asteroid_net_send_ipv4(const uint8_t destination_mac[6],
                             payload, payload_length) ? 0 : -13;
 }
 
+int32_t asteroid_net_arp_request(uint32_t destination_ipv4) {
+    if (!network_configured || destination_ipv4 == 0U) return -19;
+    uint8_t address[4] = {
+        (uint8_t)(destination_ipv4 >> 24), (uint8_t)(destination_ipv4 >> 16),
+        (uint8_t)(destination_ipv4 >> 8), (uint8_t)destination_ipv4
+    };
+    for (uint32_t i = 0; i < 4U; ++i)
+        if ((address[i] & local_netmask[i]) !=
+            (local_ipv4[i] & local_netmask[i])) return -101;
+    uint8_t mac[6];
+    if (asteroid_net_arp_lookup(address, mac)) return 0;
+    return send_arp_request(address) ? 0 : -13;
+}
+
 uint32_t asteroid_net_poll(void) {
     uint32_t processed = 0U;
     for (uint32_t budget = 0; budget < ASTEROID_NET_POLL_BUDGET; ++budget) {

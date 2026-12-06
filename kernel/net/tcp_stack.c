@@ -13,6 +13,7 @@
 
 typedef enum {
     TCP_STATE_FREE = 0,
+    TCP_STATE_SYN_SENT,
     TCP_STATE_SYN_RECEIVED,
     TCP_STATE_ESTABLISHED,
     TCP_STATE_CLOSE_WAIT,
@@ -254,6 +255,61 @@ bool asteroid_tcp_listen_process(uint32_t pid, uint16_t port) {
     return false;
 }
 
+int32_t asteroid_tcp_connect_process(uint32_t pid, uint16_t local_port,
+                                     uint32_t remote_ipv4, uint16_t remote_port,
+                                     uint32_t *socket_id) {
+    if (pid <= 1U || local_port == 0U || remote_port == 0U ||
+        remote_ipv4 == 0U || socket_id == 0) return -22;
+    for (uint32_t i = 0; i < ASTEROID_TCP_LISTENER_MAX; ++i)
+        if (listeners[i].active && listeners[i].port == local_port) return -98;
+    for (uint32_t i = 0; i < ASTEROID_TCP_CONNECTION_MAX; ++i)
+        if (connections[i].active && connections[i].local_port == local_port)
+            return -98;
+    uint8_t remote_ip[4] = {
+        (uint8_t)(remote_ipv4 >> 24), (uint8_t)(remote_ipv4 >> 16),
+        (uint8_t)(remote_ipv4 >> 8), (uint8_t)remote_ipv4
+    };
+    uint8_t remote_mac[6];
+    if (!asteroid_net_arp_lookup(remote_ip, remote_mac)) {
+        int32_t arp_result = asteroid_net_arp_request(remote_ipv4);
+        return arp_result == 0 ? -11 : arp_result;
+    }
+    uint8_t local_ip[4], mask[4];
+    if (!asteroid_net_get_ipv4(local_ip, mask)) return -19;
+    (void)mask;
+    uint32_t index = 0U;
+    tcp_connection_t *c = allocate_connection(&index);
+    if (c == 0) return -12;
+    uint32_t generation = generations[index];
+    if (generation == 0U) generation = generations[index] = 1U;
+    uint64_t now = asteroid_timer_ticks();
+    uint32_t initial_sequence = next_initial_sequence(now, remote_ipv4,
+                                                       remote_port);
+    *c = (tcp_connection_t){
+        .active = true,
+        .accepted = true,
+        .generation = generation,
+        .socket_id = make_socket_id(index, generation),
+        .owner_pid = pid,
+        .local_port = local_port,
+        .remote_port = remote_port,
+        .local_ip = address_to_u32(local_ip),
+        .remote_ip = remote_ipv4,
+        .state = TCP_STATE_SYN_SENT,
+        .snd_una = initial_sequence,
+        .snd_nxt = initial_sequence + 1U,
+        .last_activity = now
+    };
+    for (uint32_t i = 0; i < 6U; ++i) c->remote_mac[i] = remote_mac[i];
+    if (!send_segment(c, initial_sequence, 0U, TCP_FLAG_SYN, 0, 0U)) {
+        clear_connection(index);
+        return -13;
+    }
+    remember_pending(c, initial_sequence, 0U, TCP_FLAG_SYN, 0, 0U, now);
+    *socket_id = c->socket_id;
+    return 0;
+}
+
 bool asteroid_tcp_unlisten_process(uint32_t pid, uint16_t port) {
     if (pid <= 1U || port == 0U) return false;
     tcp_listener_t *listener = find_listener(pid, port);
@@ -418,6 +474,24 @@ void asteroid_tcp_stack_input(const asteroid_ipv4_packet_t *ip,
     c->last_activity = now;
     for (uint32_t i = 0; i < 6U; ++i)
         if (c->remote_mac[i] != source_mac[i]) return;
+    if (c->state == TCP_STATE_SYN_SENT) {
+        if ((tcp->flags & (TCP_FLAG_RST | TCP_FLAG_ACK)) ==
+                (TCP_FLAG_RST | TCP_FLAG_ACK) &&
+            tcp->acknowledgement == c->snd_nxt) {
+            clear_connection(index);
+            return;
+        }
+        if ((tcp->flags & (TCP_FLAG_SYN | TCP_FLAG_ACK | TCP_FLAG_FIN |
+                           TCP_FLAG_RST)) == (TCP_FLAG_SYN | TCP_FLAG_ACK) &&
+            tcp->acknowledgement == c->snd_nxt) {
+            c->rcv_nxt = tcp->sequence + 1U;
+            c->snd_una = tcp->acknowledgement;
+            c->pending = false;
+            c->state = TCP_STATE_ESTABLISHED;
+            (void)send_ack(c);
+        }
+        return;
+    }
     if ((tcp->flags & TCP_FLAG_RST) != 0U) {
         if (tcp->sequence == c->rcv_nxt) clear_connection(index);
         else (void)send_ack(c);
