@@ -1,6 +1,7 @@
 #include <asteroid/random.h>
 #include <asteroid/syscall.h>
 #include <stdint.h>
+#include <stdbool.h>
 
 #ifndef ASTEROID_RANDOM_MODE
 #define ASTEROID_RANDOM_MODE 1
@@ -13,9 +14,10 @@ static void random_test_exit(uint64_t code) {
                       : "+a"(rax)
                       : "D"(rdi)
                       : "memory", "rcx", "r11");
-    for (;;) __asm__ volatile ("hlt");
+    for (;;) __asm__ volatile ("pause");
 }
 
+#if ASTEROID_RANDOM_MODE == 1
 static bool bytes_nonzero(const uint8_t *bytes, uint32_t length) {
     uint8_t combined = 0U;
     for (uint32_t i = 0; i < length; ++i) combined |= bytes[i];
@@ -28,6 +30,7 @@ static bool bytes_differ(const uint8_t *left, const uint8_t *right,
     for (uint32_t i = 0; i < length; ++i) combined |= left[i] ^ right[i];
     return combined != 0U;
 }
+#endif
 
 int main(void) {
     uint8_t first[32] = {0U};
