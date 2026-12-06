@@ -168,6 +168,11 @@ bool asteroid_address_space_write(const asteroid_address_space_t *space,
     while (copied < length) {
         uint64_t current = virtual_address + copied;
         uint64_t page_va = current & ~PAGE_MASK;
+        uint64_t *leaf = find_leaf(space, page_va);
+        if (leaf == NULL ||
+            (*leaf & (ENTRY_PRESENT | ENTRY_USER)) !=
+            (ENTRY_PRESENT | ENTRY_USER))
+            return false;
         uint64_t physical = asteroid_address_space_translate(space, page_va);
         if (physical == 0) return false;
         size_t offset = (size_t)(current & PAGE_MASK);
@@ -234,6 +239,48 @@ bool asteroid_address_space_read(const asteroid_address_space_t *space,
         copied += chunk;
     }
     return true;
+}
+
+bool asteroid_address_space_test_user_read_protection(void) {
+    asteroid_address_space_t test_space = {0};
+    if (!asteroid_address_space_create(&test_space)) return false;
+
+    void *page = asteroid_pmm_alloc_page();
+    if (page == NULL) {
+        (void)asteroid_address_space_destroy(&test_space, true);
+        return false;
+    }
+    ((uint8_t *)page)[0] = 0x5AU;
+    const uint64_t test_address = 0x00400000ULL;
+    if (!asteroid_address_space_map_allocated_page(
+            &test_space, test_address, page,
+            ASTEROID_VMM_USER | ASTEROID_VMM_WRITE)) {
+        (void)asteroid_pmm_free_page(page);
+        (void)asteroid_address_space_destroy(&test_space, true);
+        return false;
+    }
+
+    uint8_t copied = 0U;
+    bool user_read_ok =
+        asteroid_address_space_read(&test_space, &copied, test_address, 1U) &&
+        copied == 0x5AU;
+    uint64_t *leaf = find_leaf(&test_space, test_address);
+    bool supervisor_read_denied = false;
+    bool supervisor_write_denied = false;
+    if (leaf != NULL) {
+        uint64_t saved_entry = *leaf;
+        *leaf &= ~ENTRY_USER;
+        supervisor_read_denied =
+            !asteroid_address_space_read(&test_space, &copied, test_address, 1U);
+        supervisor_write_denied =
+            !asteroid_address_space_is_user_writable(
+                &test_space, test_address, 1U);
+        *leaf = saved_entry;
+    }
+
+    bool destroyed = asteroid_address_space_destroy(&test_space, true);
+    return user_read_ok && supervisor_read_denied &&
+           supervisor_write_denied && destroyed;
 }
 
 bool asteroid_address_space_is_user_accessible(
