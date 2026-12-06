@@ -17,18 +17,22 @@ tar -xzf "${ARCHIVE}" -C "${WORK_ROOT}"
 cd "${SOURCE_DIR}"
 
 ./Configure linux-x86_64 \
-  no-shared no-threads no-async no-dso no-module no-sock no-afalgeng no-ui-console no-autoload-config no-atexit no-secure-memory no-stdio \
+  no-shared no-threads no-async no-dso no-module no-sock no-afalgeng no-ui-console no-autoload-config no-atexit no-secure-memory no-stdio no-asm \
   no-posix-io no-filenames no-apps no-tests no-legacy no-comp no-zlib \
   --with-rand-seed=none \
   --prefix="${OUTPUT_DIR}/install" \
   --openssldir="/asteroid/ssl" \
   -fno-stack-protector -U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=0 \
-  -fno-pic -fno-pie \
+  -fno-pic -fno-pie -fno-tree-vectorize -mno-red-zone -mno-mmx -mno-sse -mno-sse2 -msoft-float \
   > "${OUTPUT_DIR}/configure.log" 2>&1
 
 make -j2 build_libs > "${OUTPUT_DIR}/build.log" 2>&1
 test -s libcrypto.a
 test -s libssl.a
+if objdump -d libcrypto.a libssl.a | grep -Eiq '\\b(xmm|ymm|zmm|mm[0-7]|fld|fstp|fadd|fmul|fdiv|fsqrt)'; then
+  echo "OpenSSL archive contains SIMD/FPU instructions unsupported by the current process context-switch contract." >&2
+  exit 1
+fi
 
 nm -u libcrypto.a libssl.a > "${OUTPUT_DIR}/unresolved-symbols.raw.txt"
 nm -g --defined-only libcrypto.a libssl.a \
@@ -38,15 +42,15 @@ awk '$1 == "U" { print $2 }' "${OUTPUT_DIR}/unresolved-symbols.raw.txt" \
 comm -23 "${OUTPUT_DIR}/undefined-symbols.txt" "${OUTPUT_DIR}/defined-symbols.txt" \
   > "${OUTPUT_DIR}/archive-external-symbols.txt"
 
-gcc -Iinclude -I. -O0 -ffreestanding -fno-builtin -fno-stack-protector \
+gcc -Iinclude -I. -O0 -ffreestanding -fno-builtin -fno-stack-protector -mno-red-zone -mno-mmx -mno-sse -mno-sse2 -msoft-float \
   -c "${GITHUB_WORKSPACE:-$(pwd)}/tools/crypto/openssl-link-probe.c" \
   -o "${OUTPUT_DIR}/openssl-link-probe.o"
 gcc -std=gnu11 -Wall -Wextra -Werror -I"${GITHUB_WORKSPACE:-$(pwd)}/user/include" \
-  -O0 -ffreestanding -fno-builtin -fno-stack-protector -fno-pic -fno-pie \
+  -O0 -ffreestanding -fno-builtin -fno-stack-protector -fno-pic -fno-pie -fno-tree-vectorize -mno-red-zone -mno-mmx -mno-sse -mno-sse2 -msoft-float \
   -c "${GITHUB_WORKSPACE:-$(pwd)}/user/lib/asteroid_runtime.c" \
   -o "${OUTPUT_DIR}/asteroid-runtime.o"
 gcc -std=gnu11 -Wall -Wextra -Werror -O0 -ffreestanding -fno-builtin \
-  -fno-stack-protector -fno-pic -fno-pie \
+  -fno-stack-protector -fno-pic -fno-pie -fno-tree-vectorize -mno-red-zone -mno-mmx -mno-sse -mno-sse2 -msoft-float \
   -c "${GITHUB_WORKSPACE:-$(pwd)}/tests/asteroid_runtime_test.c" \
   -o "${OUTPUT_DIR}/asteroid-runtime-test.o"
 ld -static -nostdlib -e _start -o "${OUTPUT_DIR}/asteroid-runtime-test" \
@@ -73,7 +77,7 @@ cp libcrypto.a libssl.a "${OUTPUT_DIR}/"
   echo "OpenSSL version: ${VERSION}"
   echo "Pinned SHA-256: ${SHA256}"
   echo "Target: linux-x86_64 static archives"
-  echo "Build options: no-shared no-threads no-async no-dso no-module no-sock no-afalgeng no-ui-console no-autoload-config no-atexit no-secure-memory no-stdio no-posix-io no-filenames no-apps no-tests no-legacy no-comp no-zlib --with-rand-seed=none -fno-stack-protector -U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=0 -fno-pic -fno-pie"
+  echo "Build options: no-shared no-threads no-async no-dso no-module no-sock no-afalgeng no-ui-console no-autoload-config no-atexit no-secure-memory no-stdio no-asm no-posix-io no-filenames no-apps no-tests no-legacy no-comp no-zlib --with-rand-seed=none -fno-stack-protector -U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=0 -fno-pic -fno-pie -fno-tree-vectorize -mno-red-zone -mno-mmx -mno-sse -mno-sse2 -msoft-float"
   echo "This probe does not establish freestanding runtime compatibility, secure entropy, trusted time, TLS correctness, PQ interoperability, or FIPS validation."
 } > "${OUTPUT_DIR}/RESULT.txt"
 
