@@ -370,7 +370,7 @@ static int roughtime_measurement_policy_tests(void) {
     servers[2].ipv4 = servers[0].ipv4;
     servers[2].port = servers[0].port;
     if (asteroid_roughtime_measurement_tcp(40000U, servers, 3U,
-            100U, 60U, &sample) != -22)
+            100U, 60U, &backoff, &sample) != -22)
         return 0;
     return 1;
 }
