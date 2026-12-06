@@ -1,6 +1,7 @@
 #include <assert.h>
 #include <stdint.h>
 #include <stdio.h>
+#define ASTEROID_RANDOM_TESTING 1
 #include <asteroid/net.h>
 #include <asteroid/random.h>
 #include <asteroid/tcp_stack.h>
