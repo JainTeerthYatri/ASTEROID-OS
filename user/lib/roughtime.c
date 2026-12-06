@@ -54,11 +54,6 @@ static void rt_write_le32(uint8_t *p, uint32_t value) {
     p[3] = (uint8_t)(value >> 24);
 }
 
-static void rt_write_le64(uint8_t *p, uint64_t value) {
-    rt_write_le32(p, (uint32_t)value);
-    rt_write_le32(p + 4U, (uint32_t)(value >> 32));
-}
-
 static int rt_parse_packet(const uint8_t *packet, size_t packet_length,
                            const uint8_t **message, size_t *message_length) {
     if (packet == NULL || message == NULL || message_length == NULL ||
