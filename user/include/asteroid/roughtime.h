@@ -33,8 +33,10 @@ int32_t asteroid_roughtime_verify_response(
     uint32_t maximum_radius_seconds,
     asteroid_roughtime_sample_t *sample);
 
-/* Query a pinned Roughtime server over ASTEROID Ring 3 TCP. The current TCP
-   stack supports directly connected IPv4 peers only; no DNS/gateway fallback. */
+/* Query a pinned Roughtime server over ASTEROID Ring 3 TCP. server_ipv4 is
+   the network-order numeric form (for example 192.0.2.1 = 0xC0000201).
+   The current TCP stack supports directly connected IPv4 peers only; no
+   DNS/gateway fallback. Requires NETWORK_SEND, NETWORK_RECEIVE, and RANDOM. */
 int32_t asteroid_roughtime_query_tcp(
     uint16_t local_port, uint32_t server_ipv4, uint16_t server_port,
     const uint8_t pinned_server_key[ASTEROID_ROUGHTIME_PUBLIC_KEY_BYTES],
