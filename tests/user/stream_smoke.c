@@ -45,8 +45,9 @@ __attribute__((noreturn)) void _start(void) {
     if (connect_result == -19) {
         /* QEMU without RDSEED must not create a TCP connection. */
     } else {
-        if (connect_result != 0 || client.id == 0U)
-            stream_test_exit(11);
+        if (connect_result != 0)
+            stream_test_exit(100U + (uint32_t)(-connect_result));
+        if (client.id == 0U) stream_test_exit(11);
         if (asteroid_stream_wait(&client, ASTEROID_STREAM_CONNECTED, 500U) !=
             ASTEROID_STREAM_CONNECTED)
             stream_test_exit(12);
