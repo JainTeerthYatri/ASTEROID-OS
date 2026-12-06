@@ -116,6 +116,15 @@ jobs:
             -o build/asteroid-udp-endpoint-test
           build/asteroid-udp-endpoint-test
 
+      - name: Run ASTEROID ARP, ICMP echo, and UDP delivery tests
+        run: |
+          x86_64-linux-gnu-gcc -std=gnu11 -O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer -Wall -Wextra -Werror -Ikernel/include \
+            tests/asteroid_net_delivery_test.c kernel/net/net.c kernel/net/netbuf.c kernel/net/conntrack.c kernel/net/net_guard.c \
+            kernel/net/ethernet.c kernel/net/firewall.c kernel/net/arp.c kernel/net/ipv4.c \
+            kernel/net/udp.c kernel/net/icmp.c kernel/net/tcp.c \
+            -o build/asteroid-net-delivery-test
+          build/asteroid-net-delivery-test
+
       - name: Run ASTEROID stateful connection tracking tests
         run: |
           x86_64-linux-gnu-gcc -std=gnu11 -O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer -Wall -Wextra -Werror -Ikernel/include \
