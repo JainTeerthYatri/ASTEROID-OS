@@ -76,6 +76,12 @@ gcc -std=gnu11 -Wall -Wextra -Werror -Wno-deprecated-declarations \
   -c "${GITHUB_WORKSPACE:-$(pwd)}/user/lib/roughtime_tcp.c" \
   -o "${OUTPUT_DIR}/roughtime-tcp.o"
 
+gcc -std=gnu11 -Wall -Wextra -Werror -Wno-deprecated-declarations \
+  -I"${GITHUB_WORKSPACE:-$(pwd)}/user/include" -I"${SOURCE_DIR}/include" -I"${SOURCE_DIR}" \
+  -O0 -ffreestanding -fno-builtin -fno-stack-protector -fno-pic -fno-pie -fno-tree-vectorize -mno-red-zone -mno-mmx -mno-avx -mno-avx2 -mno-avx512f \
+  -c "${GITHUB_WORKSPACE:-$(pwd)}/tests/user/openssl_smoke.c" \
+  -o "${OUTPUT_DIR}/openssl-smoke-test.o"
+
 gcc -std=gnu11 -Wall -Wextra -Werror \
   -I"${GITHUB_WORKSPACE:-$(pwd)}/user/include" \
   -O0 -ffreestanding -fno-builtin -fno-stack-protector -fno-pic -fno-pie -fno-tree-vectorize -mno-red-zone -mno-mmx -mno-avx -mno-avx2 -mno-avx512f \
