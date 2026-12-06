@@ -46,18 +46,44 @@ openssl x509 -req -in "${CERT_DIR}/leaf.csr" \
   -extfile "${CERT_DIR}/leaf.ext" >/dev/null 2>&1
 openssl x509 -in "${CERT_DIR}/root.pem" -outform DER -out "${CERT_DIR}/root.der"
 openssl x509 -in "${CERT_DIR}/leaf.pem" -outform DER -out "${CERT_DIR}/leaf.der"
+
+# Generate an empty root-signed CRL; the verifier requires revocation checks.
+: > "${CERT_DIR}/index.txt"
+printf '1000\\n' > "${CERT_DIR}/serial"
+printf '1000\\n' > "${CERT_DIR}/crlnumber"
+cat > "${CERT_DIR}/ca.cnf" <<EOF
+[ ca ]
+default_ca = CA_default
+[ CA_default ]
+database = ${CERT_DIR}/index.txt
+serial = ${CERT_DIR}/serial
+crlnumber = ${CERT_DIR}/crlnumber
+private_key = ${CERT_DIR}/root.key
+certificate = ${CERT_DIR}/root.pem
+default_md = sha256
+default_crl_days = 30
+policy = policy_anything
+[ policy_anything ]
+commonName = supplied
+EOF
+openssl ca -gencrl -config "${CERT_DIR}/ca.cnf" \
+  -out "${CERT_DIR}/root.crl.pem" >/dev/null 2>&1
+openssl crl -in "${CERT_DIR}/root.crl.pem" -outform DER \
+  -out "${CERT_DIR}/root.crl.der"
 rm -f "${CERT_DIR}/root.key" "${CERT_DIR}/leaf.key" \
       "${CERT_DIR}/leaf.csr" "${CERT_DIR}/root.srl"
 
 VALID_TIME="$(($(date -u +%s) + 60))"
 EXPIRED_TIME="$((VALID_TIME + 4000 * 86400))"
 python3 - "${CERT_DIR}/root.der" "${CERT_DIR}/leaf.der" \
-  "${HEADER_DIR}/openssl_test_certs.h" "${VALID_TIME}" "${EXPIRED_TIME}" <<'PY'
+  "${HEADER_DIR}/openssl_test_certs.h" "${VALID_TIME}" "${EXPIRED_TIME}" \
+  "${CERT_DIR}/root.crl.der" <<'PY'
 import pathlib
 import sys
 
 root = pathlib.Path(sys.argv[1]).read_bytes()
 leaf = pathlib.Path(sys.argv[2]).read_bytes()
+crl = pathlib.Path(sys.argv[6]).read_bytes()
 valid_time = int(sys.argv[4])
 expired_time = int(sys.argv[5])
 
@@ -76,6 +102,7 @@ header = """#ifndef ASTEROID_OPENSSL_TEST_CERTS_H
 """
 header += emit_array("ASTEROID_TEST_ROOT_DER", root)
 header += emit_array("ASTEROID_TEST_LEAF_DER", leaf)
+header += emit_array("ASTEROID_TEST_ROOT_CRL_DER", crl)
 header += f"#define ASTEROID_TEST_ROOT_DER_LEN {len(root)}U\n"
 header += f"#define ASTEROID_TEST_LEAF_DER_LEN {len(leaf)}U\n"
 header += f"#define ASTEROID_TEST_VALID_TIME {valid_time}LL\n"
@@ -110,6 +137,15 @@ x86_64-linux-gnu-gcc -c -Os -std=gnu11 -Wall -Wextra -Werror \
   -I"${WORKSPACE}/user/include" \
   "${WORKSPACE}/user/lib/trusted_time.c" \
   -o "${WORKSPACE}/build/trusted-time.o"
+
+x86_64-linux-gnu-gcc -c -Os -std=gnu11 -Wall -Wextra -Werror \
+  -Wno-deprecated-declarations -ffreestanding -fno-stack-protector \
+  -U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=0 -fno-pic -fno-pie -fno-builtin \
+  -fno-tree-vectorize -m64 -march=x86-64 -mno-red-zone -mno-mmx \
+  -mno-avx -mno-avx2 -mno-avx512f -mcmodel=small \
+  -I"${WORKSPACE}/user/include" -I"${OPENSSL_SOURCE}/include" \
+  "${WORKSPACE}/user/lib/x509_verify.c" \
+  -o "${WORKSPACE}/build/x509-verify.o"
 
 x86_64-linux-gnu-gcc -c -Os -std=gnu11 -Wall -Wextra -Werror \
   -Wno-deprecated-declarations -ffreestanding -fno-stack-protector \
@@ -156,6 +192,7 @@ x86_64-linux-gnu-ld -nostdlib -static -z max-page-size=0x1000 \
   "${WORKSPACE}/build/openssl-rand-adapter.o" \
   "${WORKSPACE}/build/roughtime.o" \
   "${WORKSPACE}/build/trusted-time.o" \
+  "${WORKSPACE}/build/x509-verify.o" \
   "${WORKSPACE}/build/roughtime-tcp.o" \
   "${WORKSPACE}/build/stream.o" \
   "${OUTPUT_DIR}/asteroid-runtime.o" \
