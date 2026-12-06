@@ -2316,6 +2316,9 @@ void kmain(void) {
                 halt_forever();
             }
             asteroid_serial_write("ASTEROID OS: STREAM_TCP_RING3_E2E_AND_WAIT_OK\r\n");
+            /* Keep this test's gateway neighbour from changing the later
+               capability-deny test's expected ARP-miss path. */
+            asteroid_net_arp_cache_flush();
         }
         asteroid_serial_write("ASTEROID OS: STREAM_ABI_RING3_EXECUTION_OK\r\n");
     }
