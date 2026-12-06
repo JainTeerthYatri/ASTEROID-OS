@@ -24,7 +24,7 @@ static void receive_datagram(uint32_t source, uint16_t port,
 int main(void) {
     uint32_t marker = 0U;
     const uint8_t source[4] = {192U,168U,1U,9U};
-    const uint8_t payload[3] = {0xA5U,0x5AU,0x11U};
+    uint8_t payload[3] = {0xA5U,0x5AU,0x11U};
     assert(!asteroid_udp_bind(0U, receive_datagram, &marker));
     assert(!asteroid_udp_bind(9000U, 0, &marker));
     assert(asteroid_udp_bind(9000U, receive_datagram, &marker));
