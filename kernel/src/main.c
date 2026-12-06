@@ -157,8 +157,9 @@ static void fpu_test_task_b(void *argument) {
     fpu_test_b_done = 1U;
 }
 
-static bool run_ring3_user_smoke(const char *name, const char *path,
-                                      asteroid_capability_mask_t capabilities) {
+static bool run_ring3_user_smoke_timeout(const char *name, const char *path,
+                                         asteroid_capability_mask_t capabilities,
+                                         uint64_t timeout_ticks) {
     uint64_t saved_flags;
     __asm__ volatile ("pushfq; popq %0; cli" : "=r"(saved_flags) : : "memory");
     asteroid_pid_t pid = asteroid_process_create_elf_from_vfs(
@@ -173,7 +174,7 @@ static bool run_ring3_user_smoke(const char *name, const char *path,
     __asm__ volatile ("sti" : : : "memory");
     int32_t exit_code = -999;
     bool completed = false;
-    uint64_t deadline = asteroid_timer_ticks() + 200U;
+    uint64_t deadline = asteroid_timer_ticks() + timeout_ticks;
     while (asteroid_timer_ticks() < deadline) {
         int32_t wait_result = asteroid_process_wait(pid, &exit_code);
         if (wait_result == 0) {
@@ -188,6 +189,11 @@ static bool run_ring3_user_smoke(const char *name, const char *path,
     else
         __asm__ volatile ("cli" : : : "memory");
     return completed && exit_code == 0;
+}
+
+static bool run_ring3_user_smoke(const char *name, const char *path,
+                                 asteroid_capability_mask_t capabilities) {
+    return run_ring3_user_smoke_timeout(name, path, capabilities, 200U);
 }
 
 static volatile bool qemu_dns_response_valid;
