@@ -2200,7 +2200,7 @@ void kmain(void) {
             halt_forever();
         }
         asteroid_process_info_t stream_info;
-        uint64_t stream_deadline = asteroid_timer_ticks() + 300U;
+        uint64_t stream_deadline = asteroid_timer_ticks() + 1500U;
         __asm__ volatile("sti" : : : "memory");
         while (asteroid_timer_ticks() < stream_deadline) {
             if (asteroid_process_get_info(stream_pid, &stream_info) &&
