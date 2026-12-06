@@ -12,8 +12,9 @@
 #define ELF_PF_W 2U
 #define ELF_MAX_PHDRS 32U
 #define ELF_USER_TOP 0x0000800000000000ULL
-#define ELF_STACK_PAGE 0x00007FFFFFFFE000ULL
 #define ELF_STACK_TOP 0x00007FFFFFFFF000ULL
+#define ELF_STACK_PAGES 16U
+#define ELF_STACK_PAGE (ELF_STACK_TOP - ((uint64_t)ELF_STACK_PAGES * ASTEROID_PAGE_SIZE))
 #define ELF_AT_NULL 0U
 #define ELF_AT_PAGESZ 6U
 #define ELF_AT_ENTRY 9U
@@ -130,14 +131,23 @@ bool asteroid_elf64_load_with_args(asteroid_address_space_t *space,
     }
     if (load_count == 0 || !executable_entry) return false;
 
-    void *stack_page = asteroid_pmm_alloc_page();
-    if (stack_page == NULL) return false;
-    for (uint32_t b = 0; b < ASTEROID_PAGE_SIZE; b++) ((uint8_t *)stack_page)[b] = 0;
-    if (!asteroid_address_space_map_allocated_page(
-            space, ELF_STACK_PAGE, stack_page,
-            ASTEROID_VMM_USER | ASTEROID_VMM_WRITABLE | ASTEROID_VMM_NO_EXECUTE)) {
-        (void)asteroid_pmm_free_page(stack_page);
-        return false;
+    /* A single 4 KiB stack page is insufficient for vetted user-space
+       crypto libraries. Map a bounded 64 KiB RW/NX stack and leave the page
+       below it unmapped as a guard. */
+    for (uint32_t page_index = 0; page_index < ELF_STACK_PAGES; ++page_index) {
+        uint64_t stack_address =
+            ELF_STACK_PAGE + (uint64_t)page_index * ASTEROID_PAGE_SIZE;
+        void *stack_page = asteroid_pmm_alloc_page();
+        if (stack_page == NULL) return false;
+        for (uint32_t b = 0; b < ASTEROID_PAGE_SIZE; b++)
+            ((uint8_t *)stack_page)[b] = 0U;
+        if (!asteroid_address_space_map_allocated_page(
+                space, stack_address, stack_page,
+                ASTEROID_VMM_USER | ASTEROID_VMM_WRITABLE |
+                ASTEROID_VMM_NO_EXECUTE)) {
+            (void)asteroid_pmm_free_page(stack_page);
+            return false;
+        }
     }
 
     uint64_t argv_ptrs[ASTEROID_ELF_MAX_ARGS];
