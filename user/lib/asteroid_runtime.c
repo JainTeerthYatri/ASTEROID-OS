@@ -569,6 +569,22 @@ int __isoc23_sscanf(const char *input, const char *format, ...) {
     return result;
 }
 
+int __isoc99_sscanf(const char *input, const char *format, ...) {
+    va_list args;
+    va_start(args, format);
+    int result = asteroid_vsscanf(input, format, args);
+    va_end(args);
+    return result;
+}
+
+int sscanf(const char *input, const char *format, ...) {
+    va_list args;
+    va_start(args, format);
+    int result = asteroid_vsscanf(input, format, args);
+    va_end(args);
+    return result;
+}
+
 static unsigned short asteroid_ctype_table[384];
 static int asteroid_tolower_table[384];
 static const unsigned short *asteroid_ctype_pointer;
