@@ -21,7 +21,8 @@ static void asteroid_exit(int32_t status) {
 }
 
 static int verify_leaf(X509_STORE *store, X509 *leaf,
-                       const char *hostname, time_t verify_time) {
+                       const char *hostname, time_t verify_time,
+                       unsigned long extra_flags) {
     X509_STORE_CTX *context = X509_STORE_CTX_new();
     if (context == NULL) return 0;
     if (X509_STORE_CTX_init(context, store, leaf, NULL) != 1) {
@@ -32,7 +33,7 @@ static int verify_leaf(X509_STORE *store, X509 *leaf,
     X509_VERIFY_PARAM *param = X509_STORE_CTX_get0_param(context);
     int configured =
         X509_VERIFY_PARAM_set_purpose(param, X509_PURPOSE_SSL_SERVER) == 1 &&
-        X509_VERIFY_PARAM_set_flags(param, X509_V_FLAG_X509_STRICT) == 1 &&
+        X509_VERIFY_PARAM_set_flags(param, X509_V_FLAG_X509_STRICT | extra_flags) == 1 &&
         X509_VERIFY_PARAM_set1_host(param, hostname, 0U) == 1;
     X509_VERIFY_PARAM_set_hostflags(param, X509_CHECK_FLAG_NEVER_CHECK_SUBJECT);
     X509_VERIFY_PARAM_set_auth_level(param, 2);
@@ -120,14 +121,17 @@ static int certificate_policy_tests(void) {
     time_t expired_time = (time_t)ASTEROID_TEST_EXPIRED_TIME;
 
     /* SAN-only identity succeeds; the deliberately wrong CN is not used. */
-    if (!verify_leaf(store, leaf, "asteroid.test", valid_time)) goto fail;
-    if (verify_leaf(store, leaf, "wrong.example", valid_time)) goto fail;
-    if (verify_leaf(store, leaf, "asteroid.test", expired_time)) goto fail;
+    if (!verify_leaf(store, leaf, "asteroid.test", valid_time, 0UL)) goto fail;
+    if (verify_leaf(store, leaf, "wrong.example", valid_time, 0UL)) goto fail;
+    if (verify_leaf(store, leaf, "asteroid.test", expired_time, 0UL)) goto fail;
+    if (verify_leaf(store, leaf, "asteroid.test", valid_time,
+                    X509_V_FLAG_CRL_CHECK | X509_V_FLAG_CRL_CHECK_ALL))
+        goto fail;
 
     X509_STORE *empty_store = X509_STORE_new();
     if (empty_store == NULL) goto fail;
     int missing_anchor_rejected =
-        !verify_leaf(empty_store, leaf, "asteroid.test", valid_time);
+        !verify_leaf(empty_store, leaf, "asteroid.test", valid_time, 0UL);
     X509_STORE_free(empty_store);
     if (!missing_anchor_rejected) goto fail;
 
