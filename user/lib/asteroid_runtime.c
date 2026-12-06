@@ -504,12 +504,18 @@ static int asteroid_vsscanf(const char *input, const char *format, va_list args)
             if (!scan_integer(&p, base, signed_conversion, &sv, &uv)) break;
             if (!suppress) {
                 if (signed_conversion) {
-                    if (length == 3) *va_arg(args, long *) = (long)sv;
+                    if (length == 1) *va_arg(args, short *) = (short)sv;
+                    else if (length == 2) *va_arg(args, signed char *) = (signed char)sv;
+                    else if (length == 3) *va_arg(args, long *) = (long)sv;
                     else if (length == 4) *va_arg(args, long long *) = sv;
+                    else if (length == 5) *va_arg(args, ssize_t *) = (ssize_t)sv;
                     else *va_arg(args, int *) = (int)sv;
                 } else {
-                    if (length == 3) *va_arg(args, unsigned long *) = (unsigned long)uv;
+                    if (length == 1) *va_arg(args, unsigned short *) = (unsigned short)uv;
+                    else if (length == 2) *va_arg(args, unsigned char *) = (unsigned char)uv;
+                    else if (length == 3) *va_arg(args, unsigned long *) = (unsigned long)uv;
                     else if (length == 4) *va_arg(args, unsigned long long *) = uv;
+                    else if (length == 5) *va_arg(args, size_t *) = (size_t)uv;
                     else *va_arg(args, unsigned int *) = (unsigned int)uv;
                 }
                 ++assigned;
