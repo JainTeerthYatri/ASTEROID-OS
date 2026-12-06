@@ -24,6 +24,12 @@ int32_t asteroid_stream_listen(uint16_t local_port) {
         ASTEROID_SYS_TCP_LISTEN, local_port, 0U, 0U));
 }
 
+int32_t asteroid_stream_unlisten(uint16_t local_port) {
+    if (local_port == 0U) return ASTEROID_STREAM_EINVAL;
+    return asteroid_stream_result(asteroid_user_call3(
+        ASTEROID_SYS_TCP_UNLISTEN, local_port, 0U, 0U));
+}
+
 int32_t asteroid_stream_accept(uint16_t local_port, asteroid_stream_t *out) {
     if (local_port == 0U || out == NULL) return ASTEROID_STREAM_EINVAL;
     out->id = 0U;
