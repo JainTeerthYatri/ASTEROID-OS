@@ -74,11 +74,9 @@ void _start(void) {
         host_exit(12);
 
     const unsigned short *const *ctype = __ctype_b_loc();
+    const int *const *tolower_table = __ctype_tolower_loc();
     if (((*ctype)['A'] & 0x0100U) == 0U ||
-        ((**__ctype_tolower_loc()) != 0)) {
-        /* The second expression also verifies the lower-case table exists. */
-        host_exit(13);
-    }
+        (*tolower_table)['A'] != 'a') host_exit(13);
 
     char error_text[64];
     if (__xpg_strerror_r(EINVAL, error_text, sizeof(error_text)) != 0 ||
