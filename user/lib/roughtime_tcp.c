@@ -377,10 +377,6 @@ int32_t asteroid_roughtime_measurement_tcp(
             nonce, timeout_ticks, maximum_radius_seconds, &samples[i],
             response, sizeof(response), &response_length);
         if (result != 0) goto failed;
-        int64_t response_ticks = rt_tcp_ticks();
-        if (response_ticks >= 0)
-            rt_tcp_backoff_reset(backoff, (uint64_t)response_ticks);
-
         if (i + 1U < query_count) {
             result = asteroid_random_bytes(random_suffix,
                                              sizeof(random_suffix));
