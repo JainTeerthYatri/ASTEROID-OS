@@ -1,6 +1,6 @@
 # Stage 4F.9.3 — Trusted Time and Certificate Trust Architecture
 
-**Status:** DESIGN BASELINE — implementation is not yet enabled.
+**Status:** DESIGN BASELINE — 4F.9.2 runtime stream validation is complete; trusted-time implementation is not yet enabled.
 **Branch:** `management-asteroid-os`
 **Kernel language:** Freestanding C and x86-64 Assembly remain unchanged.
 
@@ -76,7 +76,7 @@ Certificate parsing and verification belong in the vetted user-space TLS/crypto 
 
 ## Dependency order
 
-1. Complete 4F.9.2 TCP payload exchange, readiness wake/timeout, and socket lifecycle validation.
+1. 4F.9.2 TCP payload exchange, readiness wake/timeout, and socket lifecycle validation — COMPLETE.
 2. Port and validate the maintained user-space cryptographic dependency selected for secure transport.
 3. Implement and test the signed time-statement verifier using that dependency and pinned trust anchors.
 4. Add a monotonic-to-UTC snapshot service and expiry/uncertainty enforcement.
@@ -102,4 +102,4 @@ This ordering avoids introducing an unaudited cryptographic primitive or a fake 
 
 This design does not implement trusted time, certificate validation, TLS, NTS, or a signed time protocol. It does not establish secure boot, protected persistent anti-rollback storage, or hardware RTC integrity. No TLS client may claim authenticated peer identity until the implementation and tests above pass.
 
-**Current outcome:** 4F.9.3 design baseline recorded. Implementation is blocked on the maintained user-space cryptographic/TLS dependency and the still-incomplete 4F.9.2 runtime stream validation.
+**Current outcome:** 4F.9.3 design baseline recorded. 4F.9.2 runtime stream validation is complete. Trusted-time implementation remains dependent on selecting and porting a maintained user-space cryptographic/TLS dependency; no trusted time or certificate validation is implemented yet.
