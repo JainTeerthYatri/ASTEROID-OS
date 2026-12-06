@@ -38,6 +38,7 @@ bool asteroid_net_init(const uint8_t mac[6], const uint8_t ipv4[4],
 bool asteroid_net_get_ipv4(uint8_t ipv4[4], uint8_t netmask[4]);
 /* Returns a non-expired neighbor mapping; expired entries are invalidated. */
 bool asteroid_net_arp_lookup(const uint8_t address[4], uint8_t mac[6]);
+void asteroid_net_arp_cache_flush(void);
 
 /* Polls a bounded number of frames from the kernel-owned E1000 RX ring.
    All ingress is parsed and filtered before ARP/IPv4 local delivery. */
