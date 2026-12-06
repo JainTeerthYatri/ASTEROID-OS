@@ -31,6 +31,11 @@ int32_t asteroid_trusted_time_snapshot_accept(
         current_monotonic_ticks >
             UINT64_MAX - maximum_snapshot_age_ticks)
         return -22;
+    uint8_t key_id_nonzero = 0U;
+    for (size_t key_index = 0U; key_index < sizeof(sample->server_key_id);
+         ++key_index)
+        key_id_nonzero |= sample->server_key_id[key_index];
+    if (key_id_nonzero == 0U) return -22;
 
     uint64_t midpoint = sample->midpoint_utc_seconds;
     uint32_t radius = sample->radius_seconds;
