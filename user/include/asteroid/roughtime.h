@@ -14,8 +14,16 @@
 typedef struct {
     uint64_t midpoint_utc_seconds;
     uint32_t radius_seconds;
+    uint32_t server_count;
     uint8_t server_key_id[32];
 } asteroid_roughtime_sample_t;
+
+typedef struct {
+    uint32_t ipv4; /* network-order numeric form */
+    uint16_t port;
+    uint8_t public_key[32];
+    uint8_t operator_id[32]; /* distinct, image-pinned operator identity */
+} asteroid_roughtime_server_t;
 
 /* Build an RFC 10049 Roughtime v1 UDP request (1024-byte packet). */
 int32_t asteroid_roughtime_build_request(
@@ -37,9 +45,26 @@ int32_t asteroid_roughtime_verify_response(
    the network-order numeric form (for example 192.0.2.1 = 0xC0000201).
    The current TCP stack supports directly connected IPv4 peers only; no
    DNS/gateway fallback. Requires NETWORK_SEND, NETWORK_RECEIVE, and RANDOM. */
+int32_t asteroid_roughtime_query_tcp_with_nonce(
+    uint16_t local_port, uint32_t server_ipv4, uint16_t server_port,
+    const uint8_t pinned_server_key[ASTEROID_ROUGHTIME_PUBLIC_KEY_BYTES],
+    const uint8_t nonce[ASTEROID_ROUGHTIME_NONCE_BYTES],
+    uint32_t timeout_ticks, uint32_t maximum_radius_seconds,
+    asteroid_roughtime_sample_t *sample,
+    uint8_t *response_packet, size_t response_capacity,
+    size_t *response_length);
+
 int32_t asteroid_roughtime_query_tcp(
     uint16_t local_port, uint32_t server_ipv4, uint16_t server_port,
     const uint8_t pinned_server_key[ASTEROID_ROUGHTIME_PUBLIC_KEY_BYTES],
+    uint32_t timeout_ticks, uint32_t maximum_radius_seconds,
+    asteroid_roughtime_sample_t *sample);
+
+/* RFC 10049 client sequence: at least three distinct pinned operators,
+   queried twice in the same order with response-chained nonces. */
+int32_t asteroid_roughtime_measurement_tcp(
+    uint16_t local_port_base,
+    const asteroid_roughtime_server_t *servers, size_t server_count,
     uint32_t timeout_ticks, uint32_t maximum_radius_seconds,
     asteroid_roughtime_sample_t *sample);
 
