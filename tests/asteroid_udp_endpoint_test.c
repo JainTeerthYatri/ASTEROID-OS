@@ -66,6 +66,8 @@ int main(void) {
     assert(asteroid_udp_receive_process(42U, &datagram) == 0);
     assert(datagram.source_port == 42000U && datagram.payload[0] == payload[0]);
     assert(!asteroid_udp_unbind_process(43U, 9100U));
+    assert(asteroid_udp_unbind_process(42U, 9300U));
+    assert(!asteroid_udp_process_owns_port(42U, 9300U));
     asteroid_udp_close_process(42U);
     assert(!asteroid_udp_process_owns_port(42U, 9100U));
     assert(asteroid_udp_receive_process(42U, &datagram) == -9);
