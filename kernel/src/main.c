@@ -121,6 +121,40 @@ static void halt_forever(void) {
     }
 }
 
+static volatile uint32_t fpu_test_a_done;
+static volatile uint32_t fpu_test_b_done;
+static volatile uint32_t fpu_test_failed;
+static const uint32_t fpu_pattern_a[4] __attribute__((aligned(16))) = {
+    0xA1A2A3A4U, 0xB1B2B3B4U, 0xC1C2C3C4U, 0xD1D2D3D4U
+};
+static const uint32_t fpu_pattern_b[4] __attribute__((aligned(16))) = {
+    0x11121314U, 0x21222324U, 0x31323334U, 0x41424344U
+};
+
+static void fpu_test_task_a(void *argument) {
+    (void)argument;
+    uint32_t observed[4] __attribute__((aligned(16)));
+    __asm__ volatile ("movdqu %0, %%xmm0" : : "m"(fpu_pattern_a) : "memory");
+    for (volatile uint64_t spin = 0; spin < 20000000ULL; ++spin)
+        __asm__ volatile ("pause");
+    __asm__ volatile ("movdqu %%xmm0, %0" : "=m"(observed) : : "memory");
+    for (size_t i = 0; i < 4U; ++i)
+        if (observed[i] != fpu_pattern_a[i]) fpu_test_failed = 1U;
+    fpu_test_a_done = 1U;
+}
+
+static void fpu_test_task_b(void *argument) {
+    (void)argument;
+    uint32_t observed[4] __attribute__((aligned(16)));
+    __asm__ volatile ("movdqu %0, %%xmm0" : : "m"(fpu_pattern_b) : "memory");
+    for (volatile uint64_t spin = 0; spin < 20000000ULL; ++spin)
+        __asm__ volatile ("pause");
+    __asm__ volatile ("movdqu %%xmm0, %0" : "=m"(observed) : : "memory");
+    for (size_t i = 0; i < 4U; ++i)
+        if (observed[i] != fpu_pattern_b[i]) fpu_test_failed = 1U;
+    fpu_test_b_done = 1U;
+}
+
 static bool run_ring3_user_smoke(const char *name, const char *path,
                                       asteroid_capability_mask_t capabilities) {
     uint64_t saved_flags;
@@ -1320,6 +1354,19 @@ void kmain(void) {
         halt_forever();
     }
     asteroid_serial_write("ASTEROID OS: SCHEDULER_INIT_OK\r\n");
+
+    if (asteroid_scheduler_create(fpu_test_task_a, NULL) < 0 ||
+        asteroid_scheduler_create(fpu_test_task_b, NULL) < 0) {
+        asteroid_serial_write("ASTEROID OS: FPU_CONTEXT_TASK_CREATE_FAILED\r\n");
+        halt_forever();
+    }
+    while (fpu_test_a_done == 0U || fpu_test_b_done == 0U)
+        __asm__ volatile ("sti; hlt; cli" : : : "memory");
+    if (fpu_test_failed != 0U) {
+        asteroid_serial_write("ASTEROID OS: FPU_CONTEXT_SWITCH_FAILED\r\n");
+        halt_forever();
+    }
+    asteroid_serial_write("ASTEROID OS: FPU_CONTEXT_SWITCH_OK\r\n");
 
     if (!asteroid_process_init() || asteroid_process_current_pid() != 1U ||
         asteroid_process_count() != 1U) {
