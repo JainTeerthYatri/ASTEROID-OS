@@ -1,6 +1,6 @@
 # Stage 4F.9 — Secure Transport Architecture Decision
 
-**Status:** BLOCKED — design decision recorded; no secure transport implementation is claimed.
+**Status:** IN PROGRESS — 4F.9.1 entropy hardening has been implemented on the development branch and is under full CI verification; secure transport is not implemented or claimed.
 **Branch:** `management-asteroid-os`
 **Kernel language:** Freestanding C and x86-64 Assembly remain unchanged.
 
@@ -29,6 +29,20 @@ Before selecting parameter sets or code, review the current NIST FIPS 203 and FI
 5. No vetted TLS library has been ported, built, tested, or independently reviewed for ASTEROID's ABI and memory model.
 
 Trying to bypass these prerequisites by adding custom cryptographic code to the kernel would create a false security claim and increase risk.
+
+## 4F.9.1 implementation progress — entropy hardening
+
+The first implementation pass is now present on `management-asteroid-os`:
+
+- The deterministic seed initializer is compiled only when the explicit `ASTEROID_RANDOM_TESTING` flag is enabled; production kernel builds expose only the boot-seeded entry point.
+- Production boot initialization still requires Limine seed material and successful RDSEED acquisition. There is no timestamp, PIT tick, counter, or predictable fallback.
+- RDSEED acquisition is bounded to 32 attempts per 64-bit word and fails closed if the instruction is unavailable or cannot produce output. Adjacent repeated 64-bit values are rejected.
+- A runtime reseed API obtains fresh RDSEED material, mixes it into the live key/nonce state, clears transient buffers, and disables the generator if reseed acquisition or validation fails.
+- The generator automatically requests a reseed before output would exceed a 1 MiB per-seed output budget. A single request larger than that budget is rejected.
+- The boot self-test now exercises the runtime reseed path on RDSEED-capable QEMU and requires an explicit success marker. The existing no-RDSEED QEMU test continues to verify fail-closed boot initialization.
+- Host tests cover the RFC 8439 ChaCha20 known-answer vector, deterministic test-only initialization, invalid/zero reseed material, successful state refresh, and output behavior.
+
+This is hardening and regression coverage, not independent cryptographic certification. The 1 MiB budget is a conservative implementation limit, not a NIST validation claim. The kernel generator remains single-core/single-caller state with no SMP locking; it must not be used as the TLS library's entropy provider until the runtime integration and independent review are complete. Hardware entropy quality on physical machines has not been qualified by QEMU tests.
 
 ## Required implementation sequence
 
