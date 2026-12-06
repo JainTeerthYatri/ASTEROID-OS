@@ -314,6 +314,7 @@ jobs:
             grep -q "ASTEROID OS: VFS_ELF_EXECUTION_OK" "$log"
             if [ "$label" = "production" ]; then
               grep -q "ASTEROID OS: RNG_BOOT_SEED_READY" "$log"
+              grep -q "ASTEROID OS: STREAM_ABI_RING3_EXECUTION_OK" "$log"
               grep -q "ASTEROID OS: FRAMEBUFFER_SELF_TEST_OK" "$log"
               grep -q "ASTEROID OS: COMPOSITOR_POINTER_ROUTING_OK" "$log"
               grep -q "ASTEROID OS: GRAPHICS_MATH_SELF_TEST_OK" "$log"
@@ -402,6 +403,7 @@ jobs:
           fi
           grep -q "ASTEROID OS: RNG_BOOT_SEED_UNAVAILABLE" "$no_rdseed_log"
           grep -q "ASTEROID OS: TCP_RANDOM_FAIL_CLOSED_OK" "$no_rdseed_log"
+          grep -q "ASTEROID OS: STREAM_ABI_RING3_EXECUTION_OK" "$no_rdseed_log"
           grep -q "ASTEROID OS: NETWORK_CAPABILITY_QEMU_TEST_SKIPPED_NO_RNG" "$no_rdseed_log"
           grep -q "ASTEROID OS: QEMU_E1000_ARP_UDP_DNS_FLOW_OK" "$no_rdseed_log"
           grep -q "ASTEROID OS: BOOT_OK" "$no_rdseed_log"
