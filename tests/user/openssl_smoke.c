@@ -153,8 +153,13 @@ void asteroid_main(void) {
 
     unsigned char kernel_seed[48];
     unsigned char random_output[32];
-    if (asteroid_random_bytes(kernel_seed, sizeof(kernel_seed)) != 0)
-        asteroid_exit(2);
+    int32_t kernel_random_result =
+        asteroid_random_bytes(kernel_seed, (uint32_t)sizeof(kernel_seed));
+    if (kernel_random_result != 0) {
+        /* Distinct exit codes preserve the exact syscall error in QEMU logs. */
+        asteroid_exit(kernel_random_result < 0
+            ? 100U + (uint32_t)(-kernel_random_result) : 200U);
+    }
     RAND_seed(kernel_seed, (int)sizeof(kernel_seed));
     OPENSSL_cleanse(kernel_seed, sizeof(kernel_seed));
     if (RAND_status() != 1 ||
