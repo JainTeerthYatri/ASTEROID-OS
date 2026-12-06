@@ -69,19 +69,23 @@ static void heap_initialize(void) {
 }
 
 static asteroid_heap_block_t *heap_block_from_pointer(const void *pointer) {
+    if (pointer == NULL) return NULL;
+    heap_initialize();
     uintptr_t p = (uintptr_t)pointer;
     uintptr_t begin = (uintptr_t)asteroid_heap_storage.bytes;
     uintptr_t end = begin + sizeof(asteroid_heap_storage.bytes);
-    if (pointer == NULL || p < begin + sizeof(asteroid_heap_block_t) ||
-        p >= end) return NULL;
-    asteroid_heap_block_t *block =
-        *((asteroid_heap_block_t * const *)(p - sizeof(asteroid_heap_block_t *)));
-    uintptr_t b = (uintptr_t)block;
-    if (b < begin || b > end - sizeof(*block) ||
-        (b & (ASTEROID_HEAP_ALIGN - 1U)) != 0U ||
-        block->magic != ASTEROID_HEAP_MAGIC ||
-        block->state != ASTEROID_HEAP_USED) return NULL;
-    return block;
+    if (p < begin + sizeof(asteroid_heap_block_t) || p >= end) return NULL;
+    for (asteroid_heap_block_t *block = asteroid_heap_first;
+         block != NULL; block = block->next) {
+        if (block->magic != ASTEROID_HEAP_MAGIC) return NULL;
+        uintptr_t block_begin = (uintptr_t)(block + 1);
+        uintptr_t block_end = block_begin + block->capacity;
+        if (p == block->reserved2 && p >= block_begin && p < block_end &&
+            block->state == ASTEROID_HEAP_USED &&
+            *((asteroid_heap_block_t * const *)(p - sizeof(asteroid_heap_block_t *))) == block)
+            return block;
+    }
+    return NULL;
 }
 
 void *malloc(size_t requested) {
@@ -118,6 +122,7 @@ void *malloc(size_t requested) {
         block->state = ASTEROID_HEAP_USED;
         block->requested = requested;
         block->backref = block;
+        block->reserved2 = (uint64_t)(uintptr_t)(block + 1);
         return block + 1;
     }
     asteroid_errno_value = ENOMEM;
@@ -140,6 +145,7 @@ void free(void *pointer) {
     if (block == NULL) return;
     block->state = ASTEROID_HEAP_FREE;
     block->requested = 0U;
+    block->reserved2 = 0U;
     heap_merge_next(block);
     if (block->previous != NULL &&
         block->previous->magic == ASTEROID_HEAP_MAGIC &&
@@ -186,6 +192,7 @@ int posix_memalign(void **result, size_t alignment, size_t size) {
     uintptr_t aligned = (start + alignment - 1U) & ~(uintptr_t)(alignment - 1U);
     *((asteroid_heap_block_t **)(aligned - sizeof(void *))) = block;
     block->requested = size;
+    block->reserved2 = (uint64_t)aligned;
     *result = (void *)aligned;
     return 0;
 }
