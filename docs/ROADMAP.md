@@ -94,14 +94,14 @@ The E1000 hardware path is currently QEMU-focused and polling-only. Physical har
 - [x] 4F.2 strict ARP and IPv4 parser foundation with malformed/boundary tests
 - [x] 4F.3 checksum/length parser foundation for ICMP Echo, UDP, and TCP (parser-only; no endpoint delivery or TCP state machine)
 - [x] 4F.4 ARP cache/reply, local IPv4 delivery, ICMP Echo responses, and bounded UDP endpoint delivery
-- [x] 4F.5 fixed-capacity, direction-aware UDP tracking and TCP SYN/SYN-ACK/ACK state tracking, reverse-flow admission, idle expiry, RST teardown, and fail-closed table exhaustion
-- [x] 4F.6 IPv4 source/destination anti-spoof validation, ARP probe restrictions, and fixed-capacity per-source/protocol/direction token-bucket rate limiting
+- [x] 4F.5 fixed-capacity, direction-aware UDP tracking and TCP SYN/SYN-ACK/ACK state tracking, sequence/ACK-window validation, reverse-flow admission, idle expiry, RST teardown, and fail-closed table exhaustion
+- [x] 4F.6 IPv4 subnet/host-address anti-spoof validation, ARP probe restrictions, solicited-only ARP cache learning/conflict rejection, and fixed-capacity IPv4/ARP token-bucket rate limiting
 - [x] 4F.7 process-capability-gated UDP bind/unbind/send/receive APIs, bounded user copies, and socket teardown on process exit
-- [x] 4F.8 bounded TCP passive/active connection state machine and capability-gated socket API (fixed-window profile), only after timeout/exhaustion tests
+- [x] 4F.8 bounded TCP passive/active connection state machine and capability-gated socket API (peer-window-aware fixed-buffer profile), only after timeout/exhaustion tests
 - [ ] 4F.9 authenticated secure transport and standards-based post-quantum cryptographic integration
-- [ ] 4F.10 full QEMU packet-flow validation, sanitizer regression, CodeQL, and security review
+- [x] 4F.10 QEMU E1000 packet-flow validation, sanitizer regression, CodeQL, no-RDSEED fail-closed test, and internal pre-4G security review
 
-Stages 4F.1–4F.8 have implementation coverage on `management-asteroid-os`, including local ARP/IPv4/ICMP/UDP delivery, capability-gated UDP/TCP APIs, subnet-aware anti-spoof checks, ARP cache conflict protection, TCP sequence-window tracking, and a bounded TCP socket profile. The live QEMU E1000 ARP/UDP DNS path and final regression suite are being validated on the current revision. Stage 4F.9 is deliberately blocked pending an independently reviewed random/entropy service, a suitable user-space runtime and stream ABI, trusted time/trust-store services, and vetted TLS/PQ integration; Stage 4F.10 remains open until final validation and review pass. Parser support alone does not imply a complete TCP implementation or secure transport. See `STAGE4F_NETWORKING_FIREWALL.md` and `STAGE4F9_SECURE_TRANSPORT_DECISION.md`.
+Stages 4F.1–4F.8 have implementation coverage on `management-asteroid-os`, including local ARP/IPv4/ICMP/UDP delivery, capability-gated UDP/TCP APIs, subnet-aware anti-spoof checks, solicited-only ARP cache learning, ARP rate limiting, TCP sequence-window tracking, and a bounded peer-window-aware TCP socket profile. Stage 4F.10 is complete for this implemented scope: the Boot Pipeline passed host ASan/UBSan tests, production/divide/invalid-opcode QEMU boot and persistent-reboot tests, live E1000 ARP/UDP DNS delivery, no-disk boot, and a no-RDSEED fail-closed boot; CodeQL passed and the internal pre-4G review is recorded. Stage 4F.9 remains blocked pending independent review of the boot PRNG/entropy assumptions, a suitable user-space runtime and stream ABI, trusted time/trust-store services, and vetted TLS/PQ integration. Therefore Stage 4F overall remains in progress; no secure transport or quantum-safe claim is made. See `STAGE4F_NETWORKING_FIREWALL.md`, `STAGE4F9_SECURE_TRANSPORT_DECISION.md`, and `STAGE4F_SECURITY_REVIEW.md`.
 
 ### Later graphics work (not started)
 - [ ] Display/input/USB/audio hardware support

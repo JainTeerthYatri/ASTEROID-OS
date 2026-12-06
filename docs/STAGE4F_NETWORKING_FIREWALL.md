@@ -110,6 +110,10 @@ Stage 4F is complete only when the selected protocol scope is integrated end-to-
 
 Secure transport is intentionally not implemented in the kernel. The boot PRNG now fails closed when RDSEED is unavailable; the QEMU pipeline verifies both the seeded and no-RDSEED paths, including TCP socket refusal when random seeding is unavailable. The PRNG is not independently reviewed and is not a TLS-ready user-space entropy service. The architecture decision and prerequisites are recorded in `STAGE4F9_SECURE_TRANSPORT_DECISION.md`. Do not call ASTEROID's current networking quantum-safe or secure against active network attackers.
 
-## Stage 4F.10 live QEMU packet-flow check
+## Stage 4F.10 live QEMU packet-flow and fail-closed checks
 
-The production boot self-test temporarily permits ARP and a narrowly scoped UDP DNS flow to QEMU SLIRP's DNS endpoint (10.0.2.3). It resolves the peer MAC, sends a DNS query from UDP port 53000, receives a matching DNS response through E1000 RX, ingress firewall, IPv4/UDP parsing, and the registered endpoint callback, then resets the firewall to default deny. The success marker is `ASTEROID OS: QEMU_E1000_ARP_UDP_DNS_FLOW_OK`. Host ASan/UBSan and CodeQL remain required on the final management revision.
+The production boot self-test temporarily permits ARP and a narrowly scoped UDP DNS flow to QEMU SLIRP's DNS endpoint (10.0.2.3). It resolves the peer MAC using a solicited ARP reply, sends a DNS query from UDP port 53000, receives a matching DNS response through E1000 RX, ingress firewall, IPv4/UDP parsing, and the registered endpoint callback, then resets the firewall to default deny. The success marker is `ASTEROID OS: QEMU_E1000_ARP_UDP_DNS_FLOW_OK`.
+
+The QEMU matrix also runs without RDSEED. In that mode the kernel reports `RNG_BOOT_SEED_UNAVAILABLE`, refuses TCP listen/connect with a stable error, continues the UDP DNS path, and reaches `BOOT_OK`. The marker `TCP_RANDOM_FAIL_CLOSED_OK` proves TCP does not silently fall back to predictable sequence numbers. The normal QEMU matrix requires `RNG_BOOT_SEED_READY`.
+
+**Stage 4F.10 result:** Boot Pipeline run [47639516895](https://github.com/JainTeerthYatri/ASTEROID-OS/actions/runs/47639516895) and CodeQL run [47639516932](https://github.com/JainTeerthYatri/ASTEROID-OS/actions/runs/47639516932) passed on validation commit `13031a4b312f832d7c161aa86d94b078440f55ff`. The internal review and residual risks are in `STAGE4F_SECURITY_REVIEW.md`. This is not an external penetration test or formal certification.

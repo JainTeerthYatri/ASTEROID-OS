@@ -60,4 +60,4 @@ Trying to bypass these prerequisites by adding custom cryptographic code to the 
 - Limine protocol entropy feature (pinned protocol revision): https://github.com/Limine-Bootloader/limine-protocol/blob/877c2d4c50e170575f8b8e7fbf7b8fa89b1dc157/PROTOCOL.md#entropy-feature
 - ChaCha20 IETF block-function test vector (RFC 8439, section 2.3.2): https://datatracker.ietf.org/doc/html/rfc8439#section-2.3.2
 
-**Current outcome:** Stage 4F.9 remains blocked. No secure transport, quantum-safe transport, or network identity guarantee is present in the current kernel.
+**Current outcome:** Stage 4F.9 remains blocked. The kernel boot PRNG now requires Limine seed values mixed with RDSEED and the no-RDSEED path fails closed, but this generator has not received independent cryptographic review and is not a TLS-ready user-space entropy service. No secure transport, quantum-safe transport, or network identity guarantee is present in the current kernel.
