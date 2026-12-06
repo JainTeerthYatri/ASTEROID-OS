@@ -78,7 +78,7 @@ Certificate parsing and verification belong in the vetted user-space TLS/crypto 
 
 1. 4F.9.2 TCP payload exchange, readiness wake/timeout, and socket lifecycle validation — COMPLETE.
 2. Add the capability-gated Ring 3 random-byte syscall backed by the kernel CSPRNG — COMPLETE. The ABI is limited to 4096 bytes per call, requires `ASTEROID_CAP_RANDOM`, and fails closed when the generator is unavailable.
-3. Port and validate the selected maintained user-space cryptographic dependency. OpenSSL 3.5.10 LTS is the current primary candidate; the static build and selected TLS/PQC link probe are being measured before runtime adoption.
+3. Port and validate the selected maintained user-space cryptographic dependency. OpenSSL 3.5.10 LTS is the current primary candidate; its static build and selected TLS/PQC link probe pass, with 47 external runtime symbols still requiring ASTEROID adapters before runtime adoption.
 4. Implement and test the signed time-statement verifier using that dependency and pinned trust anchors.
 5. Add a monotonic-to-UTC snapshot service and expiry/uncertainty enforcement.
 6. Integrate certificate chain, hostname, validity, and revocation policy through the selected TLS library.
@@ -104,4 +104,4 @@ This ordering avoids introducing an unaudited cryptographic primitive or a fake 
 
 This design does not implement trusted time, certificate validation, TLS, NTS, or a signed time protocol. It does not establish secure boot, protected persistent anti-rollback storage, or hardware RTC integrity. No TLS client may claim authenticated peer identity until the implementation and tests above pass.
 
-**Current outcome:** 4F.9.3 design baseline recorded. 4F.9.2 runtime stream validation and the capability-gated Ring 3 random-byte syscall are complete and pass QEMU tests, including fail-closed no-RDSEED and capability-denial paths. OpenSSL 3.5.10 LTS is the primary porting candidate; its freestanding dependency inventory is still being reduced. No trusted time or certificate validation is implemented yet.
+**Current outcome:** 4F.9.3 design baseline recorded. 4F.9.2 runtime stream validation and the capability-gated Ring 3 random-byte syscall are complete and pass QEMU tests, including fail-closed no-RDSEED and capability-denial paths. OpenSSL 3.5.10 LTS is the primary porting candidate; static archives and the selected TLS/PQC link probe pass, but the 47-symbol runtime shim and Ring 3 execution probe remain open. No trusted time or certificate validation is implemented yet.
