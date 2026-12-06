@@ -210,7 +210,7 @@ int32_t asteroid_roughtime_build_request(
 
     memset(packet, 0, ASTEROID_ROUGHTIME_PACKET_BYTES);
     memcpy(packet, rt_magic, sizeof(rt_magic));
-    rt_write_le32(packet + 8U, 1012U);
+    rt_write_le32(packet + 8U, ASTEROID_ROUGHTIME_MESSAGE_BYTES);
     uint8_t *message = packet + RT_HEADER_BYTES;
     rt_write_le32(message, 5U);
     rt_write_le32(message + 4U, 4U);
@@ -227,7 +227,7 @@ int32_t asteroid_roughtime_build_request(
     memcpy(values + 4U, key_id, 32U);
     memcpy(values + 36U, nonce, 32U);
     rt_write_le32(values + 68U, 0U);
-    /* The final 900-byte ZZZZ value is already zero-filled. */
+    /* The final 912-byte ZZZZ value pads the Roughtime message to 1024 bytes. */
     *packet_length = ASTEROID_ROUGHTIME_PACKET_BYTES;
     OPENSSL_cleanse(key_input, sizeof(key_input));
     OPENSSL_cleanse(key_id, sizeof(key_id));
