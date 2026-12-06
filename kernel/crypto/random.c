@@ -7,6 +7,7 @@
 #define RANDOM_REKEY_BYTES 96U
 #define RANDOM_OUTPUT_OFFSET 44U
 #define RANDOM_OUTPUT_BYTES 52U
+#define RANDOM_RESEED_INTERVAL_BYTES (1024U * 1024U)
 
 static chacha_ctx random_context;
 static uint8_t random_key[RANDOM_SEED_BYTES];
@@ -16,6 +17,7 @@ static uint8_t random_material[RANDOM_REKEY_BYTES];
 static uint8_t random_output[RANDOM_OUTPUT_BYTES];
 static uint32_t random_output_offset = RANDOM_OUTPUT_BYTES;
 static bool random_ready;
+static uint64_t random_bytes_since_reseed;
 
 static bool cpu_supports_rdseed(void) {
     uint32_t max_leaf = 0U, ebx = 0U, ecx = 0U, edx = 0U;
@@ -67,9 +69,10 @@ static void random_rekey(void) {
     secure_zero(random_material, sizeof(random_material));
 }
 
-bool asteroid_random_init(const uint64_t *seed_values, uint64_t value_count) {
+static bool random_init_seed(const uint64_t *seed_values, uint64_t value_count) {
     random_ready = false;
     random_output_offset = RANDOM_OUTPUT_BYTES;
+    random_bytes_since_reseed = 0U;
     secure_zero(random_key, sizeof(random_key));
     secure_zero(random_nonce, sizeof(random_nonce));
     secure_zero(random_output, sizeof(random_output));
@@ -116,11 +119,85 @@ bool asteroid_random_init_boot(const uint64_t *boot_values,
         }
         combined[i] = boot_values[i] ^ hardware[i];
     }
-    if (ok) ok = asteroid_random_init(combined, 4U);
+    if (ok) ok = random_init_seed(combined, 4U);
     secure_zero(hardware, sizeof(hardware));
     secure_zero(combined, sizeof(combined));
     return ok;
 }
+
+#ifdef ASTEROID_RANDOM_TESTING
+bool asteroid_random_init(const uint64_t *seed_values, uint64_t value_count) {
+    return random_init_seed(seed_values, value_count);
+}
+#endif
+
+static void random_fail_closed(void) {
+    random_ready = false;
+    random_output_offset = RANDOM_OUTPUT_BYTES;
+    random_bytes_since_reseed = 0U;
+    secure_zero(random_key, sizeof(random_key));
+    secure_zero(random_nonce, sizeof(random_nonce));
+    secure_zero(random_output, sizeof(random_output));
+    secure_zero(random_material, sizeof(random_material));
+    secure_zero(&random_context, sizeof(random_context));
+}
+
+static bool random_reseed_material(const uint8_t entropy[RANDOM_SEED_BYTES]) {
+    if (!random_ready || entropy == 0) return false;
+
+    /* Mix fresh source output into both key and nonce before restarting the
+       generator. A failed source acquisition never leaves stale output usable. */
+    for (uint32_t i = 0; i < RANDOM_SEED_BYTES; ++i)
+        random_key[i] ^= entropy[i];
+    for (uint32_t i = 0; i < sizeof(random_nonce); ++i)
+        random_nonce[i] ^= entropy[(i + RANDOM_OUTPUT_OFFSET) % RANDOM_SEED_BYTES];
+
+    secure_zero(random_output, sizeof(random_output));
+    secure_zero(random_material, sizeof(random_material));
+    secure_zero(&random_context, sizeof(random_context));
+    chacha_keysetup(&random_context, random_key, 256U);
+    chacha_ivsetup(&random_context, random_nonce);
+    random_output_offset = RANDOM_OUTPUT_BYTES;
+    random_bytes_since_reseed = 0U;
+    random_ready = true;
+    random_rekey();
+    /* Discard the rekey buffer; no pre-reseed bytes are returned. */
+    secure_zero(random_output, sizeof(random_output));
+    random_output_offset = RANDOM_OUTPUT_BYTES;
+    return true;
+}
+
+bool asteroid_random_reseed_boot(void) {
+    if (!random_ready) return false;
+    uint64_t hardware[4] = {0U, 0U, 0U, 0U};
+    uint8_t entropy[RANDOM_SEED_BYTES];
+    bool ok = cpu_supports_rdseed();
+    for (uint32_t i = 0; ok && i < 4U; ++i) {
+        if (!rdseed64(&hardware[i])) {
+            ok = false;
+            break;
+        }
+        for (uint32_t j = 0; j < 8U; ++j)
+            entropy[i * 8U + j] = (uint8_t)(hardware[i] >> (j * 8U));
+    }
+    if (ok) ok = random_reseed_material(entropy);
+    secure_zero(hardware, sizeof(hardware));
+    secure_zero(entropy, sizeof(entropy));
+    if (!ok) random_fail_closed();
+    return ok;
+}
+
+#ifdef ASTEROID_RANDOM_TESTING
+bool asteroid_random_test_reseed(const uint64_t *seed_values, uint64_t value_count) {
+    if (!random_ready || seed_values == 0 || value_count < 4U) return false;
+    uint8_t entropy[RANDOM_SEED_BYTES];
+    for (uint32_t i = 0; i < RANDOM_SEED_BYTES; ++i)
+        entropy[i] = (uint8_t)(seed_values[i / 8U] >> ((i % 8U) * 8U));
+    bool ok = random_reseed_material(entropy);
+    secure_zero(entropy, sizeof(entropy));
+    return ok;
+}
+#endif
 
 bool asteroid_random_is_ready(void) {
     return random_ready;
@@ -128,6 +205,8 @@ bool asteroid_random_is_ready(void) {
 
 bool asteroid_random_fill(uint8_t *output, uint32_t length) {
     if (!random_ready || (length != 0U && output == 0)) return false;
+    if ((uint64_t)length > RANDOM_RESEED_INTERVAL_BYTES -
+        random_bytes_since_reseed) return false;
     uint32_t written = 0U;
     while (written < length) {
         if (random_output_offset >= RANDOM_OUTPUT_BYTES) random_rekey();
@@ -140,6 +219,7 @@ bool asteroid_random_fill(uint8_t *output, uint32_t length) {
         random_output_offset += count;
         written += count;
     }
+    random_bytes_since_reseed += length;
     return true;
 }
 
