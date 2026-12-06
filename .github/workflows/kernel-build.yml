@@ -236,7 +236,7 @@ jobs:
             set +e
             timeout 10s qemu-system-x86_64 \
               -machine pc -cpu qemu64,+rdseed,-apic -m 512M -cdrom "$iso" -boot d \
-              -netdev user,id=net0,guestfwd=tcp:10.0.2.100:18089-cmd:nc -N 127.0.0.1 18089 -device e1000,netdev=net0 \
+              -netdev 'user,id=net0,guestfwd=tcp:10.0.2.100:18089-cmd:nc -N 127.0.0.1 18089' -device e1000,netdev=net0 \
               -drive "file=$disk,format=raw,if=ide,index=0" \
               -display none -serial "file:$log" -monitor none \
               -no-reboot -no-shutdown \
@@ -337,7 +337,7 @@ jobs:
             set +e
             timeout 10s qemu-system-x86_64 \
               -machine pc -cpu qemu64,+rdseed,-apic -m 512M -cdrom "$iso" -boot d \
-              -netdev user,id=net0,guestfwd=tcp:10.0.2.100:18089-cmd:nc -N 127.0.0.1 18089 -device e1000,netdev=net0 \
+              -netdev 'user,id=net0,guestfwd=tcp:10.0.2.100:18089-cmd:nc -N 127.0.0.1 18089' -device e1000,netdev=net0 \
               -drive "file=$disk,format=raw,if=ide,index=0" \
               -display none -serial "file:$log2" -monitor none \
               -no-reboot -no-shutdown \
@@ -360,7 +360,7 @@ jobs:
               set +e
               timeout 10s qemu-system-x86_64 \
                 -machine pc -cpu qemu64,+rdseed,-apic -m 512M -cdrom "$iso" -boot d \
-              -netdev user,id=net0,guestfwd=tcp:10.0.2.100:18089-cmd:nc -N 127.0.0.1 18089 -device e1000,netdev=net0 \
+              -netdev 'user,id=net0,guestfwd=tcp:10.0.2.100:18089-cmd:nc -N 127.0.0.1 18089' -device e1000,netdev=net0 \
                 -display none -serial "file:$nodisk_log" -monitor none \
                 -no-reboot -no-shutdown \
                 -d int,cpu_reset,guest_errors -D "build/production-no-disk-qemu-trace.log"
@@ -415,7 +415,7 @@ jobs:
           timeout 10s qemu-system-x86_64 \
             -machine pc -cpu qemu64,-rdseed,-apic -m 512M \
             -cdrom build/asteroid-production.iso -boot d \
-            -netdev user,id=net0,guestfwd=tcp:10.0.2.100:18089-cmd:nc -N 127.0.0.1 18089 -device e1000,netdev=net0 \
+            -netdev 'user,id=net0,guestfwd=tcp:10.0.2.100:18089-cmd:nc -N 127.0.0.1 18089' -device e1000,netdev=net0 \
             -display none -serial "file:$no_rdseed_log" -monitor none \
             -no-reboot -no-shutdown \
             -d int,cpu_reset,guest_errors -D "build/production-no-rdseed-qemu-trace.log"
