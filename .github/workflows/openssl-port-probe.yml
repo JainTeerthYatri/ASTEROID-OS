@@ -11,6 +11,8 @@ on:
       - user/lib/random.c
       - user/lib/openssl_rand.c
       - user/include/asteroid/openssl_rand.h
+      - user/lib/roughtime.c
+      - user/include/asteroid/roughtime.h
       - tests/asteroid_runtime_test.c
       - tests/user/openssl_smoke.c
       - tests/user/openssl-start.S
