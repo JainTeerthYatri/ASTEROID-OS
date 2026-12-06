@@ -1,6 +1,7 @@
 #include <stddef.h>
 #include <time.h>
 #include <asteroid/openssl_rand.h>
+#include <asteroid/roughtime.h>
 #include <openssl/bio.h>
 #include <openssl/evp.h>
 #include <openssl/rand.h>
@@ -25,7 +26,17 @@ static long asteroid_bio_ctrl(BIO *bio, int command, long number, void *pointer)
    archives to expose the platform symbols required by the intended adapters. */
 int asteroid_openssl_link_probe(void) {
     unsigned char random_bytes[32] = {0};
+    unsigned char nonce[32] = {0};
+    unsigned char server_key[32] = {0};
+    unsigned char roughtime_packet[ASTEROID_ROUGHTIME_PACKET_BYTES] = {0};
+    size_t roughtime_length = 0U;
+    asteroid_roughtime_sample_t roughtime_sample;
     (void)asteroid_openssl_install_rand_method();
+    (void)asteroid_roughtime_build_request(nonce, server_key,
+        roughtime_packet, sizeof(roughtime_packet), &roughtime_length);
+    (void)asteroid_roughtime_verify_response(roughtime_packet,
+        roughtime_length, roughtime_packet, roughtime_length, nonce,
+        server_key, 60U, &roughtime_sample);
     SSL_CTX *context = SSL_CTX_new(TLS_client_method());
     if (context == NULL) return 1;
 
