@@ -41,7 +41,7 @@ __attribute__((noreturn)) void _start(void) {
        deterministic echo peer. A missing RNG remains a fail-closed pass. */
     asteroid_stream_t client = {0U};
     int32_t connect_result = asteroid_stream_connect(
-        40000U, 0x0A000202U, 18089U, &client);
+        40000U, 0x0A000264U, 18089U, &client);
     if (connect_result == -19) {
         /* QEMU without RDSEED must not create a TCP connection. */
     } else {
