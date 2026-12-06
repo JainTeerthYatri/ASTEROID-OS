@@ -30,7 +30,8 @@ typedef enum {
     ASTEROID_SYS_TCP_RECV = 18,
     ASTEROID_SYS_TCP_CLOSE = 19,
     ASTEROID_SYS_TCP_CONNECT = 20,
-    ASTEROID_SYS_TCP_STATUS = 21
+    ASTEROID_SYS_TCP_STATUS = 21,
+    ASTEROID_SYS_TCP_WAIT = 22
 } asteroid_user_syscall_number_t;
 
 #endif
