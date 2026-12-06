@@ -73,6 +73,23 @@ static void secure_zero(void *buffer, uint32_t length) {
     for (uint32_t i = 0; i < length; ++i) bytes[i] = 0U;
 }
 
+static bool rdseed_collect(uint64_t values[4]) {
+    if (values == NULL || !cpu_supports_rdseed()) return false;
+    for (uint32_t i = 0; i < 4U; ++i) {
+        if (!rdseed64(&values[i]) || values[i] == 0U) {
+            secure_zero(values, 4U * (uint32_t)sizeof(values[0]));
+            return false;
+        }
+        for (uint32_t previous = 0; previous < i; ++previous) {
+            if (values[i] == values[previous]) {
+                secure_zero(values, 4U * (uint32_t)sizeof(values[0]));
+                return false;
+            }
+        }
+    }
+    return true;
+}
+
 static void random_rekey(void) {
     chacha_encrypt_bytes(&random_context, random_zeroes,
                          random_material, RANDOM_REKEY_BYTES);
@@ -133,15 +150,9 @@ bool asteroid_random_init_boot(const uint64_t *boot_values,
 
     uint64_t hardware[4] = {0U, 0U, 0U, 0U};
     uint64_t combined[4] = {0U, 0U, 0U, 0U};
-    bool ok = true;
-    for (uint32_t i = 0; i < 4U; ++i) {
-        if (!rdseed64(&hardware[i]) ||
-            (i != 0U && hardware[i] == hardware[i - 1U])) {
-            ok = false;
-            break;
-        }
+    bool ok = rdseed_collect(hardware);
+    for (uint32_t i = 0; ok && i < 4U; ++i)
         combined[i] = boot_values[i] ^ hardware[i];
-    }
     if (ok) ok = random_init_seed(combined, 4U);
     secure_zero(hardware, sizeof(hardware));
     secure_zero(combined, sizeof(combined));
@@ -199,13 +210,8 @@ static bool random_reseed_boot_locked(void) {
     if (!random_ready) return false;
     uint64_t hardware[4] = {0U, 0U, 0U, 0U};
     uint8_t entropy[RANDOM_SEED_BYTES];
-    bool ok = cpu_supports_rdseed();
+    bool ok = rdseed_collect(hardware);
     for (uint32_t i = 0; ok && i < 4U; ++i) {
-        if (!rdseed64(&hardware[i]) ||
-            (i != 0U && hardware[i] == hardware[i - 1U])) {
-            ok = false;
-            break;
-        }
         for (uint32_t j = 0; j < 8U; ++j)
             entropy[i * 8U + j] = (uint8_t)(hardware[i] >> (j * 8U));
     }
