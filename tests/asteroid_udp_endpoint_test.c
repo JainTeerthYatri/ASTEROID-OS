@@ -39,6 +39,32 @@ int main(void) {
     assert(asteroid_udp_unbind(9000U));
     assert(!asteroid_udp_unbind(9000U));
     assert(!asteroid_udp_deliver(source, 40000U, 9000U, payload, sizeof(payload)));
+
+    /* User-owned endpoints are PID-bound and use a fixed datagram queue. */
+    assert(asteroid_udp_bind_process(42U, 9100U));
+    assert(asteroid_udp_process_owns_port(42U, 9100U));
+    assert(!asteroid_udp_process_owns_port(43U, 9100U));
+    assert(!asteroid_udp_bind_process(43U, 9100U));
+    for (uint32_t i = 0; i < ASTEROID_UDP_USER_QUEUE_DEPTH; ++i) {
+        payload[0] = (uint8_t)i;
+        assert(asteroid_udp_deliver(source, 41000U, 9100U, payload, sizeof(payload)));
+    }
+    assert(!asteroid_udp_deliver(source, 41000U, 9100U, payload, sizeof(payload)));
+    asteroid_udp_user_datagram_t datagram;
+    assert(asteroid_udp_receive_process(43U, &datagram) == -9);
+    for (uint32_t i = 0; i < ASTEROID_UDP_USER_QUEUE_DEPTH; ++i) {
+        assert(asteroid_udp_receive_process(42U, &datagram) == 0);
+        assert(datagram.source_ipv4 == 0xC0A80109U);
+        assert(datagram.source_port == 41000U);
+        assert(datagram.payload_length == sizeof(payload));
+        assert(datagram.payload[0] == (uint8_t)i);
+    }
+    assert(asteroid_udp_receive_process(42U, &datagram) == -11);
+    assert(!asteroid_udp_unbind_process(43U, 9100U));
+    asteroid_udp_close_process(42U);
+    assert(!asteroid_udp_process_owns_port(42U, 9100U));
+    assert(asteroid_udp_receive_process(42U, &datagram) == -9);
+
     puts("ASTEROID bounded UDP endpoint tests: PASS");
     return 0;
 }

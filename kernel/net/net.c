@@ -289,9 +289,8 @@ int32_t asteroid_net_udp_send(uint16_t source_port, uint32_t destination_ipv4,
         if ((destination_ip[i] & local_netmask[i]) !=
             (local_ipv4[i] & local_netmask[i])) return -101;
     uint8_t destination_mac[6];
-    if (!cache_lookup(destination_ip, destination_mac)) {
-        (void)send_arp_request(destination_ip);
-        return -11;
+    if (!asteroid_net_arp_lookup(destination_ip, destination_mac)) {
+        return send_arp_request(destination_ip) ? -11 : -13;
     }
     uint16_t udp_length = (uint16_t)(UDP_HEADER_SIZE + payload_length);
     uint8_t segment[ASTEROID_NET_FRAME_MAX - 14U - IPV4_HEADER_SIZE];
