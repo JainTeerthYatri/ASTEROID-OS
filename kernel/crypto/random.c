@@ -22,11 +22,13 @@ static bool cpu_supports_rdseed(void) {
     __asm__ volatile ("cpuid"
         : "=a"(max_leaf), "=b"(ebx), "=c"(ecx), "=d"(edx)
         : "a"(0U), "c"(0U));
+    (void)ebx; (void)ecx; (void)edx;
     if (max_leaf < 7U) return false;
     uint32_t leaf = 7U;
     ecx = 0U;
     __asm__ volatile ("cpuid"
         : "+a"(leaf), "=b"(ebx), "+c"(ecx), "=d"(edx));
+    (void)ecx; (void)edx;
     return (ebx & (1U << 18)) != 0U;
 }
 

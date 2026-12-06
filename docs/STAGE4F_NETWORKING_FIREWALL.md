@@ -96,8 +96,8 @@ Stage 4F is complete only when the selected protocol scope is integrated end-to-
 - Stateful TCP tracking records both peers' next sequence numbers and advertised receive windows. It rejects future ACKs and out-of-window RST/segments, accepts bounded complete retransmissions, and advances sequence state only once.
 - The TCP stack respects the peer-advertised send window, advertises its remaining receive-buffer capacity, and sends a window-update ACK after userspace consumes buffered data.
 - The configured interface subnet is applied to parsed IPv4 and ARP source/destination validation. This matches the current no-router, single-subnet design; it is not routed-network support.
-- ARP cache entries with an unexpired IP-to-MAC mapping cannot be silently replaced by a different MAC. Conflicts are counted and rejected; expired entries may be refreshed.
-- Token-bucket limits remain fixed and bounded (64 buckets, 256-token burst, four-token refill per PIT tick, 60-second idle expiry). This is a simple per-source/protocol/direction limiter, not a DDoS defense.
+- ARP cache entries are learned only from replies matching an outstanding request and addressed to the local IPv4/MAC. Unsolicited replies are rejected and counted; ARP requests are answered but never used to populate the cache. Unexpired IP-to-MAC conflicts are counted and rejected.
+- Token-bucket limits remain fixed and bounded (64 buckets, 256-token burst, four-token refill per PIT tick, 60-second idle expiry). IPv4 uses source-IP/protocol/direction keys; ARP uses source-IP and protocol zero, with all zero-source probes sharing a bucket. This is a simple limiter, not a DDoS defense.
 
 ## Stage 4F.8 bounded TCP limits
 

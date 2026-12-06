@@ -18,7 +18,7 @@ A candidate to evaluate is OpenSSL 3.5.x in user space. Its documentation descri
 - **AEAD:** protects TLS records, for example an appropriately configured AES-GCM or ChaCha20-Poly1305 suite.
 - **Replay and downgrade protection:** provided by the complete TLS protocol state machine and strict negotiation policy, not by ML-KEM alone.
 
-Before selecting parameter sets or code, review the current NIST FIPS 203 and FIPS 204 errata. NIST has published planning notes identifying issues for future revisions of both standards.
+Before selecting parameter sets or code, review the current NIST FIPS 203 and FIPS 204 errata. NIST has published planning notes identifying issues for future revisions of both standards. Limine's entropy feature is explicitly best-effort and does not guarantee hardware-grade entropy; ASTEROID therefore also requires CPU RDSEED at boot. The QEMU test proves the emulated instruction path only, not physical hardware entropy quality.
 
 ## Why integration is blocked today
 
@@ -57,5 +57,7 @@ Trying to bypass these prerequisites by adding custom cryptographic code to the 
 - NIST FIPS 204 — ML-DSA: https://csrc.nist.gov/pubs/fips/204/final
 - OpenSSL 3.5 TLS configuration and hybrid groups: https://docs.openssl.org/3.5/man3/SSL_CONF_cmd/
 - OpenSSL 3.5 provider algorithm overview: https://docs.openssl.org/3.5/man7/
+- Limine protocol entropy feature (pinned protocol revision): https://github.com/Limine-Bootloader/limine-protocol/blob/877c2d4c50e170575f8b8e7fbf7b8fa89b1dc157/PROTOCOL.md#entropy-feature
+- ChaCha20 IETF block-function test vector (RFC 8439, section 2.3.2): https://datatracker.ietf.org/doc/html/rfc8439#section-2.3.2
 
 **Current outcome:** Stage 4F.9 remains blocked. No secure transport, quantum-safe transport, or network identity guarantee is present in the current kernel.
