@@ -1977,6 +1977,20 @@ void kmain(void) {
 
     asteroid_netbuf_init();
     asteroid_firewall_reset();
+    if (e1000_driver_available) {
+        static const uint8_t asteroid_qemu_ipv4[4] = {10U,0U,2U,15U};
+        static const uint8_t asteroid_qemu_netmask[4] = {255U,255U,255U,0U};
+        uint8_t network_mac[6];
+        if (!asteroid_e1000_get_mac(network_mac) ||
+            !asteroid_net_init(network_mac, asteroid_qemu_ipv4,
+                               asteroid_qemu_netmask)) {
+            asteroid_serial_write("ASTEROID OS: NETWORK_CONFIG_INIT_FAILED\r\n");
+            halt_forever();
+        }
+        asteroid_serial_write("ASTEROID OS: NETWORK_INTERFACE_CONFIGURED_OK\r\n");
+    } else {
+        asteroid_serial_write("ASTEROID OS: NETWORK_INTERFACE_UNAVAILABLE_OK\r\n");
+    }
     asteroid_serial_write("ASTEROID OS: NETBUF_POOL_INIT_OK\r\n");
     asteroid_serial_write("ASTEROID OS: NETWORK_FIREWALL_DEFAULT_DENY_OK\r\n");
     asteroid_serial_write("ASTEROID OS: BOOT_OK\r\n");

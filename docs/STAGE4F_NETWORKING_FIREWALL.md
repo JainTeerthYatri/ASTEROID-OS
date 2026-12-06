@@ -62,3 +62,12 @@ Do not invent cryptographic primitives. ML-KEM is a key-encapsulation mechanism,
 ## Stage completion gate
 
 Stage 4F is complete only when the selected protocol scope is integrated end-to-end, ingress and egress policy are enforced, stateful/anti-spoof/rate-limit behavior is tested, process access is capability-gated, QEMU demonstrates real packet flow and endpoint delivery, secure transport claims match the tested implementation, host sanitizer tests and CodeQL pass on the final management-branch revision, and limitations are documented. Stage 4G remains a separate security audit before Stage 5.
+
+## Stage 4F.4 implementation notes
+
+- A single configured local IPv4 interface is now initialized from the E1000 MAC. The initial QEMU profile uses 10.0.2.15/24; this is a test-network default, not DHCP or a general physical-LAN configuration.
+- A fixed 16-entry ARP cache uses bounded storage and 30-second PIT-tick expiry. Valid ARP replies and non-probe requests can populate it; requests for the configured local address can produce replies, subject to the egress firewall.
+- IPv4 ingress is delivered only when the destination exactly matches the configured local address. Routing, forwarding, DHCP, IPv4 options, fragmentation, and gateway discovery remain unsupported.
+- ICMPv4 Echo Requests addressed to the local interface can generate Echo Replies, subject to egress policy.
+- UDP has a fixed 16-endpoint kernel callback registry with unique nonzero ports, bounded registration, explicit unbind, and validated datagram delivery. This is not yet a user-process socket API; that is Stage 4F.7.
+- Packets still require explicit firewall rules in each direction. The default-deny policy is unchanged.

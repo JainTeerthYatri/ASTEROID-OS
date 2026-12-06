@@ -11,92 +11,237 @@
 #include <asteroid/timer.h>
 #include <asteroid/net_guard.h>
 
+#define ARP_CACHE_CAPACITY 16U
+#define ARP_CACHE_TTL_TICKS 3000U
+#define IPV4_HEADER_SIZE 20U
+#define UDP_HEADER_SIZE 8U
+
+typedef struct {
+    bool valid;
+    uint32_t address;
+    uint8_t mac[6];
+    uint64_t expires;
+} arp_cache_entry_t;
+
 static asteroid_net_stats_t statistics;
+static arp_cache_entry_t arp_cache[ARP_CACHE_CAPACITY];
+static uint8_t local_mac[6];
+static uint8_t local_ipv4[4];
+static uint8_t local_netmask[4];
+static bool network_configured;
+static uint16_t next_ipv4_id = 1U;
 
 static void increment_saturating(uint64_t *value) {
     if (*value != UINT64_MAX) ++*value;
 }
 
+static uint16_t read_be16(const uint8_t *p) {
+    return (uint16_t)(((uint16_t)p[0] << 8) | p[1]);
+}
+
+static void write_be16(uint8_t *p, uint16_t value) {
+    p[0] = (uint8_t)(value >> 8);
+    p[1] = (uint8_t)value;
+}
+
 static uint32_t ipv4_to_u32(const uint8_t address[4]) {
     return ((uint32_t)address[0] << 24) |
            ((uint32_t)address[1] << 16) |
-           ((uint32_t)address[2] << 8) |
-           (uint32_t)address[3];
+           ((uint32_t)address[2] << 8) | (uint32_t)address[3];
 }
 
-static bool validate_network_payload(const uint8_t *frame,
-                                     const asteroid_ethernet_frame_t *parsed,
-                                     asteroid_net_stats_t *stats,
-                                     asteroid_firewall_packet_info_t *info) {
-    if (info == 0) return false;
-    *info = (asteroid_firewall_packet_info_t){0};
-    info->now_ticks = asteroid_timer_ticks();
-    if (parsed->ether_type == ASTEROID_NET_ETHERTYPE_ARP) {
-        asteroid_arp_packet_t arp;
-        if (!asteroid_arp_parse(frame + parsed->payload_offset,
-                parsed->payload_length, parsed->source, &arp)) {
-            increment_saturating(&stats->malformed_network);
-            return false;
+static bool mac_is_unicast(const uint8_t mac[6]) {
+    uint8_t any = 0U;
+    for (uint32_t i = 0; i < 6U; ++i) any |= mac[i];
+    return any != 0U && (mac[0] & 1U) == 0U;
+}
+
+static bool ipv4_equal(const uint8_t a[4], const uint8_t b[4]) {
+    uint8_t difference = 0U;
+    for (uint32_t i = 0; i < 4U; ++i) difference |= (uint8_t)(a[i] ^ b[i]);
+    return difference == 0U;
+}
+
+static uint16_t checksum(const uint8_t *data, uint32_t length) {
+    uint32_t sum = 0U;
+    uint32_t i = 0U;
+    for (; i + 1U < length; i += 2U) {
+        sum += ((uint32_t)data[i] << 8) | data[i + 1U];
+        sum = (sum & 0xFFFFU) + (sum >> 16);
+    }
+    if (i < length) sum += (uint32_t)data[i] << 8;
+    sum = (sum & 0xFFFFU) + (sum >> 16);
+    sum = (sum & 0xFFFFU) + (sum >> 16);
+    return (uint16_t)~sum;
+}
+
+static bool cache_update(const uint8_t address[4], const uint8_t mac[6]) {
+    uint32_t ip = ipv4_to_u32(address);
+    if (ip == 0U || !mac_is_unicast(mac)) return false;
+    uint32_t slot = ARP_CACHE_CAPACITY;
+    uint64_t now = asteroid_timer_ticks();
+    for (uint32_t i = 0; i < ARP_CACHE_CAPACITY; ++i) {
+        if (arp_cache[i].valid && arp_cache[i].address == ip) {
+            slot = i;
+            break;
         }
-        info->source_address_valid = true;
-        info->source_ipv4 = ipv4_to_u32(arp.sender_protocol);
-        info->destination_ipv4 = ipv4_to_u32(arp.target_protocol);
-        info->arp_probe = arp.operation == 1U && info->source_ipv4 == 0U;
-        increment_saturating(&stats->arp_valid);
-    } else if (parsed->ether_type == ASTEROID_NET_ETHERTYPE_IPV4) {
-        asteroid_ipv4_packet_t ipv4;
-        if (!asteroid_ipv4_parse(frame + parsed->payload_offset,
-                parsed->payload_length, &ipv4)) {
-            increment_saturating(&stats->malformed_network);
-            return false;
+        if (slot == ARP_CACHE_CAPACITY &&
+            (!arp_cache[i].valid || arp_cache[i].expires <= now)) slot = i;
+    }
+    if (slot == ARP_CACHE_CAPACITY) return false;
+    arp_cache[slot].valid = true;
+    arp_cache[slot].address = ip;
+    for (uint32_t i = 0; i < 6U; ++i) arp_cache[slot].mac[i] = mac[i];
+    arp_cache[slot].expires = now + ARP_CACHE_TTL_TICKS;
+    return true;
+}
+
+static bool cache_lookup(const uint8_t address[4], uint8_t mac[6]) {
+    uint32_t ip = ipv4_to_u32(address);
+    uint64_t now = asteroid_timer_ticks();
+    for (uint32_t i = 0; i < ARP_CACHE_CAPACITY; ++i) {
+        if (arp_cache[i].valid && arp_cache[i].expires <= now)
+            arp_cache[i].valid = false;
+        if (arp_cache[i].valid && arp_cache[i].address == ip) {
+            for (uint32_t j = 0; j < 6U; ++j) mac[j] = arp_cache[i].mac[j];
+            return true;
         }
-        increment_saturating(&stats->ipv4_valid);
-        info->ipv4_valid = true;
-        info->source_address_valid = true;
-        info->source_ipv4 = ipv4_to_u32(ipv4.source);
-        info->destination_ipv4 = ipv4_to_u32(ipv4.destination);
-        info->ip_protocol = ipv4.protocol;
-        const uint8_t *transport = frame + parsed->payload_offset + 20U;
-        uint32_t transport_length = (uint32_t)ipv4.total_length - 20U;
-        if (ipv4.protocol == 17U) {
-            asteroid_udp_packet_t udp;
-            if (!asteroid_udp_parse(transport, transport_length, &ipv4, &udp)) {
-                increment_saturating(&stats->malformed_transport);
-                return false;
-            }
-            increment_saturating(&stats->udp_valid);
-            info->ports_valid = true;
-            info->source_port = udp.source_port;
-            info->destination_port = udp.destination_port;
-        } else if (ipv4.protocol == 1U) {
-            asteroid_icmp_echo_t icmp;
-            if (!asteroid_icmp_parse_echo(transport, transport_length,
-                                          &ipv4, &icmp)) {
-                increment_saturating(&stats->malformed_transport);
-                return false;
-            }
-            increment_saturating(&stats->icmp_echo_valid);
-        } else if (ipv4.protocol == 6U) {
-            asteroid_tcp_packet_t tcp;
-            if (!asteroid_tcp_parse(transport, transport_length,
-                                    &ipv4, &tcp)) {
-                increment_saturating(&stats->malformed_transport);
-                return false;
-            }
-            increment_saturating(&stats->tcp_valid);
-            info->ports_valid = true;
-            info->source_port = tcp.source_port;
-            info->destination_port = tcp.destination_port;
-            info->tcp_flags = tcp.flags;
-            info->tcp_sequence = tcp.sequence;
-            info->tcp_acknowledgement = tcp.acknowledgement;
-        } else {
-            increment_saturating(&stats->policy_allowed_unhandled);
+    }
+    return false;
+}
+
+bool asteroid_net_init(const uint8_t mac[6], const uint8_t ipv4[4],
+                       const uint8_t netmask[4]) {
+    if (!mac_is_unicast(mac) || ipv4 == 0 || netmask == 0 ||
+        ipv4_to_u32(ipv4) == 0U) return false;
+    bool saw_zero = false;
+    for (uint32_t i = 0; i < 4U; ++i) {
+        for (uint32_t bit = 0; bit < 8U; ++bit) {
+            bool one = (netmask[i] & (uint8_t)(0x80U >> bit)) != 0U;
+            if (!one) saw_zero = true;
+            else if (saw_zero) return false;
         }
-    } else {
-        increment_saturating(&stats->policy_allowed_unhandled);
+        local_ipv4[i] = ipv4[i];
+        local_netmask[i] = netmask[i];
+    }
+    for (uint32_t i = 0; i < 6U; ++i) local_mac[i] = mac[i];
+    for (uint32_t i = 0; i < ARP_CACHE_CAPACITY; ++i)
+        arp_cache[i] = (arp_cache_entry_t){0};
+    network_configured = true;
+    return true;
+}
+
+bool asteroid_net_get_ipv4(uint8_t ipv4[4], uint8_t netmask[4]) {
+    if (!network_configured || ipv4 == 0 || netmask == 0) return false;
+    for (uint32_t i = 0; i < 4U; ++i) {
+        ipv4[i] = local_ipv4[i];
+        netmask[i] = local_netmask[i];
     }
     return true;
+}
+
+static bool send_arp_reply(const asteroid_arp_packet_t *request) {
+    uint8_t frame[42] = {0};
+    for (uint32_t i = 0; i < 6U; ++i) {
+        frame[i] = request->sender_hardware[i];
+        frame[6U + i] = local_mac[i];
+        frame[22U + i] = request->sender_hardware[i];
+    }
+    write_be16(frame + 12U, ASTEROID_NET_ETHERTYPE_ARP);
+    uint8_t *arp = frame + 14U;
+    write_be16(arp, 1U);
+    write_be16(arp + 2U, 0x0800U);
+    arp[4] = 6U; arp[5] = 4U;
+    write_be16(arp + 6U, 2U);
+    for (uint32_t i = 0; i < 6U; ++i) arp[8U + i] = local_mac[i];
+    for (uint32_t i = 0; i < 4U; ++i) {
+        arp[14U + i] = local_ipv4[i];
+        arp[24U + i] = request->sender_protocol[i];
+    }
+    return asteroid_net_send(frame, sizeof(frame)) == 0;
+}
+
+static bool send_ipv4_packet(const uint8_t destination_mac[6],
+                             const uint8_t destination_ip[4],
+                             uint8_t protocol, const uint8_t *payload,
+                             uint32_t payload_length) {
+    if (payload == 0 || payload_length > ASTEROID_NET_FRAME_MAX -
+        14U - IPV4_HEADER_SIZE) return false;
+    uint32_t total = IPV4_HEADER_SIZE + payload_length;
+    uint8_t frame[ASTEROID_NET_FRAME_MAX] = {0};
+    for (uint32_t i = 0; i < 6U; ++i) {
+        frame[i] = destination_mac[i];
+        frame[6U + i] = local_mac[i];
+    }
+    write_be16(frame + 12U, ASTEROID_NET_ETHERTYPE_IPV4);
+    uint8_t *ip = frame + 14U;
+    ip[0] = 0x45U;
+    write_be16(ip + 2U, (uint16_t)total);
+    write_be16(ip + 4U, next_ipv4_id++);
+    write_be16(ip + 6U, 0x4000U);
+    ip[8] = 64U;
+    ip[9] = protocol;
+    for (uint32_t i = 0; i < 4U; ++i) {
+        ip[12U + i] = local_ipv4[i];
+        ip[16U + i] = destination_ip[i];
+    }
+    write_be16(ip + 10U, checksum(ip, IPV4_HEADER_SIZE));
+    for (uint32_t i = 0; i < payload_length; ++i)
+        ip[IPV4_HEADER_SIZE + i] = payload[i];
+    return asteroid_net_send(frame, 14U + total) == 0;
+}
+
+static bool dispatch_icmp(const uint8_t *payload, uint32_t length,
+                          const asteroid_ipv4_packet_t *ip,
+                          const uint8_t source_mac[6]) {
+    asteroid_icmp_echo_t echo;
+    if (!asteroid_icmp_parse_echo(payload, length, ip, &echo) ||
+        echo.type != 8U || echo.code != 0U) return false;
+    uint8_t reply[ASTEROID_NET_FRAME_MAX - 14U - IPV4_HEADER_SIZE];
+    if (length > sizeof(reply)) return false;
+    for (uint32_t i = 0; i < length; ++i) reply[i] = payload[i];
+    reply[0] = 0U;
+    reply[2] = 0U; reply[3] = 0U;
+    write_be16(reply + 2U, checksum(reply, length));
+    bool sent = send_ipv4_packet(source_mac, ip->source, 1U, reply, length);
+    if (sent) increment_saturating(&statistics.icmp_echo_replies);
+    return sent;
+}
+
+static bool dispatch_ipv4(const uint8_t *frame,
+                          const asteroid_ethernet_frame_t *ethernet) {
+    if (!network_configured) return false;
+    const uint8_t *ip_bytes = frame + ethernet->payload_offset;
+    asteroid_ipv4_packet_t ip;
+    if (!asteroid_ipv4_parse(ip_bytes, ethernet->payload_length, &ip))
+        return false;
+    if (!ipv4_equal(ip.destination, local_ipv4)) {
+        increment_saturating(&statistics.nonlocal_dropped);
+        return false;
+    }
+    const uint8_t *transport = ip_bytes + IPV4_HEADER_SIZE;
+    uint32_t transport_length = (uint32_t)ip.total_length - IPV4_HEADER_SIZE;
+    if (ip.protocol == 1U)
+        return dispatch_icmp(transport, transport_length, &ip, ethernet->source);
+    if (ip.protocol == 17U) {
+        asteroid_udp_packet_t udp;
+        if (!asteroid_udp_parse(transport, transport_length, &ip, &udp))
+            return false;
+        if (!asteroid_udp_deliver(ip.source, udp.source_port,
+                udp.destination_port, transport + UDP_HEADER_SIZE,
+                (uint32_t)udp.length - UDP_HEADER_SIZE)) {
+            increment_saturating(&statistics.udp_endpoint_dropped);
+            return false;
+        }
+        increment_saturating(&statistics.udp_delivered);
+        return true;
+    }
+    if (ip.protocol == 6U) {
+        /* TCP parsing/state is deliberately handled by the later 4F.8 path. */
+        asteroid_tcp_packet_t tcp;
+        return asteroid_tcp_parse(transport, transport_length, &ip, &tcp);
+    }
+    return false;
 }
 
 uint32_t asteroid_net_poll(void) {
@@ -107,21 +252,17 @@ uint32_t asteroid_net_poll(void) {
             increment_saturating(&statistics.buffer_exhausted);
             break;
         }
-
         uint8_t *frame = 0;
-        uint32_t capacity = 0U;
-        uint32_t length = 0U;
+        uint32_t capacity = 0U, length = 0U;
         if (!asteroid_netbuf_data(handle, &frame, &capacity)) {
             (void)asteroid_netbuf_release(handle);
             increment_saturating(&statistics.buffer_exhausted);
             break;
         }
-
         if (!asteroid_e1000_receive(frame, capacity, &length)) {
             (void)asteroid_netbuf_release(handle);
             break;
         }
-
         ++processed;
         increment_saturating(&statistics.received);
         asteroid_ethernet_frame_t parsed;
@@ -130,27 +271,94 @@ uint32_t asteroid_net_poll(void) {
             (void)asteroid_netbuf_release(handle);
             continue;
         }
-
-        asteroid_firewall_packet_info_t packet_info;
-        if (!validate_network_payload(frame, &parsed, &statistics,
-                                      &packet_info)) {
+        asteroid_firewall_packet_info_t info = {0};
+        info.now_ticks = asteroid_timer_ticks();
+        bool valid = true;
+        asteroid_arp_packet_t arp;
+        asteroid_ipv4_packet_t ipv4;
+        if (parsed.ether_type == ASTEROID_NET_ETHERTYPE_ARP) {
+            valid = asteroid_arp_parse(frame + parsed.payload_offset,
+                parsed.payload_length, parsed.source, &arp);
+            if (valid) {
+                info.source_address_valid = true;
+                info.source_ipv4 = ipv4_to_u32(arp.sender_protocol);
+                info.destination_ipv4 = ipv4_to_u32(arp.target_protocol);
+                info.arp_probe = arp.operation == 1U && info.source_ipv4 == 0U;
+                increment_saturating(&statistics.arp_valid);
+            }
+        } else if (parsed.ether_type == ASTEROID_NET_ETHERTYPE_IPV4) {
+            valid = asteroid_ipv4_parse(frame + parsed.payload_offset,
+                parsed.payload_length, &ipv4);
+            if (valid) {
+                info.ipv4_valid = true;
+                info.source_address_valid = true;
+                info.source_ipv4 = ipv4_to_u32(ipv4.source);
+                info.destination_ipv4 = ipv4_to_u32(ipv4.destination);
+                info.ip_protocol = ipv4.protocol;
+                const uint8_t *transport = frame + parsed.payload_offset + IPV4_HEADER_SIZE;
+                uint32_t tlen = (uint32_t)ipv4.total_length - IPV4_HEADER_SIZE;
+                if (ipv4.protocol == 17U) {
+                    asteroid_udp_packet_t udp;
+                    valid = asteroid_udp_parse(transport, tlen, &ipv4, &udp);
+                    if (valid) {
+                        info.ports_valid = true;
+                        info.source_port = udp.source_port;
+                        info.destination_port = udp.destination_port;
+                        increment_saturating(&statistics.udp_valid);
+                    }
+                } else if (ipv4.protocol == 1U) {
+                    asteroid_icmp_echo_t icmp;
+                    valid = asteroid_icmp_parse_echo(transport, tlen, &ipv4, &icmp);
+                    if (valid) increment_saturating(&statistics.icmp_echo_valid);
+                } else if (ipv4.protocol == 6U) {
+                    asteroid_tcp_packet_t tcp;
+                    valid = asteroid_tcp_parse(transport, tlen, &ipv4, &tcp);
+                    if (valid) {
+                        info.ports_valid = true;
+                        info.source_port = tcp.source_port;
+                        info.destination_port = tcp.destination_port;
+                        info.tcp_flags = tcp.flags;
+                        info.tcp_sequence = tcp.sequence;
+                        info.tcp_acknowledgement = tcp.acknowledgement;
+                        increment_saturating(&statistics.tcp_valid);
+                    }
+                }
+                if (valid) increment_saturating(&statistics.ipv4_valid);
+            }
+        }
+        if (!valid) {
+            increment_saturating(&statistics.malformed_network);
             (void)asteroid_netbuf_release(handle);
             continue;
         }
-        if (!asteroid_net_guard_validate(&parsed, &packet_info)) {
+        if (!asteroid_net_guard_validate(&parsed, &info)) {
             increment_saturating(&statistics.spoof_dropped);
             (void)asteroid_netbuf_release(handle);
             continue;
         }
         if (!asteroid_firewall_evaluate_packet(ASTEROID_FIREWALL_INGRESS,
-                                               &parsed, &packet_info)) {
+                                               &parsed, &info)) {
             increment_saturating(&statistics.firewall_dropped);
             (void)asteroid_netbuf_release(handle);
             continue;
         }
-
-        /* Policy-approved packets are validated but not dispatched until
-           ARP cache, routing, and endpoint delivery are implemented. */
+        bool dispatched = false;
+        if (parsed.ether_type == ASTEROID_NET_ETHERTYPE_ARP) {
+            if (arp.operation == 2U) {
+                dispatched = cache_update(arp.sender_protocol, arp.sender_hardware);
+            } else if (arp.operation == 1U) {
+                if (ipv4_to_u32(arp.sender_protocol) != 0U)
+                    (void)cache_update(arp.sender_protocol, arp.sender_hardware);
+                if (network_configured &&
+                    ipv4_equal(arp.target_protocol, local_ipv4))
+                    dispatched = send_arp_reply(&arp);
+                else
+                    dispatched = true;
+            }
+        } else if (parsed.ether_type == ASTEROID_NET_ETHERTYPE_IPV4) {
+            dispatched = dispatch_ipv4(frame, &parsed);
+        }
+        if (!dispatched) increment_saturating(&statistics.policy_allowed_unhandled);
         (void)asteroid_netbuf_release(handle);
     }
     return processed;
@@ -162,36 +370,72 @@ int asteroid_net_send(const uint8_t *frame, uint32_t length) {
         increment_saturating(&statistics.transmit_dropped);
         return -1;
     }
-
     asteroid_ethernet_frame_t parsed;
     if (!asteroid_ethernet_parse(frame, length, &parsed)) {
         increment_saturating(&statistics.transmit_dropped);
         return -1;
     }
-    asteroid_firewall_packet_info_t packet_info;
-    if (!validate_network_payload(frame, &parsed, &statistics, &packet_info)) {
-        increment_saturating(&statistics.transmit_dropped);
-        return -1;
+    asteroid_firewall_packet_info_t info = {0};
+    info.now_ticks = asteroid_timer_ticks();
+    if (parsed.ether_type == ASTEROID_NET_ETHERTYPE_ARP) {
+        asteroid_arp_packet_t arp;
+        if (!asteroid_arp_parse(frame + parsed.payload_offset,
+                parsed.payload_length, parsed.source, &arp)) {
+            increment_saturating(&statistics.transmit_dropped);
+            return -1;
+        }
+        info.source_address_valid = true;
+        info.source_ipv4 = ipv4_to_u32(arp.sender_protocol);
+        info.destination_ipv4 = ipv4_to_u32(arp.target_protocol);
+        info.arp_probe = arp.operation == 1U && info.source_ipv4 == 0U;
+    } else if (parsed.ether_type == ASTEROID_NET_ETHERTYPE_IPV4) {
+        asteroid_ipv4_packet_t ip;
+        if (!asteroid_ipv4_parse(frame + parsed.payload_offset,
+                parsed.payload_length, &ip)) {
+            increment_saturating(&statistics.transmit_dropped);
+            return -1;
+        }
+        info.ipv4_valid = true;
+        info.source_address_valid = true;
+        info.source_ipv4 = ipv4_to_u32(ip.source);
+        info.destination_ipv4 = ipv4_to_u32(ip.destination);
+        info.ip_protocol = ip.protocol;
+        const uint8_t *transport = frame + parsed.payload_offset + IPV4_HEADER_SIZE;
+        uint32_t tlen = (uint32_t)ip.total_length - IPV4_HEADER_SIZE;
+        if (ip.protocol == 17U) {
+            asteroid_udp_packet_t udp;
+            if (!asteroid_udp_parse(transport, tlen, &ip, &udp)) goto drop;
+            info.ports_valid = true;
+            info.source_port = udp.source_port;
+            info.destination_port = udp.destination_port;
+        } else if (ip.protocol == 1U) {
+            asteroid_icmp_echo_t icmp;
+            if (!asteroid_icmp_parse_echo(transport, tlen, &ip, &icmp)) goto drop;
+        } else if (ip.protocol == 6U) {
+            asteroid_tcp_packet_t tcp;
+            if (!asteroid_tcp_parse(transport, tlen, &ip, &tcp)) goto drop;
+            info.ports_valid = true;
+            info.source_port = tcp.source_port;
+            info.destination_port = tcp.destination_port;
+            info.tcp_flags = tcp.flags;
+            info.tcp_sequence = tcp.sequence;
+            info.tcp_acknowledgement = tcp.acknowledgement;
+        }
     }
-    if (!asteroid_net_guard_validate(&parsed, &packet_info)) {
-        increment_saturating(&statistics.spoof_dropped);
-        increment_saturating(&statistics.transmit_dropped);
-        return -1;
-    }
-    if (!asteroid_firewall_evaluate_packet(ASTEROID_FIREWALL_EGRESS,
-                                           &parsed, &packet_info)) {
-        increment_saturating(&statistics.transmit_dropped);
-        return -1;
-    }
+    if (!asteroid_net_guard_validate(&parsed, &info) ||
+        !asteroid_firewall_evaluate_packet(ASTEROID_FIREWALL_EGRESS,
+                                            &parsed, &info)) goto drop;
     if (!asteroid_e1000_transmit(frame, length)) {
         increment_saturating(&statistics.transmit_errors);
         return -1;
     }
     increment_saturating(&statistics.transmitted);
     return 0;
+drop:
+    increment_saturating(&statistics.transmit_dropped);
+    return -1;
 }
 
 void asteroid_net_get_stats(asteroid_net_stats_t *stats) {
-    if (stats == 0) return;
-    *stats = statistics;
+    if (stats != 0) *stats = statistics;
 }

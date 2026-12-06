@@ -1,5 +1,14 @@
 #include <asteroid/udp.h>
 
+typedef struct {
+    bool active;
+    uint16_t port;
+    asteroid_udp_receive_fn receive;
+    void *context;
+} udp_endpoint_t;
+
+static udp_endpoint_t endpoints[ASTEROID_UDP_ENDPOINT_CAPACITY];
+
 static uint16_t read_be16(const uint8_t *p) {
     return (uint16_t)(((uint16_t)p[0] << 8) | p[1]);
 }
@@ -38,16 +47,62 @@ bool asteroid_udp_parse(const uint8_t *payload, uint32_t length,
         ipv4->protocol != 17U || ipv4->total_length < 28U ||
         length != (uint32_t)ipv4->total_length - 20U || length < 8U)
         return false;
-
     uint16_t udp_length = read_be16(payload + 4U);
     uint16_t udp_checksum = read_be16(payload + 6U);
     if (udp_length < 8U || udp_length != length ||
         (udp_checksum != 0U &&
          !udp_checksum_valid(payload, udp_length, ipv4))) return false;
-
     packet->source_port = read_be16(payload);
     packet->destination_port = read_be16(payload + 2U);
     packet->length = udp_length;
     packet->checksum = udp_checksum;
     return true;
+}
+
+bool asteroid_udp_bind(uint16_t port, asteroid_udp_receive_fn receive,
+                       void *context) {
+    if (port == 0U || receive == 0) return false;
+    uint32_t free_slot = ASTEROID_UDP_ENDPOINT_CAPACITY;
+    for (uint32_t i = 0; i < ASTEROID_UDP_ENDPOINT_CAPACITY; ++i) {
+        if (endpoints[i].active && endpoints[i].port == port) return false;
+        if (!endpoints[i].active && free_slot == ASTEROID_UDP_ENDPOINT_CAPACITY)
+            free_slot = i;
+    }
+    if (free_slot == ASTEROID_UDP_ENDPOINT_CAPACITY) return false;
+    endpoints[free_slot].active = true;
+    endpoints[free_slot].port = port;
+    endpoints[free_slot].receive = receive;
+    endpoints[free_slot].context = context;
+    return true;
+}
+
+bool asteroid_udp_unbind(uint16_t port) {
+    if (port == 0U) return false;
+    for (uint32_t i = 0; i < ASTEROID_UDP_ENDPOINT_CAPACITY; ++i) {
+        if (endpoints[i].active && endpoints[i].port == port) {
+            endpoints[i] = (udp_endpoint_t){0};
+            return true;
+        }
+    }
+    return false;
+}
+
+bool asteroid_udp_deliver(const uint8_t source_ipv4[4],
+                          uint16_t source_port, uint16_t destination_port,
+                          const uint8_t *payload, uint32_t payload_length) {
+    if (source_ipv4 == 0 || source_port == 0U || destination_port == 0U ||
+        (payload_length != 0U && payload == 0)) return false;
+    uint32_t source = ((uint32_t)source_ipv4[0] << 24) |
+                      ((uint32_t)source_ipv4[1] << 16) |
+                      ((uint32_t)source_ipv4[2] << 8) | source_ipv4[3];
+    for (uint32_t i = 0; i < ASTEROID_UDP_ENDPOINT_CAPACITY; ++i) {
+        if (endpoints[i].active &&
+            endpoints[i].port == destination_port) {
+            asteroid_udp_receive_fn callback = endpoints[i].receive;
+            void *context = endpoints[i].context;
+            callback(source, source_port, payload, payload_length, context);
+            return true;
+        }
+    }
+    return false;
 }

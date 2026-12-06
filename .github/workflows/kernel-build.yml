@@ -109,6 +109,13 @@ jobs:
             -o build/asteroid-transport-parser-test
           build/asteroid-transport-parser-test
 
+      - name: Run bounded UDP endpoint registration and delivery tests
+        run: |
+          x86_64-linux-gnu-gcc -std=gnu11 -O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer -Wall -Wextra -Werror -Ikernel/include \
+            tests/asteroid_udp_endpoint_test.c kernel/net/udp.c \
+            -o build/asteroid-udp-endpoint-test
+          build/asteroid-udp-endpoint-test
+
       - name: Run ASTEROID stateful connection tracking tests
         run: |
           x86_64-linux-gnu-gcc -std=gnu11 -O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer -Wall -Wextra -Werror -Ikernel/include \

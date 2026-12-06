@@ -1,6 +1,7 @@
 #ifndef ASTEROID_NET_H
 #define ASTEROID_NET_H
 
+#include <stdbool.h>
 #include <stdint.h>
 
 #define ASTEROID_NET_POLL_BUDGET 8U
@@ -22,11 +23,20 @@ typedef struct {
     uint64_t transmit_dropped;
     uint64_t transmit_errors;
     uint64_t buffer_exhausted;
+    uint64_t icmp_echo_replies;
+    uint64_t udp_delivered;
+    uint64_t udp_endpoint_dropped;
+    uint64_t nonlocal_dropped;
 } asteroid_net_stats_t;
 
+/* Configure one local IPv4 interface. This initial implementation is
+   single-interface, IPv4-only, and does not provide a router/default gateway. */
+bool asteroid_net_init(const uint8_t mac[6], const uint8_t ipv4[4],
+                       const uint8_t netmask[4]);
+bool asteroid_net_get_ipv4(uint8_t ipv4[4], uint8_t netmask[4]);
+
 /* Polls a bounded number of frames from the kernel-owned E1000 RX ring.
-   No protocol consumer exists yet: policy-allowed frames are counted and
-   discarded until ARP/IPv4 dispatch is implemented. */
+   All ingress is parsed and filtered before ARP/IPv4 local delivery. */
 uint32_t asteroid_net_poll(void);
 
 /* Sends a complete Ethernet frame only after ASTEROID egress policy allows it. */
