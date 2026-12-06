@@ -204,7 +204,7 @@ bool asteroid_pmm_free_page(void *virtual_address) {
 
     uint64_t bitmap_first_page = physical_bitmap_base >> PAGE_SHIFT;
     if (page >= bitmap_first_page &&
-        page - bitmap_first_page < bitmap_page_count) {
+        page - bitmap_first_page < bitmap_page_count * 2U) {
         return false;
     }
 
