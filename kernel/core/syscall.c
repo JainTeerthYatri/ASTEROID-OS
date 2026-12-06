@@ -1,6 +1,7 @@
 #include <stdint.h>
 #include <stddef.h>
 #include <asteroid/process.h>
+#include <asteroid/random.h>
 #include <asteroid/timer.h>
 #include <asteroid/syscall.h>
 #include <asteroid/arch.h>
@@ -405,6 +406,58 @@ void asteroid_syscall_dispatch(void *raw_frame) {
                    timer preempts this task, allowing the kernel poll loop to
                    service RX and advance TCP before this wait is resumed. */
                 __asm__ volatile ("sti; hlt; cli" : : : "memory");
+            }
+            break;
+        }
+        case ASTEROID_SYS_RANDOM_BYTES: {
+            if (!from_user) { frame->rax = (uint64_t)(int64_t)-1; break; }
+            asteroid_pid_t pid = asteroid_process_current_pid();
+            if (!asteroid_process_has_capability(pid, ASTEROID_CAP_RANDOM)) {
+                frame->rax = (uint64_t)(int64_t)-13;
+                break;
+            }
+            uintptr_t destination = (uintptr_t)frame->rdi;
+            uint64_t requested = frame->rsi;
+            if (requested > 4096U) {
+                frame->rax = (uint64_t)(int64_t)-22;
+                break;
+            }
+            if (requested == 0U) {
+                frame->rax = 0U;
+                break;
+            }
+            if (!asteroid_process_user_buffer_writable(destination,
+                                                        (size_t)requested)) {
+                frame->rax = (uint64_t)(int64_t)-14;
+                break;
+            }
+            if (!asteroid_random_is_ready()) {
+                frame->rax = (uint64_t)(int64_t)-11;
+                break;
+            }
+            uint8_t random_buffer[128];
+            uint64_t written = 0U;
+            while (written < requested) {
+                uint32_t chunk = (uint32_t)(requested - written);
+                if (chunk > sizeof(random_buffer))
+                    chunk = (uint32_t)sizeof(random_buffer);
+                if (!asteroid_random_fill(random_buffer, chunk)) {
+                    frame->rax = written != 0U
+                        ? written : (uint64_t)(int64_t)-11;
+                    break;
+                }
+                if (!asteroid_process_copy_to_user(destination + (uintptr_t)written,
+                                                   random_buffer, chunk)) {
+                    for (uint32_t i = 0; i < chunk; ++i)
+                        random_buffer[i] = 0U;
+                    frame->rax = written != 0U
+                        ? written : (uint64_t)(int64_t)-14;
+                    break;
+                }
+                for (uint32_t i = 0; i < chunk; ++i)
+                    random_buffer[i] = 0U;
+                written += chunk;
+                frame->rax = written;
             }
             break;
         }
