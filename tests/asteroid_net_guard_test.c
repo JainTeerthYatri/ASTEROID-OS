@@ -47,7 +47,7 @@ static void test_address_validation(void) {
 
 static void test_interface_subnet_validation(void) {
     asteroid_net_guard_reset();
-    const uint8_t local[4] = {10U,0U,2U,15U};
+    const uint8_t local[4] = {10U,0U,0U,1U};
     const uint8_t mask[4] = {255U,255U,255U,0U};
     assert(asteroid_net_guard_configure_ipv4(local, mask));
     asteroid_ethernet_frame_t frame = ipv4_frame();

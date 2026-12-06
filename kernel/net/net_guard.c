@@ -21,6 +21,8 @@ static bool interface_configured;
 static uint32_t interface_ipv4;
 static uint32_t interface_netmask;
 
+static bool ipv4_unicast(uint32_t address);
+
 static uint32_t address_to_u32(const uint8_t address[4]) {
     return ((uint32_t)address[0] << 24) | ((uint32_t)address[1] << 16) |
            ((uint32_t)address[2] << 8) | address[3];
