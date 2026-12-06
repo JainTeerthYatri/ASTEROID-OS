@@ -1,7 +1,7 @@
 # ASTEROID OS roadmap
 
 **Development branch:** `management-asteroid-os`  
-**Current verified position (6 December 2026):** Stages 4A–4E complete for their documented test scopes; Stage 4F.1–4F.8 and 4F.10 complete for the documented QEMU/CI scope; 4F.9.2 complete; 4F.9.3 in progress.
+**Current verified position (6 December 2026):** Stages 4A–4E complete for their documented test scopes; Stage 4F.1–4F.8 and 4F.10 complete for the documented QEMU/CI scope; 4F.9.2 complete; 4F.9.3 in progress with OpenSSL RAND/X.509/ML-KEM smoke tests passing and Roughtime runtime fixture validation pending.
 
 ## Stage 0 — Repository foundation
 - [x] Establish project repository and source layout
@@ -100,14 +100,14 @@ The E1000 hardware path is currently QEMU-focused and polling-only. Physical har
 - [x] 4F.8 bounded TCP passive/active connection state machine and capability-gated socket API (peer-window-aware fixed-buffer profile), only after timeout/exhaustion tests
 - [x] 4F.9.1 kernel entropy foundation (ChaCha20-based generator; RDSEED failure is fail-closed; independent cryptographic review remains outstanding)
 - [x] 4F.9.2 Ring 3 TCP end-to-end payload exchange, readiness/wait semantics, timeout/error handling, and socket cleanup (runtime-verified)
-- [ ] 4F.9.3 OpenSSL 3.5.10 freestanding runtime integration, authenticated trusted time, and strict X.509 validation (static build/link probe passes; runtime adapters and trust services remain incomplete)
-- [ ] 4F.9.4 TLS 1.3 over ASTEROID Ring 3 TCP streams using a custom BIO
-- [ ] 4F.9.5 vetted ML-KEM integration and interoperability tests
+- [ ] 4F.9.3 OpenSSL 3.5.10 runtime, Roughtime v1 authenticated time, monotonic rollback/expiry policy, and strict X.509 integration (kernel-backed RAND adapter and X.509 policy smoke pass in QEMU; Roughtime verifier/snapshot code is implemented, but full runtime fixture, multi-server/two-pass policy, network transport, and authenticated-time-to-X.509 integration remain open)
+- [ ] 4F.9.4 TLS 1.3 over ASTEROID Ring 3 TCP streams using a real custom BIO and QEMU handshake
+- [ ] 4F.9.5 vetted ML-KEM hybrid TLS integration and interoperability tests (ML-KEM-768 keygen/encap/decap smoke test passes; protocol integration remains open)
 - [ ] 4F.9.6 ML-DSA certificate/signature integration
 - [ ] 4F.9.7 end-to-end interoperability and security validation
 - [x] 4F.10 QEMU E1000 packet-flow validation, sanitizer regression, CodeQL, no-RDSEED fail-closed test, and internal pre-4G security review
 
-Stages 4F.1–4F.8 and 4F.10 are complete for the implemented QEMU/CI scope. Stage 4F.9.2 end-to-end Ring 3 TCP communication is complete and runtime-verified. Stage 4F.9.3 remains in progress: the capability-gated Ring 3 random-byte syscall passes QEMU tests, and the pinned OpenSSL 3.5.10 static build plus selected TLS/PQC link probe pass, but 47 external runtime symbols still need ASTEROID adapters. Authenticated time, anti-rollback/replay enforcement, an in-memory trust store, X.509 chain/hostname/validity policy, and Ring 3 OpenSSL execution remain unfinished. Stage 4F.9.4 TLS 1.3 and 4F.9.5 ML-KEM are not started. No secure transport or quantum-safe claim is made until implementation, QEMU tests, CodeQL, Boot Pipeline, and interoperability/security review all pass.
+Stages 4F.1–4F.8 and 4F.10 are complete for the implemented QEMU/CI scope. Stage 4F.9.2 end-to-end Ring 3 TCP communication is complete and runtime-verified. Stage 4F.9.3 remains in progress: OpenSSL 3.5.10 static archives and the selected freestanding TLS/PQC/RAND/Roughtime/time-snapshot link probe pass with zero unresolved symbols in the selected path; the full archive inventory still lists 53 broader external symbols. The kernel-backed OpenSSL RAND adapter, strict X.509 chain/SAN/expiry/revocation smoke tests, and ML-KEM-768 round-trip execute successfully in Ring 3 QEMU on checkpoint e4b386014a. Roughtime v1 request/response verification and an in-memory monotonic snapshot helper are implemented; the full signed-response QEMU fixture suite is pending validation after a freestanding fortify-wrapper build fix. Network transport, three-server/two-pass consistency, protected persistent anti-rollback, and authenticated-time-to-X.509 integration remain unfinished. Stage 4F.9.4 TLS 1.3 is not implemented; 4F.9.5 is smoke-tested but not integrated into TLS. No secure transport or quantum-safe claim is made until implementation, QEMU tests, CodeQL, Boot Pipeline, and interoperability/security review all pass.
 
 ### Later graphics work (not started)
 - [ ] Display/input/USB/audio hardware support
