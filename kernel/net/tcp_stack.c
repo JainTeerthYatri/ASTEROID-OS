@@ -64,7 +64,6 @@ typedef struct {
 static tcp_listener_t listeners[ASTEROID_TCP_LISTENER_MAX];
 static tcp_connection_t connections[ASTEROID_TCP_CONNECTION_MAX];
 static uint32_t generations[ASTEROID_TCP_CONNECTION_MAX];
-static asteroid_tcp_debug_stats_t debug_stats;
 
 static void write_be16(uint8_t *p, uint16_t value) {
     p[0] = (uint8_t)(value >> 8);
@@ -228,7 +227,6 @@ static bool next_initial_sequence(uint32_t *sequence) {
 }
 
 void asteroid_tcp_stack_init(void) {
-    debug_stats = (asteroid_tcp_debug_stats_t){0};
     for (uint32_t i = 0; i < ASTEROID_TCP_LISTENER_MAX; ++i)
         listeners[i] = (tcp_listener_t){0};
     for (uint32_t i = 0; i < ASTEROID_TCP_CONNECTION_MAX; ++i) {
@@ -444,21 +442,12 @@ void asteroid_tcp_stack_input(const asteroid_ipv4_packet_t *ip,
         tcp->payload_length > ASTEROID_TCP_BUFFER_MAX) return;
     uint32_t local_ip = address_to_u32(ip->destination);
     uint32_t remote_ip = address_to_u32(ip->source);
-    if (tcp->destination_port == 40000U) {
-        ++debug_stats.inbound_test_packets;
-        debug_stats.last_remote_ip = remote_ip;
-        debug_stats.last_remote_port = tcp->source_port;
-        debug_stats.last_local_port = tcp->destination_port;
-        debug_stats.last_flags = tcp->flags;
-        debug_stats.last_acknowledgement = tcp->acknowledgement;
-    }
     uint64_t now = asteroid_timer_ticks();
     uint32_t index = 0U;
     tcp_connection_t *c = find_tuple(local_ip, tcp->destination_port,
         remote_ip, tcp->source_port, &index);
 
     if (c == 0) {
-        if (tcp->destination_port == 40000U) ++debug_stats.tuple_misses;
         if ((tcp->flags & (TCP_FLAG_SYN | TCP_FLAG_ACK |
                            TCP_FLAG_FIN | TCP_FLAG_RST)) != TCP_FLAG_SYN)
             return;
@@ -512,26 +501,10 @@ void asteroid_tcp_stack_input(const asteroid_ipv4_packet_t *ip,
         return;
     }
 
-    for (uint32_t i = 0; i < 6U; ++i) {
-        if (c->remote_mac[i] != source_mac[i]) {
-            if (tcp->destination_port == 40000U)
-                ++debug_stats.remote_mac_mismatches;
-            return;
-        }
-    }
+    for (uint32_t i = 0; i < 6U; ++i)
+        if (c->remote_mac[i] != source_mac[i]) return;
     c->last_activity = now;
     if (c->state == TCP_STATE_SYN_SENT) {
-        if (tcp->destination_port == 40000U &&
-            (tcp->flags & (TCP_FLAG_SYN | TCP_FLAG_ACK)) ==
-                (TCP_FLAG_SYN | TCP_FLAG_ACK)) {
-            ++debug_stats.synack_packets;
-            debug_stats.expected_acknowledgement = c->snd_nxt;
-            if (tcp->acknowledgement != c->snd_nxt)
-                ++debug_stats.synack_ack_mismatches;
-        }
-        if (tcp->destination_port == 40000U &&
-            (tcp->flags & TCP_FLAG_RST) != 0U)
-            ++debug_stats.rst_packets;
         if ((tcp->flags & (TCP_FLAG_RST | TCP_FLAG_ACK)) ==
                 (TCP_FLAG_RST | TCP_FLAG_ACK) &&
             tcp->acknowledgement == c->snd_nxt) {
@@ -542,11 +515,7 @@ void asteroid_tcp_stack_input(const asteroid_ipv4_packet_t *ip,
                            TCP_FLAG_RST)) == (TCP_FLAG_SYN | TCP_FLAG_ACK) &&
             tcp->acknowledgement == c->snd_nxt) {
             c->rcv_nxt = tcp->sequence + 1U;
-            if (!send_ack(c)) {
-                if (tcp->destination_port == 40000U)
-                    ++debug_stats.ack_send_failures;
-                return;
-            }
+            if (!send_ack(c)) return;
             c->snd_una = tcp->acknowledgement;
             c->remote_window = tcp->window;
             c->pending = false;
@@ -667,10 +636,6 @@ void asteroid_tcp_stack_tick(void) {
             clear_connection(i);
         }
     }
-}
-
-void asteroid_tcp_stack_get_debug_stats(asteroid_tcp_debug_stats_t *stats) {
-    if (stats != 0) *stats = debug_stats;
 }
 
 uint32_t asteroid_tcp_connection_count(void) {
