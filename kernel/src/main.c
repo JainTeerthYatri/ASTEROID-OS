@@ -27,6 +27,7 @@
 #include <asteroid/netbuf.h>
 #include <asteroid/udp.h>
 #include <asteroid/tcp_stack.h>
+#include <asteroid/random.h>
 #include <asteroid/firewall.h>
 
 extern void asteroid_enter_user_mode(uintptr_t user_rip, uintptr_t user_rsp,
@@ -58,6 +59,14 @@ static volatile struct limine_module_request module_request = {
     .id = LIMINE_MODULE_REQUEST_ID,
     .revision = 0
 };
+
+__attribute__((used, section(".limine_requests")))
+static volatile struct limine_entropy_request entropy_request = {
+    .id = LIMINE_ENTROPY_REQUEST_ID,
+    .revision = 0,
+    .value_count = 4
+};
+
 
 __attribute__((used, section(".limine_requests_start")))
 static volatile uint64_t requests_start[] = LIMINE_REQUESTS_START_MARKER;
@@ -559,6 +568,14 @@ void kmain(void) {
     if (!LIMINE_BASE_REVISION_SUPPORTED(base_revision)) {
         asteroid_serial_write("ASTEROID OS: unsupported Limine base revision.\r\n");
         halt_forever();
+    }
+    if (entropy_request.response != NULL &&
+        entropy_request.response->values != NULL &&
+        asteroid_random_init(entropy_request.response->values,
+                             entropy_request.response->value_count)) {
+        asteroid_serial_write("ASTEROID OS: CSPRNG_BOOT_ENTROPY_READY\r\n");
+    } else {
+        asteroid_serial_write("ASTEROID OS: CSPRNG_BOOT_ENTROPY_UNAVAILABLE\r\n");
     }
 
     asteroid_gdt_init();

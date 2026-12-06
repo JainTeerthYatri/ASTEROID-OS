@@ -1,5 +1,6 @@
 #include <asteroid/tcp_stack.h>
 #include <asteroid/net.h>
+#include <asteroid/random.h>
 #include <asteroid/timer.h>
 
 #define TCP_FLAG_FIN ASTEROID_TCP_FLAG_FIN
@@ -63,7 +64,6 @@ typedef struct {
 static tcp_listener_t listeners[ASTEROID_TCP_LISTENER_MAX];
 static tcp_connection_t connections[ASTEROID_TCP_CONNECTION_MAX];
 static uint32_t generations[ASTEROID_TCP_CONNECTION_MAX];
-static uint32_t next_isn = 0xA57E201DU;
 
 static void write_be16(uint8_t *p, uint16_t value) {
     p[0] = (uint8_t)(value >> 8);
@@ -222,17 +222,8 @@ static bool transmit_pending(tcp_connection_t *c) {
                         c->pending_length);
 }
 
-static uint32_t next_initial_sequence(uint64_t now, uint32_t remote_ip,
-                                      uint16_t remote_port) {
-    /* This is a prototype sequence generator, not a cryptographic RNG.
-       Stage 4G must replace it with an OS entropy-backed generator before
-       exposing TCP servers to untrusted networks. */
-    next_isn ^= (uint32_t)now + remote_ip + ((uint32_t)remote_port << 16);
-    next_isn ^= next_isn << 13;
-    next_isn ^= next_isn >> 17;
-    next_isn ^= next_isn << 5;
-    next_isn += 64001U;
-    return next_isn;
+static bool next_initial_sequence(uint32_t *sequence) {
+    return asteroid_random_u32(sequence);
 }
 
 void asteroid_tcp_stack_init(void) {
@@ -245,7 +236,7 @@ void asteroid_tcp_stack_init(void) {
 }
 
 bool asteroid_tcp_listen_process(uint32_t pid, uint16_t port) {
-    if (pid <= 1U || port == 0U) return false;
+    if (pid <= 1U || port == 0U || !asteroid_random_is_ready()) return false;
     for (uint32_t i = 0; i < ASTEROID_TCP_LISTENER_MAX; ++i)
         if (listeners[i].active && listeners[i].port == port) return false;
     for (uint32_t i = 0; i < ASTEROID_TCP_LISTENER_MAX; ++i) {
@@ -262,6 +253,7 @@ int32_t asteroid_tcp_connect_process(uint32_t pid, uint16_t local_port,
                                      uint32_t *socket_id) {
     if (pid <= 1U || local_port == 0U || remote_port == 0U ||
         remote_ipv4 == 0U || socket_id == 0) return -22;
+    if (!asteroid_random_is_ready()) return -19;
     for (uint32_t i = 0; i < ASTEROID_TCP_LISTENER_MAX; ++i)
         if (listeners[i].active && listeners[i].port == local_port) return -98;
     for (uint32_t i = 0; i < ASTEROID_TCP_CONNECTION_MAX; ++i)
@@ -286,8 +278,11 @@ int32_t asteroid_tcp_connect_process(uint32_t pid, uint16_t local_port,
     uint32_t generation = generations[index];
     if (generation == 0U) generation = generations[index] = 1U;
     uint64_t now = asteroid_timer_ticks();
-    uint32_t initial_sequence = next_initial_sequence(now, remote_ipv4,
-                                                       remote_port);
+    uint32_t initial_sequence = 0U;
+    if (!next_initial_sequence(&initial_sequence)) {
+        clear_connection(index);
+        return -19;
+    }
     *c = (tcp_connection_t){
         .active = true,
         .accepted = true,
@@ -449,8 +444,11 @@ void asteroid_tcp_stack_input(const asteroid_ipv4_packet_t *ip,
             return;
         }
         (void)mask;
-        uint32_t server_isn = next_initial_sequence(now, remote_ip,
-                                                     tcp->source_port);
+        uint32_t server_isn = 0U;
+        if (!next_initial_sequence(&server_isn)) {
+            clear_connection(index);
+            return;
+        }
         *c = (tcp_connection_t){
             .active = true,
             .generation = generation,

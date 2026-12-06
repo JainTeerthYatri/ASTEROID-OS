@@ -119,10 +119,10 @@ jobs:
       - name: Run ASTEROID ARP, ICMP echo, and UDP delivery tests
         run: |
           x86_64-linux-gnu-gcc -std=gnu11 -O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer -Wall -Wextra -Werror -Ikernel/include \
-            tests/asteroid_net_delivery_test.c kernel/net/net.c kernel/net/tcp_stack.c kernel/net/netbuf.c kernel/net/conntrack.c kernel/net/net_guard.c \
+            tests/asteroid_net_delivery_test.c kernel/net/net.c kernel/net/tcp_stack.c kernel/crypto/random.c kernel/net/netbuf.c kernel/net/conntrack.c kernel/net/net_guard.c \
             kernel/net/ethernet.c kernel/net/firewall.c kernel/net/arp.c kernel/net/ipv4.c \
             kernel/net/udp.c kernel/net/icmp.c kernel/net/tcp.c \
-            -o build/asteroid-net-delivery-test
+            -Ikernel/crypto -o build/asteroid-net-delivery-test
           build/asteroid-net-delivery-test
 
       - name: Run ASTEROID stateful connection tracking tests
@@ -146,20 +146,26 @@ jobs:
             -o build/asteroid-tcp-parser-test
           build/asteroid-tcp-parser-test
 
+      - name: Run Limine-seeded ChaCha20 CSPRNG tests
+        run: |
+          x86_64-linux-gnu-gcc -std=gnu11 -O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer -Wall -Wextra -Werror -Ikernel/include -Ikernel/crypto \
+            tests/asteroid_random_test.c kernel/crypto/random.c -o build/asteroid-random-test
+          build/asteroid-random-test
+
       - name: Run bounded TCP state machine, socket, and retransmission tests
         run: |
           x86_64-linux-gnu-gcc -std=gnu11 -O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer -Wall -Wextra -Werror -Ikernel/include \
-            tests/asteroid_tcp_stack_test.c kernel/net/tcp_stack.c kernel/net/tcp.c \
-            -o build/asteroid-tcp-stack-test
+            tests/asteroid_tcp_stack_test.c kernel/net/tcp_stack.c kernel/net/tcp.c kernel/crypto/random.c \
+            -Ikernel/crypto -o build/asteroid-tcp-stack-test
           build/asteroid-tcp-stack-test
 
       - name: Run ASTEROID E1000 ingress/egress firewall path tests
         run: |
           x86_64-linux-gnu-gcc -std=gnu11 -O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer -Wall -Wextra -Werror -Ikernel/include \
-            tests/asteroid_net_path_test.c kernel/net/net.c kernel/net/tcp_stack.c kernel/net/netbuf.c kernel/net/conntrack.c kernel/net/net_guard.c \
+            tests/asteroid_net_path_test.c kernel/net/net.c kernel/net/tcp_stack.c kernel/crypto/random.c kernel/net/netbuf.c kernel/net/conntrack.c kernel/net/net_guard.c \
             kernel/net/ethernet.c kernel/net/firewall.c kernel/net/arp.c \
             kernel/net/ipv4.c kernel/net/udp.c kernel/net/icmp.c kernel/net/tcp.c \
-            -o build/asteroid-net-path-test
+            -Ikernel/crypto -o build/asteroid-net-path-test
           build/asteroid-net-path-test
 
       - name: Build production kernel
@@ -291,6 +297,7 @@ jobs:
             grep -q "ASTEROID OS: E1000_LIFECYCLE_RESTART_OK" "$log"
             grep -q "ASTEROID OS: VFS_ELF_EXECUTION_OK" "$log"
             if [ "$label" = "production" ]; then
+              grep -q "ASTEROID OS: CSPRNG_BOOT_ENTROPY_READY" "$log"
               grep -q "ASTEROID OS: FRAMEBUFFER_SELF_TEST_OK" "$log"
               grep -q "ASTEROID OS: COMPOSITOR_POINTER_ROUTING_OK" "$log"
               grep -q "ASTEROID OS: GRAPHICS_MATH_SELF_TEST_OK" "$log"

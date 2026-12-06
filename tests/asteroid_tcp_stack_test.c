@@ -2,6 +2,7 @@
 #include <stdint.h>
 #include <stdio.h>
 #include <asteroid/net.h>
+#include <asteroid/random.h>
 #include <asteroid/tcp_stack.h>
 
 static const uint8_t local_ip[4] = {10U,0U,2U,15U};
@@ -340,6 +341,11 @@ static void test_peer_window_and_data_on_final_ack(void) {
 }
 
 int main(void) {
+    static const uint64_t seed[4] = {
+        0x1020304050607080ULL, 0x1122334455667788ULL,
+        0x8877665544332211ULL, 0xA5A5C3C35A5A3C3CULL
+    };
+    assert(asteroid_random_init(seed, 4U));
     test_peer_window_and_data_on_final_ack();
     test_handshake_data_and_close();
     test_retransmission_and_exhaustion();
