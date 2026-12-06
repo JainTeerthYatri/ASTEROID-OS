@@ -1,7 +1,7 @@
 # ASTEROID OS roadmap
 
 **Development branch:** `management-asteroid-os`  
-**Current verified position:** Stages 4A–4E complete for their documented test scopes; Stage 4F networking/firewall foundation integrated and under verification.
+**Current verified position (6 December 2026):** Stages 4A–4E complete for their documented test scopes; Stage 4F.1–4F.8 and 4F.10 complete for the documented QEMU/CI scope; 4F.9.2 complete; 4F.9.3 in progress.
 
 ## Stage 0 — Repository foundation
 - [x] Establish project repository and source layout
@@ -98,10 +98,16 @@ The E1000 hardware path is currently QEMU-focused and polling-only. Physical har
 - [x] 4F.6 IPv4 subnet/host-address anti-spoof validation, ARP probe restrictions, solicited-only ARP cache learning/conflict rejection, and fixed-capacity IPv4/ARP token-bucket rate limiting
 - [x] 4F.7 process-capability-gated UDP bind/unbind/send/receive APIs, bounded user copies, and socket teardown on process exit
 - [x] 4F.8 bounded TCP passive/active connection state machine and capability-gated socket API (peer-window-aware fixed-buffer profile), only after timeout/exhaustion tests
-- [ ] 4F.9 authenticated secure transport and standards-based post-quantum cryptographic integration
+- [x] 4F.9.1 kernel entropy foundation (ChaCha20-based generator; RDSEED failure is fail-closed; independent cryptographic review remains outstanding)
+- [x] 4F.9.2 Ring 3 TCP end-to-end payload exchange, readiness/wait semantics, timeout/error handling, and socket cleanup (runtime-verified)
+- [ ] 4F.9.3 OpenSSL 3.5.10 freestanding runtime integration, authenticated trusted time, and strict X.509 validation (static build/link probe passes; runtime adapters and trust services remain incomplete)
+- [ ] 4F.9.4 TLS 1.3 over ASTEROID Ring 3 TCP streams using a custom BIO
+- [ ] 4F.9.5 vetted ML-KEM integration and interoperability tests
+- [ ] 4F.9.6 ML-DSA certificate/signature integration
+- [ ] 4F.9.7 end-to-end interoperability and security validation
 - [x] 4F.10 QEMU E1000 packet-flow validation, sanitizer regression, CodeQL, no-RDSEED fail-closed test, and internal pre-4G security review
 
-Stages 4F.1–4F.8 have implementation coverage on `management-asteroid-os`, including local ARP/IPv4/ICMP/UDP delivery, capability-gated UDP/TCP APIs, subnet-aware anti-spoof checks, solicited-only ARP cache learning, ARP rate limiting, TCP sequence-window tracking, and a bounded peer-window-aware TCP socket profile. Stage 4F.10 is complete for this implemented scope: the Boot Pipeline passed host ASan/UBSan tests, production/divide/invalid-opcode QEMU boot and persistent-reboot tests, live E1000 ARP/UDP DNS delivery, no-disk boot, and a no-RDSEED fail-closed boot; CodeQL passed and the internal pre-4G review is recorded. Stage 4F.9.1 entropy hardening is implemented on the development branch and undergoing full CI verification; independent cryptographic review remains outstanding. The initial 4F.9.2 user-mode syscall/stream ABI has passed freestanding compile checks and Ring 3 listener-control smoke tests on both RDSEED-ready and no-RDSEED QEMU boots. End-to-end payload transfer and readiness/wait semantics remain unimplemented. The remaining 4F.9 gates are trusted time/trust-store services, vetted TLS/PQ integration, independent cryptographic review, and end-to-end security validation. Stage 4F.9 remains incomplete until all gates pass. Therefore Stage 4F overall remains in progress; no secure transport or quantum-safe claim is made. See `STAGE4F_NETWORKING_FIREWALL.md`, `STAGE4F9_SECURE_TRANSPORT_DECISION.md`, and `STAGE4F_SECURITY_REVIEW.md`.
+Stages 4F.1–4F.8 and 4F.10 are complete for the implemented QEMU/CI scope. Stage 4F.9.2 end-to-end Ring 3 TCP communication is complete and runtime-verified. Stage 4F.9.3 remains in progress: the capability-gated Ring 3 random-byte syscall passes QEMU tests, and the pinned OpenSSL 3.5.10 static build plus selected TLS/PQC link probe pass, but 47 external runtime symbols still need ASTEROID adapters. Authenticated time, anti-rollback/replay enforcement, an in-memory trust store, X.509 chain/hostname/validity policy, and Ring 3 OpenSSL execution remain unfinished. Stage 4F.9.4 TLS 1.3 and 4F.9.5 ML-KEM are not started. No secure transport or quantum-safe claim is made until implementation, QEMU tests, CodeQL, Boot Pipeline, and interoperability/security review all pass.
 
 ### Later graphics work (not started)
 - [ ] Display/input/USB/audio hardware support
