@@ -1419,6 +1419,45 @@ void kmain(void) {
     asteroid_serial_write("ASTEROID OS: PROCESS_CAPABILITY_REAP_CLEAR_OK\r\n");
     asteroid_serial_write("ASTEROID OS: RING3_PROCESS_REAP_OK\r\n");
 
+    /* Network syscalls must remain denied until each process receives the
+       matching capability. The program checks UDP bind, send, and receive. */
+    static const uint8_t network_syscall_denial_program[] = {
+        0xB8,10,0,0,0, 0xBF,0x28,0x23,0,0, 0xCD,0x80,
+        0x48,0x83,0xF8,0xF3, 0x75,0x41,
+        0xB8,11,0,0,0, 0xBF,0x02,0x02,0,0x0A,
+        0xBE,0x40,0x9C,0,0, 0xBA,0x35,0,0,0,
+        0x45,0x31,0xD2, 0x45,0x31,0xC0, 0xCD,0x80,
+        0x48,0x83,0xF8,0xF3, 0x75,0x1F,
+        0xB8,12,0,0,0, 0x31,0xFF, 0xCD,0x80,
+        0x48,0x83,0xF8,0xF3, 0x75,0x10,
+        0xB8,0,0,0,0, 0xCD,0x80,
+        0xB8,2,0,0,0, 0x31,0xFF, 0xCD,0x80,
+        0x0F,0x0B
+    };
+    asteroid_pid_t network_denial_pid = asteroid_process_create_user(
+        "network-deny-test", network_syscall_denial_program,
+        sizeof(network_syscall_denial_program));
+    if (network_denial_pid < 2U) {
+        asteroid_serial_write("ASTEROID OS: NETWORK_SYSCALL_DENIAL_CREATE_FAILED\\r\\n");
+        halt_forever();
+    }
+    static asteroid_process_info_t network_denial_info;
+    uint64_t network_denial_deadline = asteroid_timer_ticks() + 200U;
+    __asm__ volatile("sti" : : : "memory");
+    while (asteroid_process_get_info(network_denial_pid, &network_denial_info) &&
+           network_denial_info.state != ASTEROID_PROCESS_EXITED &&
+           asteroid_timer_ticks() < network_denial_deadline)
+        __asm__ volatile("hlt" : : : "memory");
+    __asm__ volatile("cli" : : : "memory");
+    if (!asteroid_process_get_info(network_denial_pid, &network_denial_info) ||
+        network_denial_info.state != ASTEROID_PROCESS_EXITED ||
+        network_denial_info.exit_code != 0 ||
+        !asteroid_process_reap(network_denial_pid)) {
+        asteroid_serial_write("ASTEROID OS: NETWORK_SYSCALL_DENIAL_FAILED\\r\\n");
+        halt_forever();
+    }
+    asteroid_serial_write("ASTEROID OS: NETWORK_SYSCALL_CAPABILITY_DEFAULT_DENY_OK\\r\\n");
+
     /* Repeated create/execute/exit/reap cycles exercise process-record and
        scheduler-slot reuse while checking physical-page reclamation. */
     for (uint32_t cycle = 0; cycle < 12U; cycle++) {

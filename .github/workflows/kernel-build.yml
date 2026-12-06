@@ -262,6 +262,7 @@ jobs:
             grep -q "ASTEROID OS: RING3_FAULT_ISOLATION_OK" "$log"
             grep -q "ASTEROID OS: SCHEDULER_ACCOUNTING_OK" "$log"
             grep -q "ASTEROID OS: PROCESS_CAPACITY_STRESS_OK" "$log"
+            grep -q "ASTEROID OS: NETWORK_SYSCALL_CAPABILITY_DEFAULT_DENY_OK" "$log"
             grep -q "ASTEROID OS: PROCESS_CREATE_ROLLBACK_OK" "$log"
             grep -q "ASTEROID OS: ELF64_LOAD_EXECUTION_OK" "$log"
             grep -q "ASTEROID OS: ELF_REJECTION_ROLLBACK_OK" "$log"
