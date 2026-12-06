@@ -1,6 +1,6 @@
 # Stage 4F.9.3 — Trusted Time and Certificate Trust Architecture
 
-**Status:** DESIGN BASELINE — 4F.9.2 runtime stream validation is complete; trusted-time implementation is not yet enabled.
+**Status:** DESIGN BASELINE — 4F.9.2 runtime validation is complete; the capability-gated Ring 3 CSPRNG service is implemented and QEMU-tested; trusted-time implementation is not yet enabled.
 **Branch:** `management-asteroid-os`
 **Kernel language:** Freestanding C and x86-64 Assembly remain unchanged.
 
@@ -77,11 +77,12 @@ Certificate parsing and verification belong in the vetted user-space TLS/crypto 
 ## Dependency order
 
 1. 4F.9.2 TCP payload exchange, readiness wake/timeout, and socket lifecycle validation — COMPLETE.
-2. Port and validate the maintained user-space cryptographic dependency selected for secure transport.
-3. Implement and test the signed time-statement verifier using that dependency and pinned trust anchors.
-4. Add a monotonic-to-UTC snapshot service and expiry/uncertainty enforcement.
-5. Integrate certificate chain, hostname, validity, and revocation policy through the selected TLS library.
-6. Only then permit TLS clients to consume authenticated time.
+2. Add the capability-gated Ring 3 random-byte syscall backed by the kernel CSPRNG — COMPLETE. The ABI is limited to 4096 bytes per call, requires `ASTEROID_CAP_RANDOM`, and fails closed when the generator is unavailable.
+3. Port and validate the selected maintained user-space cryptographic dependency. OpenSSL 3.5.10 LTS is the current primary candidate; the static build and selected TLS/PQC link probe are being measured before runtime adoption.
+4. Implement and test the signed time-statement verifier using that dependency and pinned trust anchors.
+5. Add a monotonic-to-UTC snapshot service and expiry/uncertainty enforcement.
+6. Integrate certificate chain, hostname, validity, and revocation policy through the selected TLS library.
+7. Only then permit TLS clients to consume authenticated time.
 
 This ordering avoids introducing an unaudited cryptographic primitive or a fake trusted clock merely to unblock TLS.
 
@@ -94,6 +95,7 @@ This ordering avoids introducing an unaudited cryptographic primitive or a fake 
 - Malformed and truncated encodings, oversized fields, integer overflow, and invalid UTC ranges.
 - Uncertainty above policy and validity interval overlapping certificate boundaries.
 - Monotonic wrap/overflow handling and expired snapshot.
+- Ring 3 random service: authorized output, distinct successive outputs, capability denial, invalid user pointer, oversized request, and no-RDSEED fail-closed behaviour.
 - Reboot with no protected anti-rollback state: service remains unavailable until fresh authentication.
 - RTC-only, PIT-only, DHCP-only, DNS-only, and unauthenticated NTP-only cases: certificate validation remains blocked.
 - Certificate hostname mismatch, invalid chain, expired/not-yet-valid leaf or intermediate, unsupported critical extension, and missing trust anchor.
@@ -102,4 +104,4 @@ This ordering avoids introducing an unaudited cryptographic primitive or a fake 
 
 This design does not implement trusted time, certificate validation, TLS, NTS, or a signed time protocol. It does not establish secure boot, protected persistent anti-rollback storage, or hardware RTC integrity. No TLS client may claim authenticated peer identity until the implementation and tests above pass.
 
-**Current outcome:** 4F.9.3 design baseline recorded. 4F.9.2 runtime stream validation is complete. Trusted-time implementation remains dependent on selecting and porting a maintained user-space cryptographic/TLS dependency; no trusted time or certificate validation is implemented yet.
+**Current outcome:** 4F.9.3 design baseline recorded. 4F.9.2 runtime stream validation and the capability-gated Ring 3 random-byte syscall are complete and pass QEMU tests, including fail-closed no-RDSEED and capability-denial paths. OpenSSL 3.5.10 LTS is the primary porting candidate; its freestanding dependency inventory is still being reduced. No trusted time or certificate validation is implemented yet.
