@@ -26,6 +26,16 @@ typedef struct {
     uint8_t operator_id[32]; /* distinct, image-pinned operator identity */
 } asteroid_roughtime_server_t;
 
+typedef struct {
+    uint64_t next_retry_ticks;
+    uint64_t last_seen_ticks;
+    uint32_t retry_interval_ticks;
+    uint32_t initialized;
+} asteroid_roughtime_backoff_t;
+
+#define ASTEROID_ROUGHTIME_INITIAL_BACKOFF_TICKS 100U
+#define ASTEROID_ROUGHTIME_MAX_BACKOFF_TICKS 8640000U
+
 /* Build an RFC 10049 Roughtime v1 UDP request (1024-byte packet). */
 int32_t asteroid_roughtime_build_request(
     const uint8_t nonce[ASTEROID_ROUGHTIME_NONCE_BYTES],
@@ -67,6 +77,7 @@ int32_t asteroid_roughtime_measurement_tcp(
     uint16_t local_port_base,
     const asteroid_roughtime_server_t *servers, size_t server_count,
     uint32_t timeout_ticks, uint32_t maximum_radius_seconds,
+    asteroid_roughtime_backoff_t *backoff,
     asteroid_roughtime_sample_t *sample);
 
 #endif
