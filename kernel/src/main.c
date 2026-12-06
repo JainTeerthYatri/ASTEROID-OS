@@ -2133,7 +2133,7 @@ void kmain(void) {
 
     if (e1000_driver_available) {
         if (!qemu_network_dns_self_test()) {
-            asteroid_serial_write("ASTEROID OS: QEMU_E1000_DNS_FLOW_FAILED\\r\\n");
+            asteroid_serial_write("ASTEROID OS: QEMU_E1000_DNS_FLOW_FAILED\r\n");
             halt_forever();
         }
         asteroid_serial_write("ASTEROID OS: QEMU_E1000_ARP_UDP_DNS_FLOW_OK\\r\\n");
