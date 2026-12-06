@@ -11,6 +11,7 @@
 #include <asteroid/user_range.h>
 #include <asteroid/net.h>
 #include <asteroid/udp.h>
+#include <asteroid/tcp_stack.h>
 
 struct asteroid_interrupt_frame {
     uint64_t r15, r14, r13, r12, r11, r10, r9, r8;
@@ -255,6 +256,102 @@ void asteroid_syscall_dispatch(void *raw_frame) {
             if (result == 0 &&
                 !asteroid_process_copy_to_user((uintptr_t)frame->rdi,
                     &datagram, sizeof(datagram))) result = -14;
+            frame->rax = (uint64_t)(int64_t)result;
+            break;
+        }
+        case ASTEROID_SYS_TCP_LISTEN: {
+            if (!from_user) { frame->rax = (uint64_t)(int64_t)-1; break; }
+            asteroid_pid_t pid = asteroid_process_current_pid();
+            if (!asteroid_process_has_capability(pid, ASTEROID_CAP_NETWORK_BIND)) {
+                frame->rax = (uint64_t)(int64_t)-13; break;
+            }
+            if (frame->rdi == 0U || frame->rdi > 65535U) {
+                frame->rax = (uint64_t)(int64_t)-22; break;
+            }
+            frame->rax = asteroid_tcp_listen_process(pid, (uint16_t)frame->rdi)
+                ? 0U : (uint64_t)(int64_t)-98;
+            break;
+        }
+        case ASTEROID_SYS_TCP_UNLISTEN: {
+            if (!from_user) { frame->rax = (uint64_t)(int64_t)-1; break; }
+            asteroid_pid_t pid = asteroid_process_current_pid();
+            if (!asteroid_process_has_capability(pid, ASTEROID_CAP_NETWORK_BIND)) {
+                frame->rax = (uint64_t)(int64_t)-13; break;
+            }
+            if (frame->rdi == 0U || frame->rdi > 65535U) {
+                frame->rax = (uint64_t)(int64_t)-22; break;
+            }
+            frame->rax = asteroid_tcp_unlisten_process(pid, (uint16_t)frame->rdi)
+                ? 0U : (uint64_t)(int64_t)-9;
+            break;
+        }
+        case ASTEROID_SYS_TCP_ACCEPT: {
+            if (!from_user) { frame->rax = (uint64_t)(int64_t)-1; break; }
+            asteroid_pid_t pid = asteroid_process_current_pid();
+            if (!asteroid_process_has_capability(pid, ASTEROID_CAP_NETWORK_RECEIVE)) {
+                frame->rax = (uint64_t)(int64_t)-13; break;
+            }
+            if (frame->rdi == 0U || frame->rdi > 65535U) {
+                frame->rax = (uint64_t)(int64_t)-22; break;
+            }
+            uint32_t socket_id = 0U;
+            int32_t result = asteroid_tcp_accept_process(pid,
+                (uint16_t)frame->rdi, &socket_id);
+            frame->rax = result == 0 ? socket_id : (uint64_t)(int64_t)result;
+            break;
+        }
+        case ASTEROID_SYS_TCP_SEND: {
+            if (!from_user) { frame->rax = (uint64_t)(int64_t)-1; break; }
+            asteroid_pid_t pid = asteroid_process_current_pid();
+            if (!asteroid_process_has_capability(pid, ASTEROID_CAP_NETWORK_SEND)) {
+                frame->rax = (uint64_t)(int64_t)-13; break;
+            }
+            if (frame->rdi > UINT32_MAX || frame->rdx == 0U ||
+                frame->rdx > ASTEROID_TCP_BUFFER_MAX) {
+                frame->rax = (uint64_t)(int64_t)-22; break;
+            }
+            uint8_t payload[ASTEROID_TCP_BUFFER_MAX];
+            if (!asteroid_process_copy_from_user(payload,
+                    (uintptr_t)frame->rsi, (size_t)frame->rdx)) {
+                frame->rax = (uint64_t)(int64_t)-14; break;
+            }
+            int32_t result = asteroid_tcp_send_process(pid, (uint32_t)frame->rdi,
+                payload, (uint32_t)frame->rdx);
+            frame->rax = (uint64_t)(int64_t)result;
+            break;
+        }
+        case ASTEROID_SYS_TCP_RECV: {
+            if (!from_user) { frame->rax = (uint64_t)(int64_t)-1; break; }
+            asteroid_pid_t pid = asteroid_process_current_pid();
+            if (!asteroid_process_has_capability(pid, ASTEROID_CAP_NETWORK_RECEIVE)) {
+                frame->rax = (uint64_t)(int64_t)-13; break;
+            }
+            if (frame->rdi > UINT32_MAX || frame->rdx == 0U ||
+                frame->rdx > ASTEROID_TCP_BUFFER_MAX ||
+                !asteroid_process_user_buffer_writable((uintptr_t)frame->rsi,
+                    (size_t)frame->rdx)) {
+                frame->rax = (uint64_t)(int64_t)-14; break;
+            }
+            uint8_t payload[ASTEROID_TCP_BUFFER_MAX];
+            int32_t result = asteroid_tcp_receive_process(pid, (uint32_t)frame->rdi,
+                payload, (uint32_t)frame->rdx);
+            if (result > 0 &&
+                !asteroid_process_copy_to_user((uintptr_t)frame->rsi,
+                    payload, (size_t)result)) result = -14;
+            frame->rax = (uint64_t)(int64_t)result;
+            break;
+        }
+        case ASTEROID_SYS_TCP_CLOSE: {
+            if (!from_user) { frame->rax = (uint64_t)(int64_t)-1; break; }
+            asteroid_pid_t pid = asteroid_process_current_pid();
+            if (!asteroid_process_has_capability(pid, ASTEROID_CAP_NETWORK_BIND)) {
+                frame->rax = (uint64_t)(int64_t)-13; break;
+            }
+            if (frame->rdi > UINT32_MAX) {
+                frame->rax = (uint64_t)(int64_t)-22; break;
+            }
+            int32_t result = asteroid_tcp_close_process_socket(pid,
+                (uint32_t)frame->rdi);
             frame->rax = (uint64_t)(int64_t)result;
             break;
         }

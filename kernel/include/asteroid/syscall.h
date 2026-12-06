@@ -19,7 +19,13 @@ typedef enum {
     ASTEROID_SYS_UDP_SEND = 11,
     ASTEROID_SYS_UDP_RECV = 12,
     ASTEROID_SYS_UDP_UNBIND = 13,
-    ASTEROID_SYS_COUNT = 14
+    ASTEROID_SYS_TCP_LISTEN = 14,
+    ASTEROID_SYS_TCP_UNLISTEN = 15,
+    ASTEROID_SYS_TCP_ACCEPT = 16,
+    ASTEROID_SYS_TCP_SEND = 17,
+    ASTEROID_SYS_TCP_RECV = 18,
+    ASTEROID_SYS_TCP_CLOSE = 19,
+    ASTEROID_SYS_COUNT = 20
 } asteroid_syscall_number_t;
 void asteroid_syscall_init(void);
 void asteroid_syscall_dispatch(void *interrupt_frame);
