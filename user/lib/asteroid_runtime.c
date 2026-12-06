@@ -396,6 +396,8 @@ long strtol(const char *text, char **end, int base) {
     if (*p == '+' || *p == '-') { negative = *p == '-'; ++p; }
     if ((base == 0 || base == 16) && p[0] == '0' &&
         (p[1] == 'x' || p[1] == 'X')) { base = 16; p += 2; }
+    else if ((base == 0 || base == 2) && p[0] == '0' &&
+             (p[1] == 'b' || p[1] == 'B')) { base = 2; p += 2; }
     else if (base == 0) base = *p == '0' ? 8 : 10;
     if (base < 2 || base > 36) { asteroid_errno_value = EINVAL; if (end) *end = (char *)text; return 0; }
     unsigned long limit = negative ? (unsigned long)LONG_MAX + 1UL : (unsigned long)LONG_MAX;
@@ -443,20 +445,36 @@ unsigned long __isoc23_strtoul(const char *text, char **end, int base) {
     return strtoul(text, end, base);
 }
 
-static int scan_integer(const char **cursor, int base, int is_signed,
+static int scan_integer(const char **cursor, int base, int is_signed, int width,
                         long long *signed_value, unsigned long long *unsigned_value) {
     while (ascii_space((unsigned char)**cursor)) ++*cursor;
-    char *end = NULL;
-    if (is_signed) {
-        long value = strtol(*cursor, &end, base);
-        if (end == *cursor) return 0;
-        *signed_value = value;
-    } else {
-        unsigned long value = strtoul(*cursor, &end, base);
-        if (end == *cursor) return 0;
-        *unsigned_value = value;
+    const char *input = *cursor;
+    char bounded[256];
+    const char *parse_input = input;
+    if (width > 0) {
+        size_t count = 0U;
+        while (count < (size_t)width && count < sizeof(bounded) - 1U &&
+               input[count] != '\0') {
+            bounded[count] = input[count];
+            ++count;
+        }
+        bounded[count] = '\0';
+        parse_input = bounded;
     }
-    *cursor = end;
+    char *end = NULL;
+    size_t consumed = 0U;
+    if (is_signed) {
+        long value = strtol(parse_input, &end, base);
+        if (end == parse_input) return 0;
+        *signed_value = value;
+        consumed = (size_t)(end - parse_input);
+    } else {
+        unsigned long value = strtoul(parse_input, &end, base);
+        if (end == parse_input) return 0;
+        *unsigned_value = value;
+        consumed = (size_t)(end - parse_input);
+    }
+    *cursor = input + consumed;
     return 1;
 }
 
@@ -515,7 +533,7 @@ static int asteroid_vsscanf(const char *input, const char *format, va_list args)
                        conversion == 'o' ? 8 : 10;
             long long sv = 0;
             unsigned long long uv = 0;
-            if (!scan_integer(&p, base, signed_conversion, &sv, &uv)) break;
+            if (!scan_integer(&p, base, signed_conversion, width, &sv, &uv)) break;
             if (!suppress) {
                 if (signed_conversion) {
                     if (length == 1) *va_arg(args, short *) = (short)sv;
@@ -562,7 +580,9 @@ static void initialize_ctype(void) {
         int lower = i;
         if (i >= 'A' && i <= 'Z') { flags |= 0x0100U | 0x0400U | 0x0008U; lower = i + 32; }
         if (i >= 'a' && i <= 'z') flags |= 0x0200U | 0x0400U | 0x0008U;
-        if (i >= '0' && i <= '9') flags |= 0x0800U | 0x1000U | 0x0008U;
+        if (i >= '0' && i <= '9') flags |= 0x0800U | 0x0008U;
+        if ((i >= '0' && i <= '9') || (i >= 'A' && i <= 'F') ||
+            (i >= 'a' && i <= 'f')) flags |= 0x1000U;
         if (i == ' ' || (i >= '\t' && i <= '\r')) flags |= 0x2000U;
         if (i == ' ' || i == '\t') flags |= 0x0001U;
         if (i < 0x20 || i == 0x7f) flags |= 0x0002U;
@@ -647,6 +667,10 @@ void abort(void) {
 }
 
 int clock_gettime(clockid_t clock_id, struct timespec *value) {
+    if (clock_id == CLOCK_REALTIME) {
+        asteroid_errno_value = EAGAIN;
+        return -1;
+    }
     if (clock_id != CLOCK_MONOTONIC
 #ifdef CLOCK_MONOTONIC_RAW
         && clock_id != CLOCK_MONOTONIC_RAW
@@ -667,9 +691,17 @@ int nanosleep(const struct timespec *request, struct timespec *remaining) {
         asteroid_errno_value = EINVAL; return -1;
     }
     uint64_t ticks = (uint64_t)request->tv_sec * ASTEROID_RUNTIME_TICKS_PER_SECOND;
-    ticks += ((uint64_t)request->tv_nsec * ASTEROID_RUNTIME_TICKS_PER_SECOND +
-              999999999ULL) / 1000000000ULL;
-    uint64_t start = (uint64_t)syscall0(ASTEROID_SYS_TICKS);
+    uint64_t fractional =
+        ((uint64_t)request->tv_nsec * ASTEROID_RUNTIME_TICKS_PER_SECOND +
+         999999999ULL) / 1000000000ULL;
+    if (ticks > UINT64_MAX - fractional) {
+        asteroid_errno_value = EINVAL;
+        return -1;
+    }
+    ticks += fractional;
+    int64_t start_value = syscall0(ASTEROID_SYS_TICKS);
+    if (start_value < 0) { asteroid_errno_value = EIO; return -1; }
+    uint64_t start = (uint64_t)start_value;
     while ((uint64_t)syscall0(ASTEROID_SYS_TICKS) - start < ticks)
         __asm__ volatile ("pause" : : : "memory");
     if (remaining != NULL) { remaining->tv_sec = 0; remaining->tv_nsec = 0; }
