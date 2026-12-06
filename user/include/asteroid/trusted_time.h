@@ -26,8 +26,8 @@ typedef struct {
     uint64_t uncertainty_milliseconds;
 } asteroid_trusted_time_now_t;
 
-/* Accept a cryptographically verified Roughtime sample into an in-memory
-   monotonic snapshot. The caller remains responsible for multi-server policy. */
+/* Accept only a cryptographically verified multi-server Roughtime measurement
+   (at least three distinct pinned operators) into an in-memory snapshot. */
 int32_t asteroid_trusted_time_snapshot_accept(
     asteroid_trusted_time_snapshot_t *snapshot,
     const asteroid_roughtime_sample_t *sample,
