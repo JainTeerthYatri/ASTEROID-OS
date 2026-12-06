@@ -20,6 +20,46 @@ static void asteroid_exit(int32_t status) {
     for (;;) __asm__ volatile ("pause");
 }
 
+/* OpenSSL must never fall back to host/POSIX entropy in ASTEROID. Route every
+   RAND request directly to the capability-gated kernel CSPRNG. */
+static int asteroid_openssl_rand_bytes(unsigned char *output, int length) {
+    if (length < 0 || (uint32_t)length > 4096U ||
+        (length != 0 && output == NULL))
+        return 0;
+    return asteroid_random_bytes(output, (uint32_t)length) == 0;
+}
+
+static int asteroid_openssl_rand_status(void) {
+    unsigned char probe = 0U;
+    int ready = asteroid_random_bytes(&probe, 1U) == 0;
+    OPENSSL_cleanse(&probe, sizeof(probe));
+    return ready;
+}
+
+static void asteroid_openssl_rand_seed(const void *buffer, int length) {
+    /* Caller-supplied bytes are not credited as entropy. */
+    (void)buffer;
+    (void)length;
+}
+
+static void asteroid_openssl_rand_add(const void *buffer, int length,
+                                      double entropy) {
+    (void)buffer;
+    (void)length;
+    (void)entropy;
+}
+
+static void asteroid_openssl_rand_cleanup(void) { }
+
+static RAND_METHOD asteroid_openssl_rand_method = {
+    .seed = asteroid_openssl_rand_seed,
+    .bytes = asteroid_openssl_rand_bytes,
+    .cleanup = asteroid_openssl_rand_cleanup,
+    .add = asteroid_openssl_rand_add,
+    .pseudorand = asteroid_openssl_rand_bytes,
+    .status = asteroid_openssl_rand_status
+};
+
 static int verify_leaf(X509_STORE *store, X509 *leaf,
                        const char *hostname, time_t verify_time,
                        unsigned long extra_flags) {
@@ -160,9 +200,9 @@ void asteroid_main(void) {
         asteroid_exit(kernel_random_result < 0
             ? 100U + (uint32_t)(-kernel_random_result) : 200U);
     }
-    RAND_seed(kernel_seed, (int)sizeof(kernel_seed));
     OPENSSL_cleanse(kernel_seed, sizeof(kernel_seed));
-    if (RAND_status() != 1 ||
+    if (RAND_set_rand_method(&asteroid_openssl_rand_method) != 1 ||
+        RAND_status() != 1 ||
         RAND_bytes(random_output, (int)sizeof(random_output)) != 1)
         asteroid_exit(3);
     OPENSSL_cleanse(random_output, sizeof(random_output));
