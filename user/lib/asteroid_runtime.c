@@ -579,6 +579,7 @@ static void qsort_sift_down(uint8_t *base, size_t root, size_t count,
                             size_t size,
                             int (*compare)(const void *, const void *)) {
     for (;;) {
+        if (root >= count / 2U) return;
         size_t child = root * 2U + 1U;
         if (child >= count) return;
         if (child + 1U < count &&
