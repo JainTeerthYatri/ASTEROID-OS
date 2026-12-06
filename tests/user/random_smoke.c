@@ -7,7 +7,7 @@
 #define ASTEROID_RANDOM_MODE 1
 #endif
 
-static void random_test_exit(uint64_t code) {
+static __attribute__((noreturn)) void random_test_exit(uint64_t code) {
     register uint64_t rax __asm__("rax") = ASTEROID_SYS_EXIT;
     register uint64_t rdi __asm__("rdi") = code;
     __asm__ volatile ("int $0x80"
@@ -32,7 +32,7 @@ static bool bytes_differ(const uint8_t *left, const uint8_t *right,
 }
 #endif
 
-int main(void) {
+__attribute__((noreturn)) void _start(void) {
     uint8_t first[32] = {0U};
     uint8_t second[32] = {0U};
 
@@ -57,5 +57,4 @@ int main(void) {
 #endif
 
     random_test_exit(0U);
-    return 0;
 }
