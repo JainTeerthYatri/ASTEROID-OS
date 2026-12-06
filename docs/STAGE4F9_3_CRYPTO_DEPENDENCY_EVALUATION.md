@@ -26,6 +26,21 @@ wolfSSL is attractive for embedded/custom-I/O environments and its 5.9.4 release
 
 Source: https://www.wolfssl.com/download/
 
+## Porting probe result
+
+The pinned 3.5.10 static-library build completed successfully in GitHub Actions. A link-only probe that references the intended TLS 1.3 client path, custom BIO callbacks, explicit certificate-verification time, RAND API, ML-KEM-768 and ML-DSA-65 also linked OpenSSL's internal archive dependencies.
+
+The selected link probe currently leaves 47 external runtime symbols unresolved. The remaining set is primarily:
+- basic allocation and memory/string functions;
+- ctype, errno, fortified-libc and conversion helpers exposed by the Linux host build;
+- monotonic/realtime clock and UTC conversion functions;
+- process identity and environment lookups;
+- directory/stat functions that will be unavailable to the in-memory certificate store.
+
+The reduced build no longer requires POSIX socket or stdio symbols in the selected link probe. Directory operations will be stubbed to fail closed; certificates will be loaded from memory. The unresolved-symbol list is preserved in the CI artifact `asteroid-openssl-3.5.10-port-probe` as `link-probe-unresolved-symbols.txt`.
+
+**Interpretation:** the OpenSSL candidate is buildable as static archives and its required TLS/PQC code paths can be selected by the linker. It is not yet freestanding or runnable in ASTEROID. The next task is a small ASTEROID C runtime and platform shim, followed by a Ring 3 link/run probe. Do not interpret this result as TLS functionality or cryptographic validation.
+
 ## ASTEROID-specific porting constraints
 
 The current user-space layer is a freestanding syscall wrapper environment, not a POSIX system. It does not yet provide a complete C runtime, allocator, standard file descriptors, POSIX sockets, an OS entropy syscall, or authenticated UTC.
