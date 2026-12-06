@@ -46,6 +46,7 @@ typedef struct {
     uint32_t snd_una;
     uint32_t snd_nxt;
     uint32_t rcv_nxt;
+    uint16_t remote_window;
     uint64_t last_activity;
     uint64_t retransmit_deadline;
     uint64_t time_wait_deadline;
@@ -125,7 +126,8 @@ static bool send_segment(tcp_connection_t *connection, uint32_t sequence,
     write_be32(segment + 8U, acknowledgement);
     segment[12] = 0x50U;
     segment[13] = (uint8_t)flags;
-    write_be16(segment + 14U, ASTEROID_TCP_BUFFER_MAX);
+    uint16_t receive_window = (uint16_t)(ASTEROID_TCP_BUFFER_MAX - connection->receive_length);
+    write_be16(segment + 14U, receive_window);
     for (uint32_t i = 0; i < payload_length; ++i)
         segment[20U + i] = payload[i];
     uint8_t source[4], destination[4];
@@ -347,17 +349,19 @@ int32_t asteroid_tcp_send_process(uint32_t pid, uint32_t socket_id,
     if (!c->accepted || c->state != TCP_STATE_ESTABLISHED) return -107;
     if (length == 0U || length > ASTEROID_TCP_BUFFER_MAX || payload == 0)
         return -22;
-    if (c->pending) return -11;
+    if (c->pending || c->remote_window == 0U) return -11;
+    uint32_t send_length = length;
+    if (send_length > c->remote_window) send_length = c->remote_window;
     uint64_t now = asteroid_timer_ticks();
     if (!send_segment(c, c->snd_nxt, c->rcv_nxt,
                       TCP_FLAG_ACK | TCP_FLAG_PSH, payload,
-                      (uint16_t)length)) return -13;
+                      (uint16_t)send_length)) return -13;
     remember_pending(c, c->snd_nxt, c->rcv_nxt,
                      TCP_FLAG_ACK | TCP_FLAG_PSH, payload,
-                     (uint16_t)length, now);
-    c->snd_nxt += length;
+                     (uint16_t)send_length, now);
+    c->snd_nxt += send_length;
     c->last_activity = now;
-    return (int32_t)length;
+    return (int32_t)send_length;
 }
 
 int32_t asteroid_tcp_receive_process(uint32_t pid, uint32_t socket_id,
@@ -372,6 +376,8 @@ int32_t asteroid_tcp_receive_process(uint32_t pid, uint32_t socket_id,
     for (uint32_t i = count; i < c->receive_length; ++i)
         c->receive_buffer[i - count] = c->receive_buffer[i];
     c->receive_length = (uint16_t)(c->receive_length - count);
+    /* Advertise the newly freed receive-buffer space to the peer. */
+    (void)send_ack(c);
     return (int32_t)count;
 }
 
@@ -472,9 +478,9 @@ void asteroid_tcp_stack_input(const asteroid_ipv4_packet_t *ip,
         return;
     }
 
-    c->last_activity = now;
     for (uint32_t i = 0; i < 6U; ++i)
         if (c->remote_mac[i] != source_mac[i]) return;
+    c->last_activity = now;
     if (c->state == TCP_STATE_SYN_SENT) {
         if ((tcp->flags & (TCP_FLAG_RST | TCP_FLAG_ACK)) ==
                 (TCP_FLAG_RST | TCP_FLAG_ACK) &&
@@ -486,10 +492,11 @@ void asteroid_tcp_stack_input(const asteroid_ipv4_packet_t *ip,
                            TCP_FLAG_RST)) == (TCP_FLAG_SYN | TCP_FLAG_ACK) &&
             tcp->acknowledgement == c->snd_nxt) {
             c->rcv_nxt = tcp->sequence + 1U;
+            if (!send_ack(c)) return;
             c->snd_una = tcp->acknowledgement;
+            c->remote_window = tcp->window;
             c->pending = false;
             c->state = TCP_STATE_ESTABLISHED;
-            (void)send_ack(c);
         }
         return;
     }
@@ -511,8 +518,9 @@ void asteroid_tcp_stack_input(const asteroid_ipv4_packet_t *ip,
             tcp->acknowledgement != c->snd_nxt) return;
         c->pending = false;
         c->snd_una = tcp->acknowledgement;
+        c->remote_window = tcp->window;
         c->state = TCP_STATE_ESTABLISHED;
-        return;
+        /* Continue processing: the third handshake ACK may carry data. */
     }
     if (c->state == TCP_STATE_TIME_WAIT) {
         if ((tcp->flags & TCP_FLAG_FIN) != 0U) (void)send_ack(c);
@@ -524,11 +532,15 @@ void asteroid_tcp_stack_input(const asteroid_ipv4_packet_t *ip,
         (void)send_ack(c);
         return;
     }
+    if ((tcp->payload_length != 0U || (tcp->flags & TCP_FLAG_FIN) != 0U) &&
+        (tcp->flags & TCP_FLAG_ACK) == 0U) return;
     if (tcp->payload_length != 0U && c->state != TCP_STATE_ESTABLISHED) {
         (void)send_ack(c);
         return;
     }
     if ((tcp->flags & TCP_FLAG_ACK) != 0U) {
+        if ((int32_t)(tcp->acknowledgement - c->snd_una) < 0 ||
+            (int32_t)(tcp->acknowledgement - c->snd_nxt) > 0) return;
         if (c->pending && tcp->acknowledgement == c->snd_nxt) {
             uint16_t completed_flags = c->pending_flags;
             c->pending = false;
@@ -542,10 +554,9 @@ void asteroid_tcp_stack_input(const asteroid_ipv4_packet_t *ip,
                     return;
                 }
             }
-        } else if ((int32_t)(tcp->acknowledgement - c->snd_nxt) > 0) {
-            return;
         }
     }
+    c->remote_window = tcp->window;
 
     if (tcp->payload_length != 0U) {
         if (tcp->sequence != c->rcv_nxt ||
