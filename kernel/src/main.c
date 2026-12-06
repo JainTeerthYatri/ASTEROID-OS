@@ -2159,9 +2159,43 @@ void kmain(void) {
         asteroid_pid_t stream_pid = asteroid_process_create_elf_from_vfs(
             "stream-abi-smoke", "/bin/stream-smoke.elf",
             stream_argv, stream_envp);
+        bool stream_tcp_peer_ready = false;
+        if (e1000_driver_available && asteroid_random_is_ready()) {
+            if (!asteroid_firewall_add_rule(ASTEROID_FIREWALL_EGRESS,
+                    ASTEROID_NET_ETHERTYPE_ARP, ASTEROID_FIREWALL_ALLOW) ||
+                !asteroid_firewall_add_rule(ASTEROID_FIREWALL_INGRESS,
+                    ASTEROID_NET_ETHERTYPE_ARP, ASTEROID_FIREWALL_ALLOW) ||
+                asteroid_net_arp_request(0x0A000202U) != 0) {
+                asteroid_serial_write("ASTEROID OS: STREAM_TCP_PEER_ARP_SETUP_FAILED\r\n");
+                halt_forever();
+            }
+            uint64_t arp_deadline = asteroid_timer_ticks() + 300U;
+            __asm__ volatile("sti" : : : "memory");
+            uint8_t peer_mac[6];
+            const uint8_t peer_ip[4] = {10U, 0U, 2U, 2U};
+            while (asteroid_timer_ticks() < arp_deadline &&
+                   !asteroid_net_arp_lookup(peer_ip, peer_mac)) {
+                (void)asteroid_net_poll();
+                asteroid_tcp_stack_tick();
+                __asm__ volatile("hlt" : : : "memory");
+            }
+            __asm__ volatile("cli" : : : "memory");
+            if (!asteroid_net_arp_lookup(peer_ip, peer_mac) ||
+                !asteroid_firewall_add_ipv4_rule(ASTEROID_FIREWALL_EGRESS,
+                    0x0A00020FU, 0xFFFFFFFFU, 0x0A000202U, 0xFFFFFFFFU,
+                    6U, 40000U, 18089U, ASTEROID_FIREWALL_ALLOW) ||
+                !asteroid_firewall_add_ipv4_rule(ASTEROID_FIREWALL_INGRESS,
+                    0x0A000202U, 0xFFFFFFFFU, 0x0A00020FU, 0xFFFFFFFFU,
+                    6U, 18089U, 40000U, ASTEROID_FIREWALL_ALLOW)) {
+                asteroid_serial_write("ASTEROID OS: STREAM_TCP_PEER_FIREWALL_SETUP_FAILED\r\n");
+                halt_forever();
+            }
+            stream_tcp_peer_ready = true;
+        }
         if (stream_pid < 2U ||
             !asteroid_process_grant_capabilities(stream_pid,
-                ASTEROID_CAP_NETWORK_BIND | ASTEROID_CAP_NETWORK_RECEIVE)) {
+                ASTEROID_CAP_NETWORK_BIND | ASTEROID_CAP_NETWORK_SEND |
+                ASTEROID_CAP_NETWORK_RECEIVE)) {
             asteroid_serial_write("ASTEROID OS: STREAM_ABI_TEST_CREATE_FAILED\r\n");
             halt_forever();
         }
@@ -2171,6 +2205,9 @@ void kmain(void) {
         while (asteroid_timer_ticks() < stream_deadline) {
             if (asteroid_process_get_info(stream_pid, &stream_info) &&
                 stream_info.state == ASTEROID_PROCESS_EXITED) break;
+            /* Service NIC RX while the Ring 3 task sleeps in TCP_WAIT. */
+            if (e1000_driver_available) (void)asteroid_net_poll();
+            asteroid_tcp_stack_tick();
             __asm__ volatile("hlt" : : : "memory");
         }
         __asm__ volatile("cli" : : : "memory");
@@ -2179,6 +2216,14 @@ void kmain(void) {
             stream_status != 0) {
             asteroid_serial_write("ASTEROID OS: STREAM_ABI_RING3_EXECUTION_FAILED\r\n");
             halt_forever();
+        }
+        if (stream_tcp_peer_ready) {
+            asteroid_firewall_reset();
+            if (asteroid_firewall_rule_count() != 0U) {
+                asteroid_serial_write("ASTEROID OS: STREAM_TCP_FIREWALL_CLEANUP_FAILED\r\n");
+                halt_forever();
+            }
+            asteroid_serial_write("ASTEROID OS: STREAM_TCP_RING3_E2E_AND_WAIT_OK\r\n");
         }
         asteroid_serial_write("ASTEROID OS: STREAM_ABI_RING3_EXECUTION_OK\r\n");
     }
