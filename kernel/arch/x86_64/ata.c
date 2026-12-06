@@ -170,6 +170,8 @@ bool asteroid_ata_primary_master_init(asteroid_block_device_t *device) {
     device->write_sectors = ata_write;
     device->flush = ata_flush;
     device->context = NULL;
+    device->read_only_mapping = NULL;
+    device->read_only_mapping_size = 0U;
     return true;
 }
 
@@ -183,5 +185,7 @@ void asteroid_ata_primary_master_shutdown(asteroid_block_device_t *device) {
     device->write_sectors = NULL;
     device->flush = NULL;
     device->context = NULL;
+    device->read_only_mapping = NULL;
+    device->read_only_mapping_size = 0U;
     ata_sector_count = 0U;
 }
