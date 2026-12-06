@@ -201,6 +201,19 @@ void asteroid_syscall_dispatch(void *raw_frame) {
                 ? 0U : (uint64_t)(int64_t)-98;
             break;
         }
+        case ASTEROID_SYS_UDP_UNBIND: {
+            if (!from_user) { frame->rax = (uint64_t)(int64_t)-1; break; }
+            asteroid_pid_t pid = asteroid_process_current_pid();
+            if (!asteroid_process_has_capability(pid, ASTEROID_CAP_NETWORK_BIND)) {
+                frame->rax = (uint64_t)(int64_t)-13; break;
+            }
+            if (frame->rdi == 0U || frame->rdi > 65535U) {
+                frame->rax = (uint64_t)(int64_t)-22; break;
+            }
+            frame->rax = asteroid_udp_unbind_process(pid, (uint16_t)frame->rdi)
+                ? 0U : (uint64_t)(int64_t)-9;
+            break;
+        }
         case ASTEROID_SYS_UDP_SEND: {
             if (!from_user) { frame->rax = (uint64_t)(int64_t)-1; break; }
             asteroid_pid_t pid = asteroid_process_current_pid();
