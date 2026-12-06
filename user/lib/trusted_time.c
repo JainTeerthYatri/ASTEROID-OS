@@ -149,16 +149,23 @@ int32_t asteroid_trusted_time_snapshot_get(
     uint64_t uncertainty_seconds =
         (uint64_t)snapshot->uncertainty_seconds +
         trusted_time_drift_bound(elapsed_seconds);
+    uint64_t fractional_ticks =
+        elapsed_ticks % ASTEROID_TRUSTED_TIME_TICKS_PER_SECOND;
+    uint64_t fractional_milliseconds =
+        fractional_ticks * (1000U / ASTEROID_TRUSTED_TIME_TICKS_PER_SECOND);
+    uint64_t latest_extra_seconds = fractional_ticks != 0U ? 1U : 0U;
     if (midpoint < uncertainty_seconds ||
-        midpoint > UINT64_MAX - uncertainty_seconds)
+        midpoint > UINT64_MAX - uncertainty_seconds - latest_extra_seconds)
         return -34;
-    uint64_t uncertainty_milliseconds = uncertainty_seconds * 1000U;
+    uint64_t uncertainty_milliseconds =
+        uncertainty_seconds * 1000U + fractional_milliseconds;
     if (uncertainty_milliseconds > maximum_uncertainty_milliseconds)
         return -34;
 
     now->utc_seconds = midpoint;
     now->earliest_utc_seconds = midpoint - uncertainty_seconds;
-    now->latest_utc_seconds = midpoint + uncertainty_seconds;
+    now->latest_utc_seconds =
+        midpoint + uncertainty_seconds + latest_extra_seconds;
     now->uncertainty_milliseconds = uncertainty_milliseconds;
     return 0;
 }
