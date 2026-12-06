@@ -54,6 +54,12 @@ int32_t asteroid_stream_connect(uint16_t local_port, uint32_t remote_ipv4,
     return 0;
 }
 
+int32_t asteroid_stream_status(asteroid_stream_t *stream) {
+    if (stream == NULL || stream->id == 0U) return ASTEROID_STREAM_EINVAL;
+    return asteroid_stream_result(asteroid_user_call3(
+        ASTEROID_SYS_TCP_STATUS, stream->id, 0U, 0U));
+}
+
 int32_t asteroid_stream_send(asteroid_stream_t *stream, const void *data,
                              uint32_t length) {
     if (stream == NULL || stream->id == 0U || data == NULL ||
