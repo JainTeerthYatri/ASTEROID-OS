@@ -287,18 +287,38 @@ int32_t asteroid_roughtime_measurement_tcp(
     size_t query_count = server_count * 2U;
     asteroid_roughtime_sample_t samples[ASTEROID_ROUGHTIME_MAX_SERVERS * 2U];
     uint64_t sorted_midpoints[ASTEROID_ROUGHTIME_MAX_SERVERS * 2U];
-    uint8_t nonce[32], random_suffix[32];
+    uint8_t nonce[32], random_suffix[32], shuffle_bytes[4];
     uint8_t response[ASTEROID_ROUGHTIME_PACKET_BYTES];
     uint8_t hash_input[ASTEROID_ROUGHTIME_PACKET_BYTES + 32U];
     uint8_t server_keys[ASTEROID_ROUGHTIME_MAX_SERVERS * 32U];
     uint8_t quorum_key_id[32];
+    size_t order[ASTEROID_ROUGHTIME_MAX_SERVERS];
     size_t response_length = 0U;
     int32_t result = asteroid_random_bytes(nonce, sizeof(nonce));
     if (result != 0) goto cleanup;
 
+    for (size_t i = 0U; i < server_count; ++i) order[i] = i;
+    /* Uniform Fisher-Yates permutation: query a random server order, then
+       repeat that exact order for the second chained measurement pass. */
+    for (size_t i = server_count - 1U; i > 0U; --i) {
+        uint32_t bound = (uint32_t)(i + 1U);
+        uint32_t threshold = (uint32_t)(0U - bound) % bound;
+        uint32_t random_value;
+        do {
+            result = asteroid_random_bytes(shuffle_bytes,
+                                             sizeof(shuffle_bytes));
+            if (result != 0) goto cleanup;
+            random_value = rt_tcp_read_le32(shuffle_bytes);
+        } while (random_value < threshold);
+        size_t selected = (size_t)(random_value % bound);
+        size_t temporary = order[i];
+        order[i] = order[selected];
+        order[selected] = temporary;
+    }
+
     for (size_t i = 0U; i < query_count; ++i) {
         const asteroid_roughtime_server_t *server =
-            &servers[i % server_count];
+            &servers[order[i % server_count]];
         uint16_t local_port =
             (uint16_t)((uint32_t)local_port_base + (uint32_t)i);
         result = asteroid_roughtime_query_tcp_with_nonce(
@@ -387,8 +407,10 @@ int32_t asteroid_roughtime_measurement_tcp(
 cleanup:
     OPENSSL_cleanse(samples, sizeof(samples));
     OPENSSL_cleanse(sorted_midpoints, sizeof(sorted_midpoints));
+    OPENSSL_cleanse(order, sizeof(order));
     OPENSSL_cleanse(nonce, sizeof(nonce));
     OPENSSL_cleanse(random_suffix, sizeof(random_suffix));
+    OPENSSL_cleanse(shuffle_bytes, sizeof(shuffle_bytes));
     OPENSSL_cleanse(response, sizeof(response));
     OPENSSL_cleanse(hash_input, sizeof(hash_input));
     OPENSSL_cleanse(server_keys, sizeof(server_keys));
