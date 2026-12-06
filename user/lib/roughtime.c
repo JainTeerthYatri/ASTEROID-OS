@@ -407,5 +407,6 @@ int32_t asteroid_roughtime_verify_response(
     OPENSSL_cleanse(key_input, sizeof(key_input));
     sample->midpoint_utc_seconds = midpoint;
     sample->radius_seconds = radius;
+    sample->server_count = 1U;
     return 0;
 }
