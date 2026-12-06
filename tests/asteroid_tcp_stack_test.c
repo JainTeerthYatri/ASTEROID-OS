@@ -204,12 +204,18 @@ static void test_active_connect(void) {
     transmitted_count = 0U;
     arp_requests = 0U;
     uint32_t socket = 0U;
+    assert(asteroid_tcp_connect_process(42U, 50001U, 0x0A000302U,
+        80U, &socket) == -101);
+    assert(arp_requests == 0U && socket == 0U);
     assert(asteroid_tcp_connect_process(42U, 50000U, 0x0A000203U,
         80U, &socket) == -11);
     assert(arp_requests == 1U && socket == 0U);
     assert(asteroid_tcp_connect_process(42U, 50000U, 0x0A000202U,
         80U, &socket) == 0);
     assert(socket != 0U && transmitted_count == 1U);
+    assert(asteroid_tcp_connect_process(42U, 50000U, 0x0A000202U,
+        81U, &socket) == -98);
+    assert(asteroid_tcp_send_process(42U, socket, (const uint8_t *)"x", 1U) == -107);
     uint32_t client_isn = read32(transmitted[0] + 4U);
     validate_transmitted(0U, ASTEROID_TCP_FLAG_SYN, client_isn, 0U);
 
