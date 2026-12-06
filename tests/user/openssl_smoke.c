@@ -1,6 +1,7 @@
 #include <asteroid/random.h>
 #include <asteroid/openssl_rand.h>
 #include <asteroid/roughtime.h>
+#include <asteroid/trusted_time.h>
 #include <asteroid/syscall.h>
 #include <openssl/crypto.h>
 #include <openssl/evp.h>
@@ -111,6 +112,43 @@ cleanup:
     return ok;
 }
 
+static int trusted_time_snapshot_tests(void) {
+    asteroid_trusted_time_snapshot_t snapshot = {0};
+    asteroid_roughtime_sample_t sample = {0};
+    asteroid_trusted_time_now_t now;
+    sample.midpoint_utc_seconds = 1900000000ULL;
+    sample.radius_seconds = 3U;
+    memset(sample.server_key_id, 0xA5, sizeof(sample.server_key_id));
+
+    if (asteroid_trusted_time_snapshot_accept(&snapshot, &sample,
+            1000U, 60000U) != 0 || snapshot.generation != 1U)
+        return 0;
+    if (asteroid_trusted_time_snapshot_get(&snapshot, 1100U,
+            10000U, &now) != 0 ||
+        now.utc_seconds != 1900000001ULL ||
+        now.uncertainty_milliseconds == 0U ||
+        now.earliest_utc_seconds > now.utc_seconds ||
+        now.latest_utc_seconds < now.utc_seconds)
+        return 0;
+
+    sample.midpoint_utc_seconds = 1900000001ULL;
+    if (asteroid_trusted_time_snapshot_accept(&snapshot, &sample,
+            1100U, 60000U) != 0 || snapshot.generation != 2U)
+        return 0;
+
+    sample.midpoint_utc_seconds = 1899990000ULL;
+    if (asteroid_trusted_time_snapshot_accept(&snapshot, &sample,
+            1200U, 60000U) != -34)
+        return 0;
+    if (asteroid_trusted_time_snapshot_get(&snapshot, 61100U,
+            UINT64_MAX, &now) != -11)
+        return 0;
+    if (asteroid_trusted_time_snapshot_accept(&snapshot, &sample,
+            1200U, UINT64_MAX) != -22)
+        return 0;
+    return 1;
+}
+
 static int roughtime_request_tests(void) {
     unsigned char nonce[ASTEROID_ROUGHTIME_NONCE_BYTES];
     unsigned char server_key[ASTEROID_ROUGHTIME_PUBLIC_KEY_BYTES];
@@ -208,6 +246,7 @@ void asteroid_main(void) {
     if (!certificate_policy_tests()) asteroid_exit(6);
     if (!mlkem_round_trip()) asteroid_exit(7);
     if (!roughtime_request_tests()) asteroid_exit(8);
+    if (!trusted_time_snapshot_tests()) asteroid_exit(9);
 
     asteroid_exit(0);
 }
