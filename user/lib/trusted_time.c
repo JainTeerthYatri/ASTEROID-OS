@@ -1,0 +1,120 @@
+#include <asteroid/trusted_time.h>
+#include <stdint.h>
+#include <stddef.h>
+#include <string.h>
+
+#define ASTEROID_TIME_DRIFT_DENOMINATOR 10000U /* 100 ppm */
+
+static uint64_t trusted_time_drift_bound(uint64_t elapsed_seconds) {
+    uint64_t drift = elapsed_seconds / ASTEROID_TIME_DRIFT_DENOMINATOR;
+    if ((elapsed_seconds % ASTEROID_TIME_DRIFT_DENOMINATOR) != 0U)
+        drift++;
+    return drift;
+}
+
+int32_t asteroid_trusted_time_snapshot_accept(
+    asteroid_trusted_time_snapshot_t *snapshot,
+    const asteroid_roughtime_sample_t *sample,
+    uint64_t current_monotonic_ticks,
+    uint64_t maximum_snapshot_age_ticks) {
+    if (snapshot == NULL || sample == NULL ||
+        sample->radius_seconds == 0U ||
+        sample->midpoint_utc_seconds <= sample->radius_seconds ||
+        sample->midpoint_utc_seconds >
+            UINT64_MAX - (uint64_t)sample->radius_seconds ||
+        maximum_snapshot_age_ticks == 0U ||
+        current_monotonic_ticks >
+            UINT64_MAX - maximum_snapshot_age_ticks)
+        return -22;
+
+    uint64_t midpoint = sample->midpoint_utc_seconds;
+    uint32_t radius = sample->radius_seconds;
+
+    if (snapshot->authenticated == 1U) {
+        if (current_monotonic_ticks < snapshot->monotonic_ticks)
+            return -34;
+        uint64_t elapsed_ticks =
+            current_monotonic_ticks - snapshot->monotonic_ticks;
+        uint64_t elapsed_seconds =
+            elapsed_ticks / ASTEROID_TRUSTED_TIME_TICKS_PER_SECOND;
+        if (snapshot->utc_midpoint_seconds > UINT64_MAX - elapsed_seconds)
+            return -34;
+        uint64_t predicted_midpoint =
+            snapshot->utc_midpoint_seconds + elapsed_seconds;
+        uint64_t drift = trusted_time_drift_bound(elapsed_seconds);
+        uint64_t old_uncertainty =
+            (uint64_t)snapshot->uncertainty_seconds + drift;
+        uint64_t expected_lower =
+            predicted_midpoint > old_uncertainty
+                ? predicted_midpoint - old_uncertainty : 0U;
+        uint64_t expected_upper =
+            predicted_midpoint > UINT64_MAX - old_uncertainty
+                ? UINT64_MAX : predicted_midpoint + old_uncertainty;
+        uint64_t sample_lower =
+            sample->midpoint_utc_seconds - sample->radius_seconds;
+        uint64_t sample_upper =
+            sample->midpoint_utc_seconds + sample->radius_seconds;
+        uint64_t intersection_lower =
+            sample_lower > expected_lower ? sample_lower : expected_lower;
+        uint64_t intersection_upper =
+            sample_upper < expected_upper ? sample_upper : expected_upper;
+        if (intersection_lower > intersection_upper)
+            return -34;
+
+        midpoint = intersection_lower +
+            (intersection_upper - intersection_lower) / 2U;
+        uint64_t intersection_radius =
+            (intersection_upper - intersection_lower + 1U) / 2U;
+        if (intersection_radius == 0U) intersection_radius = 1U;
+        if (intersection_radius > UINT32_MAX) return -34;
+        radius = (uint32_t)intersection_radius;
+    }
+
+    uint64_t next_generation =
+        snapshot->generation == UINT64_MAX ? 1U : snapshot->generation + 1U;
+    snapshot->utc_midpoint_seconds = midpoint;
+    snapshot->uncertainty_seconds = radius;
+    snapshot->monotonic_ticks = current_monotonic_ticks;
+    snapshot->expires_at_ticks =
+        current_monotonic_ticks + maximum_snapshot_age_ticks;
+    snapshot->generation = next_generation;
+    memcpy(snapshot->server_key_id, sample->server_key_id,
+           sizeof(snapshot->server_key_id));
+    snapshot->authenticated = 1U;
+    return 0;
+}
+
+int32_t asteroid_trusted_time_snapshot_get(
+    const asteroid_trusted_time_snapshot_t *snapshot,
+    uint64_t current_monotonic_ticks,
+    uint64_t maximum_uncertainty_milliseconds,
+    asteroid_trusted_time_now_t *now) {
+    if (snapshot == NULL || now == NULL ||
+        snapshot->authenticated != 1U ||
+        current_monotonic_ticks < snapshot->monotonic_ticks ||
+        current_monotonic_ticks >= snapshot->expires_at_ticks)
+        return -11;
+
+    uint64_t elapsed_ticks =
+        current_monotonic_ticks - snapshot->monotonic_ticks;
+    uint64_t elapsed_seconds =
+        elapsed_ticks / ASTEROID_TRUSTED_TIME_TICKS_PER_SECOND;
+    if (snapshot->utc_midpoint_seconds > UINT64_MAX - elapsed_seconds)
+        return -34;
+    uint64_t midpoint = snapshot->utc_midpoint_seconds + elapsed_seconds;
+    uint64_t uncertainty_seconds =
+        (uint64_t)snapshot->uncertainty_seconds +
+        trusted_time_drift_bound(elapsed_seconds);
+    if (midpoint < uncertainty_seconds ||
+        midpoint > UINT64_MAX - uncertainty_seconds)
+        return -34;
+    uint64_t uncertainty_milliseconds = uncertainty_seconds * 1000U;
+    if (uncertainty_milliseconds > maximum_uncertainty_milliseconds)
+        return -34;
+
+    now->utc_seconds = midpoint;
+    now->earliest_utc_seconds = midpoint - uncertainty_seconds;
+    now->latest_utc_seconds = midpoint + uncertainty_seconds;
+    now->uncertainty_milliseconds = uncertainty_milliseconds;
+    return 0;
+}
