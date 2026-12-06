@@ -139,6 +139,24 @@ bool asteroid_scheduler_task_is_terminated(uint32_t task_id) {
            tasks[task_id].state == TASK_TERMINATED;
 }
 
+bool asteroid_scheduler_release_task(uint32_t task_id) {
+    if (!initialized || task_id == 0U ||
+        task_id >= ASTEROID_SCHEDULER_MAX_TASKS) return false;
+    task_t *task = &tasks[task_id];
+    if (task == current_task || task->state != TASK_TERMINATED) return false;
+
+    task->stack_pointer = 0U;
+    task->kernel_stack_top = 0U;
+    task->address_space_root = 0U;
+    task->entry = NULL;
+    task->argument = NULL;
+    for (size_t i = 0; i < sizeof(task->fpu_state); ++i)
+        task->fpu_state[i] = 0U;
+    task->fpu_state_initialized = false;
+    task->state = TASK_UNUSED;
+    return true;
+}
+
 void asteroid_scheduler_yield(void) {
     if (!initialized || current_task == NULL) return;
 
