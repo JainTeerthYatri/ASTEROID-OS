@@ -53,6 +53,7 @@ The development branch now contains an initial, deliberately bounded user-mode A
 - `user/lib/stream.c` implements listen, accept, connect, send, receive, and close wrappers over the existing kernel TCP syscalls.
 - `asteroid_stream_status()` and syscall 21 expose nonblocking readiness bits: connected, readable, writable, and closing. The kernel validates process capabilities and socket ownership before returning status; stale handles return `-9`.
 - The API validates null handles, zero ports, zero/oversized transfers, and clears a handle only after a successful close.
+- Host TCP stack regression tests now assert readiness transitions across established, readable, drained, closing, wrong-owner, and stale-handle states, alongside the existing handshake and payload send/receive tests.
 - TCP close now accepts a process holding bind, send, or receive capability; the TCP stack still checks that the socket belongs to the calling PID, allowing outbound-only clients to release their own sockets without granting cross-process access.
 - `tests/user/stream_abi_compile.c` and a CI compile gate check that both the runtime and a representative user program compile as freestanding x86-64 objects with warnings treated as errors.
 
