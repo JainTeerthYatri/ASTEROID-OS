@@ -236,7 +236,7 @@ jobs:
             set +e
             timeout 10s qemu-system-x86_64 \
               -machine pc -cpu qemu64,+rdseed,-apic -m 512M -cdrom "$iso" -boot d \
-              -netdev 'user,id=net0,guestfwd=tcp:10.0.2.100:18089-cmd:nc -N 127.0.0.1 18089' -device e1000,netdev=net0 \
+              -netdev 'user,id=net0,guestfwd=tcp:10.0.2.100:18089-cmd:/bin/sh build/tcp-echo-bridge.sh' -device e1000,netdev=net0 \
               -drive "file=$disk,format=raw,if=ide,index=0" \
               -display none -serial "file:$log" -monitor none \
               -no-reboot -no-shutdown \
@@ -337,7 +337,7 @@ jobs:
             set +e
             timeout 10s qemu-system-x86_64 \
               -machine pc -cpu qemu64,+rdseed,-apic -m 512M -cdrom "$iso" -boot d \
-              -netdev 'user,id=net0,guestfwd=tcp:10.0.2.100:18089-cmd:nc -N 127.0.0.1 18089' -device e1000,netdev=net0 \
+              -netdev 'user,id=net0,guestfwd=tcp:10.0.2.100:18089-cmd:/bin/sh build/tcp-echo-bridge.sh' -device e1000,netdev=net0 \
               -drive "file=$disk,format=raw,if=ide,index=0" \
               -display none -serial "file:$log2" -monitor none \
               -no-reboot -no-shutdown \
@@ -360,7 +360,7 @@ jobs:
               set +e
               timeout 10s qemu-system-x86_64 \
                 -machine pc -cpu qemu64,+rdseed,-apic -m 512M -cdrom "$iso" -boot d \
-              -netdev 'user,id=net0,guestfwd=tcp:10.0.2.100:18089-cmd:nc -N 127.0.0.1 18089' -device e1000,netdev=net0 \
+              -netdev 'user,id=net0,guestfwd=tcp:10.0.2.100:18089-cmd:/bin/sh build/tcp-echo-bridge.sh' -device e1000,netdev=net0 \
                 -display none -serial "file:$nodisk_log" -monitor none \
                 -no-reboot -no-shutdown \
                 -d int,cpu_reset,guest_errors -D "build/production-no-disk-qemu-trace.log"
@@ -385,8 +385,10 @@ jobs:
           python3 -u -c 'import socketserver
           class Echo(socketserver.BaseRequestHandler):
               def handle(self):
+                  print("ECHO_PEER_ACCEPT", self.client_address, flush=True)
                   data = self.request.recv(512)
                   if data:
+                      print("ECHO_PEER_DATA", len(data), flush=True)
                       self.request.sendall(data)
                       self.request.shutdown(1)
                   while self.request.recv(512):
@@ -396,7 +398,7 @@ jobs:
               daemon_threads = True
           Server(("0.0.0.0", 18089), Echo).serve_forever()' > build/tcp-echo-peer.log 2>&1 &
           echo_server_pid=$!
-          trap 'kill "$echo_server_pid" 2>/dev/null || true' EXIT
+          trap 'cat build/tcp-echo-peer.log; kill "$echo_server_pid" 2>/dev/null || true' EXIT
           for attempt in $(seq 1 50); do
             if python3 -c 'import socket; s=socket.create_connection(("127.0.0.1",18089),0.2); s.close()' 2>/dev/null; then break; fi
             sleep 0.1
@@ -406,6 +408,12 @@ jobs:
             echo "TCP echo peer failed to start"
             exit 1
           fi
+          cat > build/tcp-echo-bridge.sh <<'EOF'
+          #!/bin/sh
+          echo "GUESTFWD_BRIDGE_STARTED" >> build/tcp-echo-peer.log
+          exec nc -N 127.0.0.1 18089
+          EOF
+          chmod +x build/tcp-echo-bridge.sh
                     build_iso_and_test production build/asteroid-kernel.elf "ASTEROID OS: BOOT_OK"
           build_iso_and_test divide build-divide/asteroid-kernel.elf "ASTEROID OS: TEST_DIVIDE_EXCEPTION_OK"
           build_iso_and_test invalid build-invalid/asteroid-kernel.elf "ASTEROID OS: TEST_INVALID_OPCODE_EXCEPTION_OK"
@@ -415,7 +423,7 @@ jobs:
           timeout 10s qemu-system-x86_64 \
             -machine pc -cpu qemu64,-rdseed,-apic -m 512M \
             -cdrom build/asteroid-production.iso -boot d \
-            -netdev 'user,id=net0,guestfwd=tcp:10.0.2.100:18089-cmd:nc -N 127.0.0.1 18089' -device e1000,netdev=net0 \
+            -netdev 'user,id=net0,guestfwd=tcp:10.0.2.100:18089-cmd:/bin/sh build/tcp-echo-bridge.sh' -device e1000,netdev=net0 \
             -display none -serial "file:$no_rdseed_log" -monitor none \
             -no-reboot -no-shutdown \
             -d int,cpu_reset,guest_errors -D "build/production-no-rdseed-qemu-trace.log"
