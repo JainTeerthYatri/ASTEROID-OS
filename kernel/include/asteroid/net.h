@@ -27,6 +27,7 @@ typedef struct {
     uint64_t udp_delivered;
     uint64_t udp_endpoint_dropped;
     uint64_t nonlocal_dropped;
+    uint64_t arp_conflicts;
 } asteroid_net_stats_t;
 
 /* Configure one local IPv4 interface. This initial implementation is

@@ -13,6 +13,9 @@ typedef struct {
 } asteroid_net_guard_stats_t;
 
 void asteroid_net_guard_reset(void);
+/* Configure the single local IPv4 interface used by this no-router profile. */
+bool asteroid_net_guard_configure_ipv4(const uint8_t local_ipv4[4],
+                                       const uint8_t netmask[4]);
 /* Validates source/destination address classes after protocol parsing. */
 bool asteroid_net_guard_validate(
     const asteroid_ethernet_frame_t *frame,

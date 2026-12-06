@@ -17,6 +17,38 @@ typedef struct {
 
 static rate_bucket_t buckets[RATE_BUCKET_COUNT];
 static asteroid_net_guard_stats_t statistics;
+static bool interface_configured;
+static uint32_t interface_ipv4;
+static uint32_t interface_netmask;
+
+static uint32_t address_to_u32(const uint8_t address[4]) {
+    return ((uint32_t)address[0] << 24) | ((uint32_t)address[1] << 16) |
+           ((uint32_t)address[2] << 8) | address[3];
+}
+
+static bool same_subnet(uint32_t address) {
+    return !interface_configured ||
+        ((address ^ interface_ipv4) & interface_netmask) == 0U;
+}
+
+bool asteroid_net_guard_configure_ipv4(const uint8_t local_ipv4[4],
+                                       const uint8_t netmask[4]) {
+    if (local_ipv4 == 0 || netmask == 0) return false;
+    uint32_t address = address_to_u32(local_ipv4);
+    if (!ipv4_unicast(address)) return false;
+    bool saw_zero = false;
+    for (uint32_t i = 0; i < 4U; ++i) {
+        for (uint32_t bit = 0; bit < 8U; ++bit) {
+            bool one = (netmask[i] & (uint8_t)(0x80U >> bit)) != 0U;
+            if (!one) saw_zero = true;
+            else if (saw_zero) return false;
+        }
+    }
+    interface_ipv4 = address;
+    interface_netmask = address_to_u32(netmask);
+    interface_configured = true;
+    return true;
+}
 
 static void increment_saturating(uint64_t *value) {
     if (*value != UINT64_MAX) ++*value;
@@ -46,7 +78,9 @@ bool asteroid_net_guard_validate(
     if (frame->ether_type == ASTEROID_NET_ETHERTYPE_IPV4) {
         if (!packet->ipv4_valid || !packet->source_address_valid ||
             !ipv4_unicast(packet->source_ipv4) ||
-            !ipv4_unicast(packet->destination_ipv4)) {
+            !ipv4_unicast(packet->destination_ipv4) ||
+            !same_subnet(packet->source_ipv4) ||
+            !same_subnet(packet->destination_ipv4)) {
             increment_saturating(&statistics.spoof_dropped);
             return false;
         }
@@ -56,9 +90,11 @@ bool asteroid_net_guard_validate(
     if (frame->ether_type == ASTEROID_NET_ETHERTYPE_ARP) {
         if (!packet->source_address_valid ||
             !ipv4_unicast(packet->destination_ipv4) ||
+            !same_subnet(packet->destination_ipv4) ||
             (packet->arp_probe
                 ? packet->source_ipv4 != 0U
-                : !ipv4_unicast(packet->source_ipv4))) {
+                : (!ipv4_unicast(packet->source_ipv4) ||
+                   !same_subnet(packet->source_ipv4)))) {
             increment_saturating(&statistics.spoof_dropped);
             return false;
         }

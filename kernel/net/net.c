@@ -79,6 +79,17 @@ static bool cache_update(const uint8_t address[4], const uint8_t mac[6]) {
     uint64_t now = asteroid_timer_ticks();
     for (uint32_t i = 0; i < ARP_CACHE_CAPACITY; ++i) {
         if (arp_cache[i].valid && arp_cache[i].address == ip) {
+            if (arp_cache[i].expires > now) {
+                uint8_t difference = 0U;
+                for (uint32_t j = 0; j < 6U; ++j)
+                    difference |= (uint8_t)(arp_cache[i].mac[j] ^ mac[j]);
+                if (difference != 0U) {
+                    increment_saturating(&statistics.arp_conflicts);
+                    return false;
+                }
+                arp_cache[i].expires = now + ARP_CACHE_TTL_TICKS;
+                return true;
+            }
             slot = i;
             break;
         }
@@ -122,6 +133,7 @@ bool asteroid_net_init(const uint8_t mac[6], const uint8_t ipv4[4],
         local_netmask[i] = netmask[i];
     }
     for (uint32_t i = 0; i < 6U; ++i) local_mac[i] = mac[i];
+    if (!asteroid_net_guard_configure_ipv4(ipv4, netmask)) return false;
     for (uint32_t i = 0; i < ARP_CACHE_CAPACITY; ++i)
         arp_cache[i] = (arp_cache_entry_t){0};
     network_configured = true;

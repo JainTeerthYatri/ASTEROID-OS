@@ -115,6 +115,35 @@ static void test_arp_reply(void) {
     for (uint32_t i = 0; i < 6U; ++i) assert(found[i] == remote_mac[i]);
 }
 
+static void test_arp_cache_conflict(void) {
+    const uint8_t spoof_mac[6] = {0x02U,0x66U,0x77U,0x88U,0x99U,0xAAU};
+    uint8_t frame[42] = {0};
+    for (uint32_t i = 0; i < 6U; ++i) {
+        frame[i] = local_mac[i];
+        frame[6U+i] = spoof_mac[i];
+    }
+    put16(frame + 12U, ASTEROID_NET_ETHERTYPE_ARP);
+    uint8_t *a = frame + 14U;
+    put16(a, 1U); put16(a+2U, 0x0800U); a[4] = 6U; a[5] = 4U;
+    put16(a+6U, 2U);
+    for (uint32_t i = 0; i < 6U; ++i) {
+        a[8U+i] = spoof_mac[i];
+        a[18U+i] = local_mac[i];
+    }
+    for (uint32_t i = 0; i < 4U; ++i) {
+        a[14U+i] = remote_ip[i];
+        a[24U+i] = local_ip[i];
+    }
+    queue(frame, sizeof(frame));
+    assert(asteroid_net_poll() == 1U);
+    uint8_t cached[6];
+    assert(asteroid_net_arp_lookup(remote_ip, cached));
+    for (uint32_t i = 0; i < 6U; ++i) assert(cached[i] == remote_mac[i]);
+    asteroid_net_stats_t stats;
+    asteroid_net_get_stats(&stats);
+    assert(stats.arp_conflicts == 1U);
+}
+
 static void test_icmp_echo(void) {
     uint8_t icmp[12] = {8U,0U,0U,0U,0x12U,0x34U,0U,1U,0xAAU,0xBBU,0xCCU,0xDDU};
     put16(icmp + 2U, checksum(icmp, sizeof(icmp)));
@@ -177,6 +206,7 @@ int main(void) {
     assert(asteroid_firewall_add_ipv4_rule(ASTEROID_FIREWALL_EGRESS,
         0U,0U,0U,0U,17U,0U,0U,ASTEROID_FIREWALL_ALLOW));
     test_arp_reply();
+    test_arp_cache_conflict();
     test_icmp_echo();
     test_udp_delivery();
     assert(asteroid_netbuf_in_use() == 0U);

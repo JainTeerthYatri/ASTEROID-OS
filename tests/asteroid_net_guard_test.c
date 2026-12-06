@@ -45,6 +45,24 @@ static void test_address_validation(void) {
     assert(!asteroid_net_guard_validate(&frame, &p));
 }
 
+static void test_interface_subnet_validation(void) {
+    asteroid_net_guard_reset();
+    const uint8_t local[4] = {10U,0U,2U,15U};
+    const uint8_t mask[4] = {255U,255U,255U,0U};
+    assert(asteroid_net_guard_configure_ipv4(local, mask));
+    asteroid_ethernet_frame_t frame = ipv4_frame();
+    asteroid_firewall_packet_info_t p = valid_packet(1U);
+    assert(asteroid_net_guard_validate(&frame, &p));
+    p.source_ipv4 = 0xC0A80102U;
+    assert(!asteroid_net_guard_validate(&frame, &p));
+    p.source_ipv4 = 0x0A000001U;
+    p.destination_ipv4 = 0xC0A80101U;
+    assert(!asteroid_net_guard_validate(&frame, &p));
+    p.destination_ipv4 = 0x0A000002U;
+    const uint8_t bad_mask[4] = {255U,0U,255U,0U};
+    assert(!asteroid_net_guard_configure_ipv4(local, bad_mask));
+}
+
 static void test_arp_probe_rules(void) {
     asteroid_net_guard_reset();
     asteroid_ethernet_frame_t frame = {0};
@@ -106,6 +124,7 @@ static void test_fixed_bucket_capacity_and_expiry(void) {
 
 int main(void) {
     test_address_validation();
+    test_interface_subnet_validation();
     test_arp_probe_rules();
     test_token_bucket_and_refill();
     test_fixed_bucket_capacity_and_expiry();
