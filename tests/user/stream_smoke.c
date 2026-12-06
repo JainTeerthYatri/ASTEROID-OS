@@ -10,6 +10,9 @@ static __attribute__((noreturn)) void stream_test_exit(int32_t status) {
 
 __attribute__((noreturn)) void _start(void) {
     asteroid_stream_t accepted = {0U};
+    asteroid_stream_t stale = {0x00000101U};
+    if (asteroid_stream_status(&stale) != -9)
+        stream_test_exit(8);
     if (asteroid_stream_listen(0U) != ASTEROID_STREAM_EINVAL)
         stream_test_exit(1);
     int32_t listen_result = asteroid_stream_listen(8089U);
