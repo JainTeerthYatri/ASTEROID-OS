@@ -442,6 +442,8 @@ void asteroid_syscall_dispatch(void *raw_frame) {
                 if (chunk > sizeof(random_buffer))
                     chunk = (uint32_t)sizeof(random_buffer);
                 if (!asteroid_random_fill(random_buffer, chunk)) {
+                    for (uint32_t i = 0; i < chunk; ++i)
+                        random_buffer[i] = 0U;
                     frame->rax = written != 0U
                         ? written : (uint64_t)(int64_t)-11;
                     break;
