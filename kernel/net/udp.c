@@ -180,11 +180,13 @@ bool asteroid_udp_process_owns_port(uint32_t pid, uint16_t port) {
 int32_t asteroid_udp_receive_process(uint32_t pid,
                                      asteroid_udp_user_datagram_t *datagram) {
     if (pid <= 1U || datagram == 0) return -9;
+    bool bound = false;
     for (uint32_t i = 0; i < ASTEROID_UDP_ENDPOINT_CAPACITY; ++i) {
         udp_endpoint_t *endpoint = &endpoints[i];
         if (!endpoint->active || !endpoint->user_owned ||
             endpoint->owner_pid != pid) continue;
-        if (endpoint->queue_count == 0U) return -11;
+        bound = true;
+        if (endpoint->queue_count == 0U) continue;
         udp_queued_datagram_t *queued = &endpoint->queue[endpoint->queue_head];
         if (!queued->used) return -5;
         *datagram = queued->datagram;
@@ -194,5 +196,5 @@ int32_t asteroid_udp_receive_process(uint32_t pid,
         --endpoint->queue_count;
         return 0;
     }
-    return -9;
+    return bound ? -11 : -9;
 }
