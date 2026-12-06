@@ -2223,9 +2223,13 @@ void kmain(void) {
         }
         __asm__ volatile("cli" : : : "memory");
         int32_t stream_status = -999;
-        if (asteroid_process_wait(stream_pid, &stream_status) != 0 ||
-            stream_status != 0) {
-            asteroid_serial_write("ASTEROID OS: STREAM_ABI_RING3_EXECUTION_FAILED\r\n");
+        int32_t stream_wait_result = asteroid_process_wait(stream_pid, &stream_status);
+        if (stream_wait_result != 0 || stream_status != 0) {
+            asteroid_serial_write("ASTEROID OS: STREAM_ABI_RING3_EXECUTION_FAILED WAIT=");
+            serial_write_u32((uint32_t)stream_wait_result);
+            asteroid_serial_write(" EXIT=");
+            serial_write_u32((uint32_t)stream_status);
+            asteroid_serial_write("\r\n");
             halt_forever();
         }
         if (stream_tcp_peer_ready) {
