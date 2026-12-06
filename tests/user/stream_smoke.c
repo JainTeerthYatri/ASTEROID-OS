@@ -74,11 +74,10 @@ __attribute__((noreturn)) void _start(void) {
         if (asteroid_stream_close(&client) != 0 || client.id != 0U ||
             asteroid_stream_close(&client) != ASTEROID_STREAM_EINVAL)
             stream_test_exit(19);
-        uint64_t close_deadline = 500U;
-        while (close_deadline-- != 0U &&
-               asteroid_stream_status(&stale_client) >= 0)
-            __asm__ volatile ("pause" : : : "memory");
-        if (asteroid_stream_status(&stale_client) != -9)
+        /* In LAST_ACK, WRITABLE is not ready. The wait returns -9 only
+           after the peer ACK retires the kernel socket; timeout is a failure. */
+        if (asteroid_stream_wait(&stale_client,
+                ASTEROID_STREAM_WRITABLE, 500U) != -9)
             stream_test_exit(20);
     }
     stream_test_exit(0);
