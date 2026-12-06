@@ -76,6 +76,7 @@ static bool random_init_seed(const uint64_t *seed_values, uint64_t value_count) 
     secure_zero(random_key, sizeof(random_key));
     secure_zero(random_nonce, sizeof(random_nonce));
     secure_zero(random_output, sizeof(random_output));
+    secure_zero(random_material, sizeof(random_material));
     secure_zero(&random_context, sizeof(random_context));
     if (seed_values == 0 || value_count < 4U) return false;
 
@@ -177,7 +178,8 @@ bool asteroid_random_reseed_boot(void) {
     uint8_t entropy[RANDOM_SEED_BYTES];
     bool ok = cpu_supports_rdseed();
     for (uint32_t i = 0; ok && i < 4U; ++i) {
-        if (!rdseed64(&hardware[i])) {
+        if (!rdseed64(&hardware[i]) ||
+            (i != 0U && hardware[i] == hardware[i - 1U])) {
             ok = false;
             break;
         }
