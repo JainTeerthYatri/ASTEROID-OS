@@ -7,12 +7,26 @@
 #include <stdarg.h>
 #include <stddef.h>
 #include <stdint.h>
-#include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
 #include <sys/time.h>
 #include <time.h>
 #include <unistd.h>
+
+/* Declare the small libc ABI subset explicitly. Avoid the host stdlib.h
+   C23 redirects, which alias strtol/strtoul to __isoc23_* symbols. */
+void *malloc(size_t size);
+void free(void *pointer);
+void *calloc(size_t count, size_t size);
+void *realloc(void *pointer, size_t size);
+int posix_memalign(void **result, size_t alignment, size_t size);
+void qsort(void *base, size_t count, size_t size,
+           int (*compare)(const void *, const void *));
+void abort(void);
+char *getenv(const char *name);
+char *secure_getenv(const char *name);
+long strtol(const char *text, char **end, int base);
+unsigned long strtoul(const char *text, char **end, int base);
 
 /* The host headers may expose fortified or type-generic function macros.
    These freestanding implementations must provide ordinary ABI symbols. */
