@@ -29,6 +29,7 @@
 #include <asteroid/tcp_stack.h>
 #include <asteroid/random.h>
 #include <asteroid/firewall.h>
+#include <asteroid/net_guard.h>
 
 extern void asteroid_enter_user_mode(uintptr_t user_rip, uintptr_t user_rsp,
                                       uintptr_t *saved_kernel_rsp);
