@@ -574,6 +574,11 @@ void kmain(void) {
         asteroid_random_init_boot(entropy_request.response->values,
                                   entropy_request.response->value_count)) {
         asteroid_serial_write("ASTEROID OS: RNG_BOOT_SEED_READY\r\n");
+        if (!asteroid_random_reseed_boot()) {
+            asteroid_serial_write("ASTEROID OS: RNG_RUNTIME_RESEED_FAILED\r\n");
+            halt_forever();
+        }
+        asteroid_serial_write("ASTEROID OS: RNG_RUNTIME_RESEED_OK\r\n");
     } else {
         asteroid_serial_write("ASTEROID OS: RNG_BOOT_SEED_UNAVAILABLE\r\n");
     }
