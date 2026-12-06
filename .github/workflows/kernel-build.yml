@@ -275,6 +275,7 @@ jobs:
             grep -q "ASTEROID OS: VMM_UNMAP_OK" "$log"
             grep -q "ASTEROID OS: USER_PAGE_PERMISSION_TEST_OK" "$log"
             grep -q "ASTEROID OS: ADDRESS_SPACE_INIT_OK" "$log"
+            grep -q "ASTEROID OS: USER_READ_SUPERVISOR_DENIED_OK" "$log"
             grep -q "ASTEROID OS: ADDRESS_SPACE_ISOLATION_OK" "$log"
             grep -q "ASTEROID OS: HEAP_INIT_OK" "$log"
             grep -q "ASTEROID OS: HEAP_BASIC_ALLOC_OK" "$log"
