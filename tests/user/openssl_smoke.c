@@ -137,9 +137,10 @@ static int trusted_time_snapshot_tests(void) {
         now.latest_utc_seconds < now.utc_seconds)
         return 0;
 
-    sample.midpoint_utc_seconds = 1900000001ULL;
+    sample.midpoint_utc_seconds = 1900000000ULL;
     if (asteroid_trusted_time_snapshot_accept(&snapshot, &sample,
-            1100U, 60000U) != 0 || snapshot.generation != 2U)
+            1100U, 60000U) != 0 || snapshot.generation != 2U ||
+        snapshot.utc_midpoint_seconds != 1900000001ULL)
         return 0;
 
     sample.midpoint_utc_seconds = 1899990000ULL;
