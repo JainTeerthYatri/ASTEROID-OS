@@ -2153,7 +2153,7 @@ void kmain(void) {
     asteroid_serial_write("ASTEROID OS: NETBUF_POOL_INIT_OK\r\n");
     asteroid_serial_write("ASTEROID OS: NETWORK_FIREWALL_DEFAULT_DENY_OK\r\n");
 
-    if (asteroid_random_is_ready()) {
+    {
         const char *stream_argv[] = {"stream-smoke", NULL};
         const char *stream_envp[] = {"ASTEROID_STREAM_ABI=1", NULL};
         asteroid_pid_t stream_pid = asteroid_process_create_elf_from_vfs(
@@ -2162,7 +2162,7 @@ void kmain(void) {
         if (stream_pid < 2U ||
             !asteroid_process_grant_capabilities(stream_pid,
                 ASTEROID_CAP_NETWORK_BIND | ASTEROID_CAP_NETWORK_RECEIVE)) {
-            asteroid_serial_write("ASTEROID OS: STREAM_ABI_TEST_CREATE_FAILED\r\n");
+            asteroid_serial_write("ASTEROID OS: STREAM_ABI_TEST_CREATE_FAILED\\r\\n");
             halt_forever();
         }
         asteroid_process_info_t stream_info;
@@ -2177,12 +2177,10 @@ void kmain(void) {
         int32_t stream_status = -999;
         if (asteroid_process_wait(stream_pid, &stream_status) != 0 ||
             stream_status != 0) {
-            asteroid_serial_write("ASTEROID OS: STREAM_ABI_RING3_EXECUTION_FAILED\r\n");
+            asteroid_serial_write("ASTEROID OS: STREAM_ABI_RING3_EXECUTION_FAILED\\r\\n");
             halt_forever();
         }
-        asteroid_serial_write("ASTEROID OS: STREAM_ABI_RING3_EXECUTION_OK\r\n");
-    } else {
-        asteroid_serial_write("ASTEROID OS: STREAM_ABI_RING3_TEST_SKIPPED_NO_ENTROPY\r\n");
+        asteroid_serial_write("ASTEROID OS: STREAM_ABI_RING3_EXECUTION_OK\\r\\n");
     }
 
     if (e1000_driver_available) {
