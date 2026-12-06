@@ -120,7 +120,22 @@ int32_t asteroid_roughtime_query_tcp(
     }
     uint64_t start = (uint64_t)start_signed;
     int32_t connected;
+    uint64_t next_connect_retry = start;
     for (;;) {
+        int64_t now_signed = rt_tcp_ticks();
+        if (now_signed < 0) {
+            result = -5;
+            goto cleanup;
+        }
+        uint64_t now = (uint64_t)now_signed;
+        if (now < next_connect_retry) {
+            if (rt_tcp_remaining(start, timeout_ticks) == 0U) {
+                result = RT_TCP_ERR_TIMEOUT;
+                goto cleanup;
+            }
+            __asm__ volatile ("pause");
+            continue;
+        }
         connected = asteroid_stream_connect(local_port, server_ipv4,
                                              server_port, &stream);
         if (connected >= 0) break;
@@ -132,7 +147,8 @@ int32_t asteroid_roughtime_query_tcp(
             result = RT_TCP_ERR_TIMEOUT;
             goto cleanup;
         }
-        __asm__ volatile ("pause");
+        /* ARP-pending connect retries are rate-limited to 20 per second. */
+        next_connect_retry = now + 5U;
     }
     if (stream.id == 0U) {
         result = -5;
