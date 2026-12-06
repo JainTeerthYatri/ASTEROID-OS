@@ -379,6 +379,11 @@ static int roughtime_request_tests(void) {
             response, response_length, nonce, server_key, 60U, &sample) != -13)
         goto fail;
     response[12U + 56U] ^= 1U;
+    response[12U + 56U + 192U] ^= 1U;
+    if (asteroid_roughtime_verify_response(request, request_length,
+            response, response_length, nonce, server_key, 60U, &sample) != -13)
+        goto fail;
+    response[12U + 56U + 192U] ^= 1U;
 
     if (asteroid_roughtime_verify_response(request, request_length - 1U,
             response, response_length, nonce, server_key, 60U, &sample) != -22)
