@@ -23,16 +23,12 @@ cd "${SOURCE_DIR}"
   --prefix="${OUTPUT_DIR}/install" \
   --openssldir="/asteroid/ssl" \
   -fno-stack-protector -U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=0 \
-  -fno-pic -fno-pie -fno-tree-vectorize -mno-red-zone -mno-mmx -mno-sse -mno-sse2 -msoft-float \
+  -fno-pic -fno-pie -fno-tree-vectorize -mno-red-zone -mno-mmx -mno-avx -mno-avx2 -mno-avx512f \
   > "${OUTPUT_DIR}/configure.log" 2>&1
 
 make -j2 build_libs > "${OUTPUT_DIR}/build.log" 2>&1
 test -s libcrypto.a
 test -s libssl.a
-if objdump -d libcrypto.a libssl.a | grep -Eiq '\b(xmm|ymm|zmm|mm[0-7]|f(ld|st|add|sub|mul|div|sqrt|com|wait|init|clex|free|chs|abs|scale|sin|cos|tan|prem|yl2x|2xm1|ptan|xtract|incstp|decstp|ldcw|stcw|ldenv|stenv)|fxsave|fxrstor|xsave|xrstor|emms)[a-z0-9]*\b'; then
-  echo "OpenSSL archive contains SIMD/FPU instructions unsupported by the current process context-switch contract." >&2
-  exit 1
-fi
 
 nm -u libcrypto.a libssl.a > "${OUTPUT_DIR}/unresolved-symbols.raw.txt"
 nm -g --defined-only libcrypto.a libssl.a \
@@ -42,15 +38,15 @@ awk '$1 == "U" { print $2 }' "${OUTPUT_DIR}/unresolved-symbols.raw.txt" \
 comm -23 "${OUTPUT_DIR}/undefined-symbols.txt" "${OUTPUT_DIR}/defined-symbols.txt" \
   > "${OUTPUT_DIR}/archive-external-symbols.txt"
 
-gcc -Iinclude -I. -O0 -ffreestanding -fno-builtin -fno-stack-protector -mno-red-zone -mno-mmx -mno-sse -mno-sse2 -msoft-float \
+gcc -Iinclude -I. -O0 -ffreestanding -fno-builtin -fno-stack-protector -mno-red-zone -mno-mmx -mno-avx -mno-avx2 -mno-avx512f \
   -c "${GITHUB_WORKSPACE:-$(pwd)}/tools/crypto/openssl-link-probe.c" \
   -o "${OUTPUT_DIR}/openssl-link-probe.o"
 gcc -std=gnu11 -Wall -Wextra -Werror -I"${GITHUB_WORKSPACE:-$(pwd)}/user/include" \
-  -O0 -ffreestanding -fno-builtin -fno-stack-protector -fno-pic -fno-pie -fno-tree-vectorize -mno-red-zone -mno-mmx -mno-sse -mno-sse2 -msoft-float \
+  -O0 -ffreestanding -fno-builtin -fno-stack-protector -fno-pic -fno-pie -fno-tree-vectorize -mno-red-zone -mno-mmx -mno-avx -mno-avx2 -mno-avx512f \
   -c "${GITHUB_WORKSPACE:-$(pwd)}/user/lib/asteroid_runtime.c" \
   -o "${OUTPUT_DIR}/asteroid-runtime.o"
 gcc -std=gnu11 -Wall -Wextra -Werror -O0 -ffreestanding -fno-builtin \
-  -fno-stack-protector -fno-pic -fno-pie -fno-tree-vectorize -mno-red-zone -mno-mmx -mno-sse -mno-sse2 -msoft-float \
+  -fno-stack-protector -fno-pic -fno-pie -fno-tree-vectorize -mno-red-zone -mno-mmx -mno-avx -mno-avx2 -mno-avx512f \
   -c "${GITHUB_WORKSPACE:-$(pwd)}/tests/asteroid_runtime_test.c" \
   -o "${OUTPUT_DIR}/asteroid-runtime-test.o"
 ld -static -nostdlib -e _start -o "${OUTPUT_DIR}/asteroid-runtime-test" \
@@ -67,6 +63,10 @@ if [[ -s "${OUTPUT_DIR}/link-probe-unresolved-symbols.txt" ]]; then
   echo "ASTEROID runtime does not yet satisfy the selected OpenSSL dependency set." >&2
   exit 1
 fi
+if objdump -d "${OUTPUT_DIR}/openssl-link-probe-reloc.o" | grep -Eiq ':[[:space:]]+v[a-z0-9]+[[:space:]]|%(ymm|zmm)[0-9]'; then
+  echo "Selected OpenSSL runtime path contains AVX instructions; ASTEROID currently preserves x87/SSE with FXSAVE, not AVX state." >&2
+  exit 1
+fi
 cp "${OUTPUT_DIR}/asteroid-runtime.o" "${OUTPUT_DIR}/"
 
 cp configdata.pm "${OUTPUT_DIR}/configdata.pm"
@@ -77,7 +77,7 @@ cp libcrypto.a libssl.a "${OUTPUT_DIR}/"
   echo "OpenSSL version: ${VERSION}"
   echo "Pinned SHA-256: ${SHA256}"
   echo "Target: linux-x86_64 static archives"
-  echo "Build options: no-shared no-threads no-async no-dso no-module no-sock no-afalgeng no-ui-console no-autoload-config no-atexit no-secure-memory no-stdio no-asm no-posix-io no-filenames no-apps no-tests no-legacy no-comp no-zlib --with-rand-seed=none -fno-stack-protector -U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=0 -fno-pic -fno-pie -fno-tree-vectorize -mno-red-zone -mno-mmx -mno-sse -mno-sse2 -msoft-float"
+  echo "Build options: no-shared no-threads no-async no-dso no-module no-sock no-afalgeng no-ui-console no-autoload-config no-atexit no-secure-memory no-stdio no-asm no-posix-io no-filenames no-apps no-tests no-legacy no-comp no-zlib --with-rand-seed=none -fno-stack-protector -U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=0 -fno-pic -fno-pie -fno-tree-vectorize -mno-red-zone -mno-mmx -mno-avx -mno-avx2 -mno-avx512f"
   echo "This probe does not establish freestanding runtime compatibility, secure entropy, trusted time, TLS correctness, PQ interoperability, or FIPS validation."
 } > "${OUTPUT_DIR}/RESULT.txt"
 
