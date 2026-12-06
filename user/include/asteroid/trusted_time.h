@@ -14,6 +14,7 @@ typedef struct {
     uint64_t monotonic_ticks;
     uint64_t expires_at_ticks;
     uint64_t generation;
+    uint32_t source_count;
     uint8_t server_key_id[32];
     uint32_t authenticated;
 } asteroid_trusted_time_snapshot_t;
