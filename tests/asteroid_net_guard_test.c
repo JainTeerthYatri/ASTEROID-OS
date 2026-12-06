@@ -105,6 +105,21 @@ static void test_token_bucket_and_refill(void) {
     assert(stats.rate_limited == 2U);
 }
 
+static void test_arp_rate_limit(void) {
+    asteroid_net_guard_reset();
+    asteroid_firewall_packet_info_t arp = {
+        .ipv4_valid = false,
+        .source_address_valid = true,
+        .source_ipv4 = 0U,
+        .now_ticks = 5U
+    };
+    for (uint32_t i = 0; i < 256U; ++i)
+        assert(asteroid_net_guard_rate_limit(ASTEROID_FIREWALL_INGRESS, &arp));
+    assert(!asteroid_net_guard_rate_limit(ASTEROID_FIREWALL_INGRESS, &arp));
+    arp.source_ipv4 = 0x0A000002U;
+    assert(asteroid_net_guard_rate_limit(ASTEROID_FIREWALL_INGRESS, &arp));
+}
+
 static void test_fixed_bucket_capacity_and_expiry(void) {
     asteroid_net_guard_reset();
     asteroid_firewall_packet_info_t p = valid_packet(1U);
@@ -127,6 +142,7 @@ int main(void) {
     test_interface_subnet_validation();
     test_arp_probe_rules();
     test_token_bucket_and_refill();
+    test_arp_rate_limit();
     test_fixed_bucket_capacity_and_expiry();
     puts("ASTEROID anti-spoof and rate-limit tests: PASS");
     return 0;

@@ -118,8 +118,10 @@ bool asteroid_net_guard_rate_limit(
     const asteroid_firewall_packet_info_t *packet) {
     if (direction != ASTEROID_FIREWALL_INGRESS &&
         direction != ASTEROID_FIREWALL_EGRESS) return false;
-    /* Ethernet-only rules (for example ARP) have no IPv4 metadata. */
-    if (packet == 0 || !packet->ipv4_valid) return true;
+    if (packet == 0) return false;
+    if (!packet->ipv4_valid && !packet->source_address_valid) return true;
+    /* ARP uses protocol zero; source-zero probes share one bucket. */
+    uint8_t protocol = packet->ipv4_valid ? packet->ip_protocol : 0U;
 
     uint64_t now = packet->now_ticks;
     expire_buckets(now);
@@ -132,7 +134,7 @@ bool asteroid_net_guard_rate_limit(
             continue;
         }
         if (candidate->source_ipv4 == packet->source_ipv4 &&
-            candidate->protocol == packet->ip_protocol &&
+            candidate->protocol == protocol &&
             candidate->direction == direction) {
             bucket = candidate;
             break;
@@ -148,7 +150,7 @@ bool asteroid_net_guard_rate_limit(
         *bucket = (rate_bucket_t){
             .used = true,
             .source_ipv4 = packet->source_ipv4,
-            .protocol = packet->ip_protocol,
+            .protocol = protocol,
             .direction = direction,
             .tokens = RATE_BURST_TOKENS,
             .last_refill = now,
