@@ -209,7 +209,8 @@ static int rt_test_sign(EVP_PKEY *key, const char *context,
                         size_t value_length, unsigned char signature[64]) {
     unsigned char message[ASTEROID_ROUGHTIME_PACKET_BYTES + 64U];
     if (key == NULL || context == NULL ||
-        context_length + value_length > sizeof(message))
+        context_length > sizeof(message) ||
+        value_length > sizeof(message) - context_length)
         return 0;
     memcpy(message, context, context_length);
     if (value_length != 0U) memcpy(message + context_length, value, value_length);
