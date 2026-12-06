@@ -85,7 +85,7 @@ pathlib.Path(sys.argv[3]).write_text(header)
 PY
 
 x86_64-linux-gnu-gcc -c -Os -std=gnu11 -Wall -Wextra -Werror \
-  -ffreestanding -fno-stack-protector -fno-pic -fno-pie -fno-builtin \
+  -ffreestanding -fno-stack-protector -U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=0 -fno-pic -fno-pie -fno-builtin \
   -m64 -march=x86-64 -mno-red-zone -mno-mmx -mno-sse -mno-sse2 \
   -mcmodel=small -I"${WORKSPACE}/user/include" \
   "${WORKSPACE}/user/lib/random.c" -o "${WORKSPACE}/build/openssl-user-random.o"
@@ -95,7 +95,7 @@ x86_64-linux-gnu-gcc -c -m64 -march=x86-64 \
   -o "${WORKSPACE}/build/openssl-start.o"
 
 x86_64-linux-gnu-gcc -c -Os -std=gnu11 -Wall -Wextra -Werror \
-  -Wno-deprecated-declarations -ffreestanding -fno-stack-protector \
+  -Wno-deprecated-declarations -ffreestanding -fno-stack-protector -U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=0 \
   -fno-pic -fno-pie -fno-builtin -fno-tree-vectorize \
   -m64 -march=x86-64 -mno-red-zone -mno-mmx -mno-avx -mno-avx2 \
   -mno-avx512f -mcmodel=small \
@@ -104,7 +104,7 @@ x86_64-linux-gnu-gcc -c -Os -std=gnu11 -Wall -Wextra -Werror \
   -o "${WORKSPACE}/build/roughtime.o"
 
 x86_64-linux-gnu-gcc -c -Os -std=gnu11 -Wall -Wextra -Werror \
-  -ffreestanding -fno-stack-protector -fno-pic -fno-pie -fno-builtin \
+  -ffreestanding -fno-stack-protector -U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=0 -fno-pic -fno-pie -fno-builtin \
   -fno-tree-vectorize -m64 -march=x86-64 -mno-red-zone -mno-mmx \
   -mno-avx -mno-avx2 -mno-avx512f -mcmodel=small \
   -I"${WORKSPACE}/user/include" \
@@ -112,7 +112,7 @@ x86_64-linux-gnu-gcc -c -Os -std=gnu11 -Wall -Wextra -Werror \
   -o "${WORKSPACE}/build/trusted-time.o"
 
 x86_64-linux-gnu-gcc -c -Os -std=gnu11 -Wall -Wextra -Werror \
-  -Wno-deprecated-declarations -ffreestanding -fno-stack-protector \
+  -Wno-deprecated-declarations -ffreestanding -fno-stack-protector -U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=0 \
   -fno-pic -fno-pie -fno-builtin -fno-tree-vectorize \
   -m64 -march=x86-64 -mno-red-zone -mno-mmx -mno-avx -mno-avx2 \
   -mno-avx512f -mcmodel=small \
@@ -121,7 +121,7 @@ x86_64-linux-gnu-gcc -c -Os -std=gnu11 -Wall -Wextra -Werror \
   -o "${WORKSPACE}/build/openssl-rand-adapter.o"
 
 x86_64-linux-gnu-gcc -c -O1 -std=gnu11 -Wall -Wextra -Werror \
-  -Wno-deprecated-declarations -ffreestanding -fno-stack-protector \
+  -Wno-deprecated-declarations -ffreestanding -fno-stack-protector -U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=0 \
   -fno-pic -fno-pie -fno-builtin -fno-tree-vectorize \
   -m64 -march=x86-64 -mno-red-zone -mno-mmx -mno-avx -mno-avx2 \
   -mno-avx512f -mcmodel=small \
