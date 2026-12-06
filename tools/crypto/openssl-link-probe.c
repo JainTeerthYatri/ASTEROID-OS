@@ -1,4 +1,5 @@
 #include <stddef.h>
+#include <time.h>
 #include <openssl/bio.h>
 #include <openssl/evp.h>
 #include <openssl/rand.h>
