@@ -63,10 +63,6 @@ static tcp_connection_t connections[ASTEROID_TCP_CONNECTION_MAX];
 static uint32_t generations[ASTEROID_TCP_CONNECTION_MAX];
 static uint32_t next_isn = 0xA57E201DU;
 
-static uint16_t read_be16(const uint8_t *p) {
-    return (uint16_t)(((uint16_t)p[0] << 8) | p[1]);
-}
-
 static void write_be16(uint8_t *p, uint16_t value) {
     p[0] = (uint8_t)(value >> 8);
     p[1] = (uint8_t)value;
@@ -77,11 +73,6 @@ static void write_be32(uint8_t *p, uint32_t value) {
     p[1] = (uint8_t)(value >> 16);
     p[2] = (uint8_t)(value >> 8);
     p[3] = (uint8_t)value;
-}
-
-static uint32_t read_be32(const uint8_t *p) {
-    return ((uint32_t)p[0] << 24) | ((uint32_t)p[1] << 16) |
-           ((uint32_t)p[2] << 8) | p[3];
 }
 
 static uint32_t address_to_u32(const uint8_t ip[4]) {
@@ -251,7 +242,9 @@ void asteroid_tcp_stack_init(void) {
 }
 
 bool asteroid_tcp_listen_process(uint32_t pid, uint16_t port) {
-    if (pid <= 1U || port == 0U || find_listener(pid, port) != 0) return false;
+    if (pid <= 1U || port == 0U) return false;
+    for (uint32_t i = 0; i < ASTEROID_TCP_LISTENER_MAX; ++i)
+        if (listeners[i].active && listeners[i].port == port) return false;
     for (uint32_t i = 0; i < ASTEROID_TCP_LISTENER_MAX; ++i) {
         if (!listeners[i].active) {
             listeners[i] = (tcp_listener_t){true, pid, port};
@@ -423,9 +416,11 @@ void asteroid_tcp_stack_input(const asteroid_ipv4_packet_t *ip,
     }
 
     c->last_activity = now;
-    for (uint32_t i = 0; i < 6U; ++i) c->remote_mac[i] = source_mac[i];
+    for (uint32_t i = 0; i < 6U; ++i)
+        if (c->remote_mac[i] != source_mac[i]) return;
     if ((tcp->flags & TCP_FLAG_RST) != 0U) {
-        clear_connection(index);
+        if (tcp->sequence == c->rcv_nxt) clear_connection(index);
+        else (void)send_ack(c);
         return;
     }
     if (c->state == TCP_STATE_SYN_RECEIVED) {
@@ -450,6 +445,14 @@ void asteroid_tcp_stack_input(const asteroid_ipv4_packet_t *ip,
         return;
     }
 
+    if (tcp->sequence != c->rcv_nxt) {
+        (void)send_ack(c);
+        return;
+    }
+    if (tcp->payload_length != 0U && c->state != TCP_STATE_ESTABLISHED) {
+        (void)send_ack(c);
+        return;
+    }
     if ((tcp->flags & TCP_FLAG_ACK) != 0U) {
         if (c->pending && tcp->acknowledgement == c->snd_nxt) {
             uint16_t completed_flags = c->pending_flags;
