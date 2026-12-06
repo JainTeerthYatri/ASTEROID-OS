@@ -13,6 +13,10 @@ __attribute__((noreturn)) void _start(void) {
     asteroid_stream_t stale = {0x00000101U};
     if (asteroid_stream_status(&stale) != -9)
         stream_test_exit(8);
+    if (asteroid_stream_wait(&stale, ASTEROID_STREAM_CONNECTED, 1U) != -9)
+        stream_test_exit(9);
+    if (asteroid_stream_wait(&stale, 0U, 1U) != ASTEROID_STREAM_EINVAL)
+        stream_test_exit(10);
     if (asteroid_stream_listen(0U) != ASTEROID_STREAM_EINVAL)
         stream_test_exit(1);
     int32_t listen_result = asteroid_stream_listen(8089U);
