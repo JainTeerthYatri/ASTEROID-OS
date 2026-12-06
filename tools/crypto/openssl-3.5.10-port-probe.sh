@@ -57,6 +57,12 @@ gcc -std=gnu11 -Wall -Wextra -Werror -ffreestanding -fno-builtin \
   -I"${GITHUB_WORKSPACE:-$(pwd)}/user/include" \
   -c "${GITHUB_WORKSPACE:-$(pwd)}/user/lib/random.c" \
   -o "${OUTPUT_DIR}/openssl-user-random.o"
+
+gcc -std=gnu11 -Wall -Wextra -Werror -Wno-deprecated-declarations \
+  -I"${GITHUB_WORKSPACE:-$(pwd)}/user/include" -Iinclude -I. \
+  -O0 -ffreestanding -fno-builtin -fno-stack-protector -fno-pic -fno-pie -fno-tree-vectorize -mno-red-zone -mno-mmx -mno-avx -mno-avx2 -mno-avx512f \
+  -c "${GITHUB_WORKSPACE:-$(pwd)}/user/lib/roughtime.c" \
+  -o "${OUTPUT_DIR}/roughtime.o"
 gcc -std=gnu11 -Wall -Wextra -Werror -O0 -ffreestanding -fno-builtin \
   -fno-stack-protector -fno-pic -fno-pie -fno-tree-vectorize -mno-red-zone -mno-mmx -mno-avx -mno-avx2 -mno-avx512f \
   -c "${GITHUB_WORKSPACE:-$(pwd)}/tests/asteroid_runtime_test.c" \
@@ -68,6 +74,7 @@ ld -r -o "${OUTPUT_DIR}/openssl-link-probe-reloc.o" \
   "${OUTPUT_DIR}/openssl-link-probe.o" \
   "${OUTPUT_DIR}/openssl-rand-adapter.o" \
   "${OUTPUT_DIR}/openssl-user-random.o" \
+  "${OUTPUT_DIR}/roughtime.o" \
   "${OUTPUT_DIR}/asteroid-runtime.o" \
   libssl.a libcrypto.a
 nm -u "${OUTPUT_DIR}/openssl-link-probe-reloc.o" \
