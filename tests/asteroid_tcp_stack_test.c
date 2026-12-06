@@ -243,8 +243,8 @@ static void test_active_connect(void) {
 
     const uint8_t outgoing[2] = {'h','i'};
     assert(asteroid_tcp_send_process(42U, socket, outgoing, 2U) == 2);
-    assert(transmitted_count == 4U);
-    validate_transmitted(3U, ASTEROID_TCP_FLAG_ACK | ASTEROID_TCP_FLAG_PSH,
+    assert(transmitted_count == 5U);
+    validate_transmitted(4U, ASTEROID_TCP_FLAG_ACK | ASTEROID_TCP_FLAG_PSH,
                          client_isn + 1U, 903U);
     input(0x0A000202U, 80U, 50000U, 903U, client_isn + 3U,
           ASTEROID_TCP_FLAG_ACK, 0, 0U);
