@@ -2,6 +2,7 @@
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
+#define ASTEROID_RANDOM_TESTING 1
 #include <asteroid/random.h>
 #define KEYSTREAM_ONLY
 #include "chacha_private.h"
@@ -72,6 +73,12 @@ int main(void) {
     assert(memcmp(first, different, sizeof(first)) != 0);
 
     assert(asteroid_random_u32(&word));
+    assert(!asteroid_random_test_reseed(seed_a, 3U));
+    assert(asteroid_random_is_ready());
+    assert(asteroid_random_test_reseed(seed_b, 4U));
+    assert(asteroid_random_is_ready());
+    assert(asteroid_random_fill(different, sizeof(different)));
+    assert(memcmp(first, different, sizeof(first)) != 0);
     assert(!asteroid_random_fill(0, 1U));
     assert(asteroid_random_fill(0, 0U));
     puts("ASTEROID ChaCha20 RFC 8439 and seeded RNG tests: PASS");
