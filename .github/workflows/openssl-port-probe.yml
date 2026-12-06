@@ -8,7 +8,13 @@ on:
       - tools/crypto/openssl-3.5.10-port-probe.sh
       - tools/crypto/openssl-link-probe.c
       - user/lib/asteroid_runtime.c
+      - user/lib/random.c
+      - user/lib/openssl_rand.c
+      - user/include/asteroid/openssl_rand.h
       - tests/asteroid_runtime_test.c
+      - tests/user/openssl_smoke.c
+      - tests/user/openssl-start.S
+      - tools/crypto/openssl-ring3-smoke-build.sh
       - user/include/asteroid/syscall.h
       - kernel/arch/x86_64/fpu.c
       - kernel/include/asteroid/fpu.h
