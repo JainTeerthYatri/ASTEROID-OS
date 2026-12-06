@@ -120,6 +120,7 @@ int32_t asteroid_roughtime_query_tcp(
     }
     uint64_t start = (uint64_t)start_signed;
     int32_t connected;
+    uint32_t retry_delay_ticks = ASTEROID_TRUSTED_TIME_TICKS_PER_SECOND;
     uint64_t next_connect_retry = start;
     for (;;) {
         int64_t now_signed = rt_tcp_ticks();
@@ -147,8 +148,14 @@ int32_t asteroid_roughtime_query_tcp(
             result = RT_TCP_ERR_TIMEOUT;
             goto cleanup;
         }
-        /* ARP-pending connect retries are rate-limited to 20 per second. */
-        next_connect_retry = now + 5U;
+        /* RFC 10049 requires exponential TCP connection backoff. */
+        uint32_t remaining_ticks = rt_tcp_remaining(start, timeout_ticks);
+        if (retry_delay_ticks > remaining_ticks)
+            retry_delay_ticks = remaining_ticks;
+        next_connect_retry = now + retry_delay_ticks;
+        uint32_t next_delay = retry_delay_ticks + retry_delay_ticks / 2U;
+        retry_delay_ticks = next_delay > timeout_ticks
+            ? timeout_ticks : next_delay;
     }
     if (stream.id == 0U) {
         result = -5;
