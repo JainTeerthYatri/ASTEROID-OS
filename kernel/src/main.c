@@ -2229,8 +2229,10 @@ void kmain(void) {
         halt_forever();
     }
     asteroid_serial_write("ASTEROID OS: NETWORK_SYSCALL_CAPABILITY_ALLOW_AND_CLEANUP_OK\r\n");
-    } else {
+    } else if (!e1000_driver_available) {
         asteroid_serial_write("ASTEROID OS: NETWORK_CAPABILITY_QEMU_TEST_SKIPPED_NO_NIC\r\n");
+    } else {
+        asteroid_serial_write("ASTEROID OS: NETWORK_CAPABILITY_QEMU_TEST_SKIPPED_NO_RNG\r\n");
     }
     asteroid_serial_write("ASTEROID OS: BOOT_OK\r\n");
     __asm__ volatile("sti" : : : "memory");

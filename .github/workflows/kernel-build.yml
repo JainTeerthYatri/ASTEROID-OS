@@ -146,7 +146,7 @@ jobs:
             -o build/asteroid-tcp-parser-test
           build/asteroid-tcp-parser-test
 
-      - name: Run Limine-seeded ChaCha20 CSPRNG tests
+      - name: Run ChaCha20 RFC 8439 and seeded RNG tests
         run: |
           x86_64-linux-gnu-gcc -std=gnu11 -O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer -Wall -Wextra -Werror -Ikernel/include -Ikernel/crypto \
             tests/asteroid_random_test.c kernel/crypto/random.c -o build/asteroid-random-test
@@ -387,6 +387,7 @@ jobs:
           fi
           grep -q "ASTEROID OS: RNG_BOOT_SEED_UNAVAILABLE" "$no_rdseed_log"
           grep -q "ASTEROID OS: TCP_RANDOM_FAIL_CLOSED_OK" "$no_rdseed_log"
+          grep -q "ASTEROID OS: NETWORK_CAPABILITY_QEMU_TEST_SKIPPED_NO_RNG" "$no_rdseed_log"
           grep -q "ASTEROID OS: QEMU_E1000_ARP_UDP_DNS_FLOW_OK" "$no_rdseed_log"
           grep -q "ASTEROID OS: BOOT_OK" "$no_rdseed_log"
 
