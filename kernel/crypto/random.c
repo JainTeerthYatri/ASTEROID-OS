@@ -1,4 +1,5 @@
 #include <asteroid/random.h>
+#include <stddef.h>
 
 #define KEYSTREAM_ONLY
 #include "chacha_private.h"
