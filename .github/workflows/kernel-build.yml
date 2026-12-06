@@ -262,6 +262,8 @@ jobs:
             grep -q "ASTEROID OS: RNG_BOOT_SEED_READY" "$log"
             grep -q "ASTEROID OS: RNG_RUNTIME_RESEED_OK" "$log"
             grep -q "ASTEROID OS: GDT_INIT_OK" "$log"
+            grep -q "ASTEROID OS: FPU_FXSAVE_SSE2_INIT_OK" "$log"
+            grep -q "ASTEROID OS: FPU_CONTEXT_SWITCH_OK" "$log"
             grep -q "ASTEROID OS: TSS_LOAD_OK" "$log"
             grep -q "ASTEROID OS: IDT_INIT_OK" "$log"
             grep -q "ASTEROID OS: PMM_INIT_OK" "$log"
