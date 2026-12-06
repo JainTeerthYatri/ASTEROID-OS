@@ -120,7 +120,7 @@ static void halt_forever(void) {
     }
 }
 
-static bool run_ring3_random_smoke(const char *name, const char *path,
+static bool run_ring3_user_smoke(const char *name, const char *path,
                                       asteroid_capability_mask_t capabilities) {
     uint64_t saved_flags;
     __asm__ volatile ("pushfq; popq %0; cli" : "=r"(saved_flags) : : "memory");
@@ -2280,15 +2280,21 @@ void kmain(void) {
         asteroid_serial_write("ASTEROID OS: STREAM_ABI_RING3_EXECUTION_OK\r\n");
     }
 
+    if (!run_ring3_user_smoke("elf-data-smoke", "/bin/elf-data-smoke.elf", 0U)) {
+        asteroid_serial_write("ASTEROID OS: RING3_ELF_DATA_BSS_FAILED\\r\\n");
+        halt_forever();
+    }
+    asteroid_serial_write("ASTEROID OS: RING3_ELF_DATA_BSS_OK\\r\\n");
+
     if (asteroid_random_is_ready()) {
-        if (!run_ring3_random_smoke("random-smoke", "/bin/random-smoke.elf",
+        if (!run_ring3_user_smoke("random-smoke", "/bin/random-smoke.elf",
                                     ASTEROID_CAP_RANDOM)) {
             asteroid_serial_write("ASTEROID OS: RING3_RANDOM_READY_FAILED\r\n");
             halt_forever();
         }
         asteroid_serial_write("ASTEROID OS: RING3_RANDOM_READY_OK\r\n");
     } else {
-        if (!run_ring3_random_smoke("random-fail-closed",
+        if (!run_ring3_user_smoke("random-fail-closed",
                                     "/bin/random-fail-closed-smoke.elf",
                                     ASTEROID_CAP_RANDOM)) {
             asteroid_serial_write("ASTEROID OS: RING3_RANDOM_FAIL_CLOSED_FAILED\r\n");
@@ -2296,7 +2302,7 @@ void kmain(void) {
         }
         asteroid_serial_write("ASTEROID OS: RING3_RANDOM_FAIL_CLOSED_OK\r\n");
     }
-    if (!run_ring3_random_smoke("random-denied",
+    if (!run_ring3_user_smoke("random-denied",
                                 "/bin/random-denied-smoke.elf", 0U)) {
         asteroid_serial_write("ASTEROID OS: RING3_RANDOM_CAPABILITY_DENIED_FAILED\r\n");
         halt_forever();
