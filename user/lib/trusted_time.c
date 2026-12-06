@@ -18,6 +18,8 @@ int32_t asteroid_trusted_time_snapshot_accept(
     uint64_t current_monotonic_ticks,
     uint64_t maximum_snapshot_age_ticks) {
     if (snapshot == NULL || sample == NULL ||
+        sample->server_count < 3U ||
+        sample->server_count > ASTEROID_ROUGHTIME_MAX_SERVERS ||
         sample->radius_seconds == 0U ||
         sample->midpoint_utc_seconds <= sample->radius_seconds ||
         sample->midpoint_utc_seconds >
@@ -36,6 +38,8 @@ int32_t asteroid_trusted_time_snapshot_accept(
             snapshot->utc_midpoint_seconds <= snapshot->uncertainty_seconds ||
             snapshot->expires_at_ticks <= snapshot->monotonic_ticks ||
             snapshot->generation == 0U ||
+            snapshot->source_count < 3U ||
+            snapshot->source_count > ASTEROID_ROUGHTIME_MAX_SERVERS ||
             current_monotonic_ticks < snapshot->monotonic_ticks)
             return -34;
         uint64_t elapsed_ticks =
@@ -85,6 +89,7 @@ int32_t asteroid_trusted_time_snapshot_accept(
     snapshot->expires_at_ticks =
         current_monotonic_ticks + maximum_snapshot_age_ticks;
     snapshot->generation = next_generation;
+    snapshot->source_count = sample->server_count;
     memcpy(snapshot->server_key_id, sample->server_key_id,
            sizeof(snapshot->server_key_id));
     snapshot->authenticated = 1U;
