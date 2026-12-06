@@ -18,6 +18,13 @@
 #include <time.h>
 #include "openssl_test_certs.h"
 
+static uint64_t asteroid_test_ticks(void) {
+    register uint64_t number __asm__("rax") = ASTEROID_SYS_TICKS;
+    __asm__ volatile ("int $0x80" : "+a"(number) : :
+                      "memory", "rcx", "r11");
+    return number;
+}
+
 static void asteroid_exit(int32_t status) {
     register uint64_t rax __asm__("rax") = ASTEROID_SYS_EXIT;
     register uint64_t rdi __asm__("rdi") = (uint64_t)(int64_t)status;
@@ -184,27 +191,28 @@ static int trusted_x509_policy_tests(void) {
     sample.radius_seconds = 1U;
     sample.server_count = 3U;
     memset(sample.server_key_id, 0xA5, sizeof(sample.server_key_id));
+    uint64_t current_ticks = asteroid_test_ticks();
     if (asteroid_trusted_time_snapshot_accept(&snapshot, &sample,
-            1000U, 60000U) != 0)
+            current_ticks, 60000U) != 0)
         goto cleanup;
 
     if (asteroid_x509_verify_server(store, leaf, NULL, "asteroid.test",
-            &snapshot, 1100U, 10000U) != 0)
+            &snapshot, 10000U) != 0)
         goto cleanup;
     if (asteroid_x509_verify_server(store, leaf, NULL, "wrong.example",
-            &snapshot, 1100U, 10000U) != -13)
+            &snapshot, 10000U) != -13)
         goto cleanup;
     /* A missing CRL must fail closed even with a valid chain and time. */
     if (asteroid_x509_verify_server(without_crl, leaf, NULL, "asteroid.test",
-            &snapshot, 1100U, 10000U) != -13)
+            &snapshot, 10000U) != -13)
         goto cleanup;
 
     asteroid_trusted_time_snapshot_t expired_snapshot = {0};
     sample.midpoint_utc_seconds = (uint64_t)ASTEROID_TEST_EXPIRED_TIME;
     if (asteroid_trusted_time_snapshot_accept(&expired_snapshot, &sample,
-            1000U, 60000U) != 0 ||
+            current_ticks, 60000U) != 0 ||
         asteroid_x509_verify_server(store, leaf, NULL, "asteroid.test",
-            &expired_snapshot, 1100U, 10000U) != -13)
+            &expired_snapshot, 10000U) != -13)
         goto cleanup;
 
     ok = 1;
