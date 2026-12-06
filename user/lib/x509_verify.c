@@ -7,7 +7,7 @@
 
 static int verify_chain_at(
     X509_STORE *trust_store, X509 *leaf, STACK_OF(X509) *untrusted_chain,
-    const char *hostname, time_t verify_time) {
+    const char *hostname, size_t hostname_length, time_t verify_time) {
     X509_STORE_CTX *context = X509_STORE_CTX_new();
     if (context == NULL) return 0;
     if (X509_STORE_CTX_init(context, trust_store, leaf, untrusted_chain) != 1) {
@@ -16,15 +16,19 @@ static int verify_chain_at(
     }
 
     X509_VERIFY_PARAM *param = X509_STORE_CTX_get0_param(context);
+    if (param == NULL) {
+        X509_STORE_CTX_free(context);
+        return 0;
+    }
+    X509_VERIFY_PARAM_set_hostflags(param,
+        X509_CHECK_FLAG_NEVER_CHECK_SUBJECT |
+        X509_CHECK_FLAG_NO_PARTIAL_WILDCARDS);
     int configured =
         X509_VERIFY_PARAM_set_purpose(param, X509_PURPOSE_SSL_SERVER) == 1 &&
         X509_VERIFY_PARAM_set_flags(param,
             X509_V_FLAG_X509_STRICT | X509_V_FLAG_CRL_CHECK |
             X509_V_FLAG_CRL_CHECK_ALL) == 1 &&
         X509_VERIFY_PARAM_set1_host(param, hostname, hostname_length) == 1;
-    X509_VERIFY_PARAM_set_hostflags(param,
-        X509_CHECK_FLAG_NEVER_CHECK_SUBJECT |
-        X509_CHECK_FLAG_NO_PARTIAL_WILDCARDS);
     X509_VERIFY_PARAM_set_auth_level(param, 2);
     X509_VERIFY_PARAM_set_depth(param, 4);
     X509_VERIFY_PARAM_set_time(param, verify_time);
@@ -70,8 +74,10 @@ int32_t asteroid_x509_verify_server(
 
     /* Checking both endpoints is equivalent to requiring the entire bounded
        UTC interval to lie inside every certificate validity interval. */
-    if (!verify_chain_at(trust_store, leaf, untrusted_chain, hostname, earliest) ||
-        !verify_chain_at(trust_store, leaf, untrusted_chain, hostname, latest))
+    if (!verify_chain_at(trust_store, leaf, untrusted_chain, hostname,
+                         hostname_length, earliest) ||
+        !verify_chain_at(trust_store, leaf, untrusted_chain, hostname,
+                         hostname_length, latest))
         return -13;
     return 0;
 }
