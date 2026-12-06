@@ -2192,11 +2192,20 @@ void kmain(void) {
             }
             stream_tcp_peer_ready = true;
         }
-        if (stream_pid < 2U ||
-            !asteroid_process_grant_capabilities(stream_pid,
+        if (stream_pid < 2U) {
+            asteroid_serial_write("ASTEROID OS: STREAM_ABI_TEST_PROCESS_CREATE_FAILED PID=");
+            serial_write_u32(stream_pid);
+            asteroid_serial_write("\r\n");
+            halt_forever();
+        }
+        if (!asteroid_process_grant_capabilities(stream_pid,
                 ASTEROID_CAP_NETWORK_BIND | ASTEROID_CAP_NETWORK_SEND |
                 ASTEROID_CAP_NETWORK_RECEIVE)) {
-            asteroid_serial_write("ASTEROID OS: STREAM_ABI_TEST_CREATE_FAILED\r\n");
+            asteroid_serial_write("ASTEROID OS: STREAM_ABI_TEST_CAPABILITY_GRANT_FAILED CURRENT_PID=");
+            serial_write_u32(asteroid_process_current_pid());
+            asteroid_serial_write(" TARGET_PID=");
+            serial_write_u32(stream_pid);
+            asteroid_serial_write("\r\n");
             halt_forever();
         }
         asteroid_process_info_t stream_info;
