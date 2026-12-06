@@ -2383,6 +2383,12 @@ void kmain(void) {
             halt_forever();
         }
         asteroid_serial_write("ASTEROID OS: RING3_RANDOM_READY_OK\r\n");
+        if (!run_ring3_user_smoke_timeout("openssl-smoke",
+                "/bin/openssl-smoke.elf", ASTEROID_CAP_RANDOM, 800U)) {
+            asteroid_serial_write("ASTEROID OS: OPENSSL_RING3_RUNTIME_FAILED\r\n");
+            halt_forever();
+        }
+        asteroid_serial_write("ASTEROID OS: OPENSSL_RING3_RUNTIME_OK\r\n");
     } else {
         if (!run_ring3_user_smoke("random-fail-closed",
                                     "/bin/random-fail-closed-smoke.elf",
