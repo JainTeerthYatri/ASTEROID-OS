@@ -74,7 +74,7 @@ static void make_ipv4(uint8_t *frame, uint8_t protocol,
 }
 
 static void queue(const uint8_t *frame, uint32_t length) {
-    assert(rx_count < 4U && length <= sizeof(rx[0]));
+    assert(rx_count < 8U && length <= sizeof(rx[0]));
     for (uint32_t i = 0; i < length; ++i) rx[rx_count][i] = frame[i];
     rx_len[rx_count] = length;
     ++rx_count;
@@ -203,8 +203,8 @@ static void test_icmp_echo(void) {
     assert(tx[2][12] == 0x08U && tx[2][13] == 0x00U);
     assert(tx[2][14U+9U] == 1U && tx[2][14U+20U] == 0U);
     for (uint32_t i = 0; i < 4U; ++i) {
-        assert(tx[1][14U+12U+i] == local_ip[i]);
-        assert(tx[1][14U+16U+i] == remote_ip[i]);
+        assert(tx[2][14U+12U+i] == local_ip[i]);
+        assert(tx[2][14U+16U+i] == remote_ip[i]);
     }
 }
 
