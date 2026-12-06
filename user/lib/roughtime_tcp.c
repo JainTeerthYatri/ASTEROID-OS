@@ -254,13 +254,48 @@ static int rt_tcp_hash32(const uint8_t *input, size_t input_length,
     return ok;
 }
 
+static void rt_tcp_backoff_reset(asteroid_roughtime_backoff_t *backoff,
+                                  uint64_t now_ticks) {
+    backoff->next_retry_ticks = 0U;
+    backoff->last_seen_ticks = now_ticks;
+    backoff->retry_interval_ticks =
+        ASTEROID_ROUGHTIME_INITIAL_BACKOFF_TICKS;
+    backoff->initialized = 1U;
+}
+
+static void rt_tcp_backoff_schedule_failure(
+    asteroid_roughtime_backoff_t *backoff) {
+    int64_t now_signed = rt_tcp_ticks();
+    if (now_signed < 0) {
+        backoff->next_retry_ticks = UINT64_MAX;
+        backoff->retry_interval_ticks =
+            ASTEROID_ROUGHTIME_MAX_BACKOFF_TICKS;
+        backoff->initialized = 1U;
+        return;
+    }
+    uint64_t now = (uint64_t)now_signed;
+    uint32_t interval = backoff->retry_interval_ticks;
+    if (interval == 0U ||
+        interval > ASTEROID_ROUGHTIME_MAX_BACKOFF_TICKS)
+        interval = ASTEROID_ROUGHTIME_INITIAL_BACKOFF_TICKS;
+    backoff->next_retry_ticks =
+        now > UINT64_MAX - interval ? UINT64_MAX : now + interval;
+    uint32_t next_interval = interval + interval / 2U;
+    backoff->retry_interval_ticks =
+        next_interval > ASTEROID_ROUGHTIME_MAX_BACKOFF_TICKS
+            ? ASTEROID_ROUGHTIME_MAX_BACKOFF_TICKS : next_interval;
+    backoff->last_seen_ticks = now;
+    backoff->initialized = 1U;
+}
+
 int32_t asteroid_roughtime_measurement_tcp(
     uint16_t local_port_base,
     const asteroid_roughtime_server_t *servers, size_t server_count,
     uint32_t timeout_ticks, uint32_t maximum_radius_seconds,
+    asteroid_roughtime_backoff_t *backoff,
     asteroid_roughtime_sample_t *sample) {
-    if (local_port_base == 0U || servers == NULL || sample == NULL ||
-        server_count < 3U || server_count > ASTEROID_ROUGHTIME_MAX_SERVERS ||
+    if (local_port_base == 0U || servers == NULL || backoff == NULL ||
+        sample == NULL || server_count < 3U || server_count > ASTEROID_ROUGHTIME_MAX_SERVERS ||
         (uint32_t)local_port_base + (uint32_t)(2U * server_count) - 1U >
             UINT16_MAX ||
         timeout_ticks == 0U || timeout_ticks > RT_TCP_MAX_TIMEOUT_TICKS ||
@@ -284,6 +319,23 @@ int32_t asteroid_roughtime_measurement_tcp(
         }
     }
 
+    int64_t start_signed = rt_tcp_ticks();
+    if (start_signed < 0) return -5;
+    uint64_t start_ticks = (uint64_t)start_signed;
+    if (backoff->initialized != 1U) {
+        rt_tcp_backoff_reset(backoff, start_ticks);
+    } else {
+        if (start_ticks < backoff->last_seen_ticks) return -34;
+        backoff->last_seen_ticks = start_ticks;
+        if (backoff->next_retry_ticks > start_ticks) return -11;
+        backoff->next_retry_ticks = 0U;
+        if (backoff->retry_interval_ticks == 0U ||
+            backoff->retry_interval_ticks >
+                ASTEROID_ROUGHTIME_MAX_BACKOFF_TICKS)
+            backoff->retry_interval_ticks =
+                ASTEROID_ROUGHTIME_INITIAL_BACKOFF_TICKS;
+    }
+
     size_t query_count = server_count * 2U;
     asteroid_roughtime_sample_t samples[ASTEROID_ROUGHTIME_MAX_SERVERS * 2U];
     uint64_t sorted_midpoints[ASTEROID_ROUGHTIME_MAX_SERVERS * 2U];
@@ -295,7 +347,7 @@ int32_t asteroid_roughtime_measurement_tcp(
     size_t order[ASTEROID_ROUGHTIME_MAX_SERVERS];
     size_t response_length = 0U;
     int32_t result = asteroid_random_bytes(nonce, sizeof(nonce));
-    if (result != 0) goto cleanup;
+    if (result != 0) goto failed;
 
     for (size_t i = 0U; i < server_count; ++i) order[i] = i;
     /* Uniform Fisher-Yates permutation: query a random server order, then
@@ -307,7 +359,7 @@ int32_t asteroid_roughtime_measurement_tcp(
         do {
             result = asteroid_random_bytes(shuffle_bytes,
                                              sizeof(shuffle_bytes));
-            if (result != 0) goto cleanup;
+            if (result != 0) goto failed;
             random_value = rt_tcp_read_le32(shuffle_bytes);
         } while (random_value < threshold);
         size_t selected = (size_t)(random_value % bound);
@@ -325,7 +377,10 @@ int32_t asteroid_roughtime_measurement_tcp(
             local_port, server->ipv4, server->port, server->public_key,
             nonce, timeout_ticks, maximum_radius_seconds, &samples[i],
             response, sizeof(response), &response_length);
-        if (result != 0) goto cleanup;
+        if (result != 0) goto failed;
+        int64_t response_ticks = rt_tcp_ticks();
+        if (response_ticks >= 0)
+            rt_tcp_backoff_reset(backoff, (uint64_t)response_ticks);
 
         if (i + 1U < query_count) {
             result = asteroid_random_bytes(random_suffix,
@@ -403,7 +458,15 @@ int32_t asteroid_roughtime_measurement_tcp(
     sample->server_count = (uint32_t)server_count;
     memcpy(sample->server_key_id, quorum_key_id, sizeof(sample->server_key_id));
     result = 0;
+    {
+        int64_t completed_ticks = rt_tcp_ticks();
+        if (completed_ticks >= 0)
+            rt_tcp_backoff_reset(backoff, (uint64_t)completed_ticks);
+    }
+    goto cleanup;
 
+failed:
+    rt_tcp_backoff_schedule_failure(backoff);
 cleanup:
     OPENSSL_cleanse(samples, sizeof(samples));
     OPENSSL_cleanse(sorted_midpoints, sizeof(sorted_midpoints));
