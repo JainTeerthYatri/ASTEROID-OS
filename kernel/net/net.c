@@ -8,6 +8,7 @@
 #include <asteroid/udp.h>
 #include <asteroid/icmp.h>
 #include <asteroid/tcp.h>
+#include <asteroid/tcp_stack.h>
 #include <asteroid/timer.h>
 #include <asteroid/net_guard.h>
 
@@ -235,9 +236,12 @@ static bool dispatch_ipv4(const uint8_t *frame,
         return true;
     }
     if (ip.protocol == 6U) {
-        /* TCP parsing/state is deliberately handled by the later 4F.8 path. */
         asteroid_tcp_packet_t tcp;
-        return asteroid_tcp_parse(transport, transport_length, &ip, &tcp);
+        if (!asteroid_tcp_parse(transport, transport_length, &ip, &tcp))
+            return false;
+        asteroid_tcp_stack_input(&ip, ethernet->source, &tcp,
+                                 transport + tcp.header_length);
+        return true;
     }
     return false;
 }
@@ -312,6 +316,16 @@ int32_t asteroid_net_udp_send(uint16_t source_port, uint32_t destination_ipv4,
     write_be16(segment + 6U, udp_checksum);
     return send_ipv4_packet(destination_mac, destination_ip, 17U,
                             segment, udp_length) ? 0 : -13;
+}
+
+int32_t asteroid_net_send_ipv4(const uint8_t destination_mac[6],
+                                const uint8_t destination_ip[4],
+                                uint8_t protocol, const uint8_t *payload,
+                                uint32_t payload_length) {
+    if (destination_mac == 0 || destination_ip == 0 ||
+        (payload_length != 0U && payload == 0)) return -22;
+    return send_ipv4_packet(destination_mac, destination_ip, protocol,
+                            payload, payload_length) ? 0 : -13;
 }
 
 uint32_t asteroid_net_poll(void) {

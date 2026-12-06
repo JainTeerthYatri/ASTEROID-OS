@@ -51,6 +51,10 @@ int32_t asteroid_net_udp_send(uint16_t source_port, uint32_t destination_ipv4,
                               uint16_t destination_port,
                               const uint8_t *payload, uint32_t payload_length);
 
+int32_t asteroid_net_send_ipv4(const uint8_t destination_mac[6],
+                                const uint8_t destination_ip[4],
+                                uint8_t protocol, const uint8_t *payload,
+                                uint32_t payload_length);
 void asteroid_net_get_stats(asteroid_net_stats_t *stats);
 
 #endif

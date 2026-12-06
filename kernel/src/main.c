@@ -26,6 +26,7 @@
 #include <asteroid/net.h>
 #include <asteroid/netbuf.h>
 #include <asteroid/udp.h>
+#include <asteroid/tcp_stack.h>
 #include <asteroid/firewall.h>
 
 extern void asteroid_enter_user_mode(uintptr_t user_rip, uintptr_t user_rsp,
@@ -2019,6 +2020,7 @@ void kmain(void) {
 
     asteroid_netbuf_init();
     asteroid_firewall_reset();
+    asteroid_tcp_stack_init();
     if (e1000_driver_available) {
         static const uint8_t asteroid_qemu_ipv4[4] = {10U,0U,2U,15U};
         static const uint8_t asteroid_qemu_netmask[4] = {255U,255U,255U,0U};
@@ -2097,6 +2099,7 @@ void kmain(void) {
     __asm__ volatile("sti" : : : "memory");
     for (;;) {
         if (e1000_driver_available) (void)asteroid_net_poll();
+        asteroid_tcp_stack_tick();
         __asm__ volatile("hlt" : : : "memory");
     }
 }

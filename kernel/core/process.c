@@ -11,6 +11,7 @@
 #include <asteroid/elf.h>
 #include <asteroid/vfs.h>
 #include <asteroid/udp.h>
+#include <asteroid/tcp_stack.h>
 
 #define PROCESS_STACK_GUARD_SIZE 64U
 #define PROCESS_STACK_GUARD_BYTE 0xA5U
@@ -379,6 +380,7 @@ bool asteroid_process_exit_current(int32_t exit_code) {
             uintptr_t *saved_rsp = &process->user_return_rsp;
             if (*saved_rsp == 0) return false;
             asteroid_udp_close_process(process->info.pid);
+            asteroid_tcp_close_process(process->info.pid);
             process->info.exit_code = exit_code;
             process->info.state = ASTEROID_PROCESS_EXITED;
             return true;
