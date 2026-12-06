@@ -14,6 +14,45 @@
 #include <time.h>
 #include <unistd.h>
 
+/* The host headers may expose fortified or type-generic function macros.
+   These freestanding implementations must provide ordinary ABI symbols. */
+#undef memchr
+#undef memcmp
+#undef memcpy
+#undef memmove
+#undef memset
+#undef strchr
+#undef strcmp
+#undef strcpy
+#undef strcspn
+#undef strdup
+#undef strlen
+#undef strncmp
+#undef strncpy
+#undef strpbrk
+#undef strrchr
+#undef strspn
+#undef strstr
+#undef strtol
+#undef strtoul
+#undef malloc
+#undef calloc
+#undef realloc
+#undef free
+#undef qsort
+#undef abort
+#undef getenv
+#undef time
+#undef gmtime
+#undef clock_gettime
+#undef nanosleep
+#undef gettimeofday
+#undef getpid
+#undef stat
+#undef opendir
+#undef readdir
+#undef closedir
+
 #define ASTEROID_RUNTIME_HEAP_BYTES (1024U * 1024U)
 #define ASTEROID_RUNTIME_TICKS_PER_SECOND 100U
 #define ASTEROID_HEAP_MAGIC 0x41535452544D454DULL
