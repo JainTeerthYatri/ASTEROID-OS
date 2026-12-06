@@ -118,7 +118,12 @@ static int trusted_time_snapshot_tests(void) {
     asteroid_trusted_time_now_t now;
     sample.midpoint_utc_seconds = 1900000000ULL;
     sample.radius_seconds = 3U;
+    sample.server_count = 1U;
     memset(sample.server_key_id, 0xA5, sizeof(sample.server_key_id));
+    if (asteroid_trusted_time_snapshot_accept(&snapshot, &sample,
+            1000U, 60000U) != -22)
+        return 0;
+    sample.server_count = 3U;
 
     if (asteroid_trusted_time_snapshot_accept(&snapshot, &sample,
             1000U, 60000U) != 0 || snapshot.generation != 1U)
@@ -364,7 +369,7 @@ static int roughtime_request_tests(void) {
     if (asteroid_roughtime_verify_response(request, request_length,
             response, response_length, nonce, server_key, 60U, &sample) != 0 ||
         sample.midpoint_utc_seconds != 1900000000ULL ||
-        sample.radius_seconds != 3U)
+        sample.radius_seconds != 3U || sample.server_count != 1U)
         goto fail;
     if (asteroid_roughtime_query_tcp(0U, 0U, 0U, server_key,
             1U, 60U, &sample) != -22)
