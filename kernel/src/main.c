@@ -2189,7 +2189,6 @@ void kmain(void) {
                 halt_forever();
             }
             stream_tcp_peer_ready = true;
-            asteroid_serial_write("ASTEROID OS: STREAM_TCP_PEER_READY\\r\\n");
         }
         /* Resolve the peer before publishing the user task as READY. */
         __asm__ volatile("cli" : : : "memory");
@@ -2227,81 +2226,6 @@ void kmain(void) {
         int32_t stream_status = -999;
         int32_t stream_wait_result = asteroid_process_wait(stream_pid, &stream_status);
         if (stream_wait_result != 0 || stream_status != 0) {
-            asteroid_net_stats_t stream_stats;
-            asteroid_net_get_stats(&stream_stats);
-            asteroid_serial_write("ASTEROID OS: STREAM_NET_STATS TX=");
-            serial_write_u32((uint32_t)stream_stats.transmitted);
-            asteroid_serial_write(" RX=");
-            serial_write_u32((uint32_t)stream_stats.received);
-            asteroid_serial_write(" TCP=");
-            serial_write_u32((uint32_t)stream_stats.tcp_valid);
-            asteroid_serial_write(" FW=");
-            serial_write_u32((uint32_t)stream_stats.firewall_dropped);
-            asteroid_serial_write(" SPOOF=");
-            serial_write_u32((uint32_t)stream_stats.spoof_dropped);
-            asteroid_serial_write(" TXDROP=");
-            serial_write_u32((uint32_t)stream_stats.transmit_dropped);
-            asteroid_serial_write(" TXERR=");
-            serial_write_u32((uint32_t)stream_stats.transmit_errors);
-            asteroid_serial_write(" MALFORMED=");
-            serial_write_u32((uint32_t)stream_stats.malformed);
-            asteroid_serial_write(" MALTRANS=");
-            serial_write_u32((uint32_t)stream_stats.malformed_transport);
-            asteroid_serial_write(" NONLOCAL=");
-            serial_write_u32((uint32_t)stream_stats.nonlocal_dropped);
-            asteroid_serial_write(" ARP=");
-            serial_write_u32((uint32_t)stream_stats.arp_valid);
-            asteroid_serial_write(" IPV4=");
-            serial_write_u32((uint32_t)stream_stats.ipv4_valid);
-            asteroid_firewall_stats_t stream_fw_stats;
-            asteroid_firewall_get_stats(&stream_fw_stats);
-            asteroid_serial_write(" FWALLOW=");
-            serial_write_u32((uint32_t)stream_fw_stats.allowed);
-            asteroid_serial_write(" FWDROP=");
-            serial_write_u32((uint32_t)stream_fw_stats.dropped);
-            asteroid_net_guard_stats_t stream_guard_stats;
-            asteroid_net_guard_get_stats(&stream_guard_stats);
-            asteroid_serial_write(" RATE=");
-            serial_write_u32((uint32_t)stream_guard_stats.rate_limited);
-            asteroid_tcp_debug_stats_t stream_tcp_debug;
-            asteroid_tcp_stack_get_debug_stats(&stream_tcp_debug);
-            asteroid_serial_write(" IN=");
-            serial_write_u32(stream_tcp_debug.inbound_test_packets);
-            asteroid_serial_write(" TUPLE=");
-            serial_write_u32(stream_tcp_debug.tuple_misses);
-            asteroid_serial_write(" MAC=");
-            serial_write_u32(stream_tcp_debug.remote_mac_mismatches);
-            asteroid_serial_write(" SYNACK=");
-            serial_write_u32(stream_tcp_debug.synack_packets);
-            asteroid_serial_write(" ACKBAD=");
-            serial_write_u32(stream_tcp_debug.synack_ack_mismatches);
-            asteroid_serial_write(" ACKFAIL=");
-            serial_write_u32(stream_tcp_debug.ack_send_failures);
-            asteroid_serial_write(" RST=");
-            serial_write_u32(stream_tcp_debug.rst_packets);
-            asteroid_serial_write(" SRCIP=");
-            serial_write_u32(stream_tcp_debug.last_remote_ip);
-            asteroid_serial_write(" SRCPORT=");
-            serial_write_u32(stream_tcp_debug.last_remote_port);
-            asteroid_serial_write(" FLAGS=");
-            serial_write_u32(stream_tcp_debug.last_flags);
-            asteroid_serial_write(" ACK=");
-            serial_write_u32(stream_tcp_debug.last_acknowledgement);
-            asteroid_serial_write(" EXPECT=");
-            serial_write_u32(stream_tcp_debug.expected_acknowledgement);
-            asteroid_serial_write(" RULES=");
-            serial_write_u32(asteroid_firewall_rule_count());
-            for (uint32_t rule_index = 0U;
-                 rule_index < asteroid_firewall_rule_count(); ++rule_index) {
-                asteroid_firewall_rule_t rule;
-                if (asteroid_firewall_get_rule(rule_index, &rule)) {
-                    asteroid_serial_write(" R");
-                    serial_write_u32(rule_index);
-                    asteroid_serial_write("=");
-                    serial_write_u32((uint32_t)rule.matches);
-                }
-            }
-            asteroid_serial_write("\\r\\n");
             asteroid_serial_write("ASTEROID OS: STREAM_ABI_RING3_EXECUTION_FAILED WAIT=");
             serial_write_u32((uint32_t)stream_wait_result);
             asteroid_serial_write(" EXIT=");
