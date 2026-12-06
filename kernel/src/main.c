@@ -2182,7 +2182,7 @@ void kmain(void) {
                     0x0A00020FU, 0xFFFFFFFFU, 0x0A000264U, 0xFFFFFFFFU,
                     6U, 40000U, 18089U, ASTEROID_FIREWALL_ALLOW) ||
                 !asteroid_firewall_add_ipv4_rule(ASTEROID_FIREWALL_INGRESS,
-                    0x0A000202U, 0xFFFFFFFFU, 0x0A00020FU, 0xFFFFFFFFU,
+                    0x0A000264U, 0xFFFFFFFFU, 0x0A00020FU, 0xFFFFFFFFU,
                     6U, 18089U, 40000U, ASTEROID_FIREWALL_ALLOW)) {
                 asteroid_serial_write("ASTEROID OS: STREAM_TCP_PEER_FIREWALL_SETUP_FAILED\r\n");
                 halt_forever();
