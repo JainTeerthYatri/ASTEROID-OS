@@ -29,7 +29,7 @@ cd "${SOURCE_DIR}"
 make -j2 build_libs > "${OUTPUT_DIR}/build.log" 2>&1
 test -s libcrypto.a
 test -s libssl.a
-if objdump -d libcrypto.a libssl.a | grep -Eiq '\\b(xmm|ymm|zmm|mm[0-7]|fld|fstp|fadd|fmul|fdiv|fsqrt)'; then
+if objdump -d libcrypto.a libssl.a | grep -Eiq '\b(xmm|ymm|zmm|mm[0-7]|fld|fstp|fadd|fmul|fdiv|fsqrt)'; then
   echo "OpenSSL archive contains SIMD/FPU instructions unsupported by the current process context-switch contract." >&2
   exit 1
 fi
