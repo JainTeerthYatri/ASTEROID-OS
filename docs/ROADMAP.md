@@ -93,15 +93,15 @@ The E1000 hardware path is currently QEMU-focused and polling-only. Physical har
 - [x] 4F.1a E1000 polling ingress and egress send gate; bounded receive poll budget; kernel-owned packet buffers
 - [x] 4F.2 strict ARP and IPv4 parser foundation with malformed/boundary tests
 - [x] 4F.3 checksum/length parser foundation for ICMP Echo, UDP, and TCP (parser-only; no endpoint delivery or TCP state machine)
-- [ ] 4F.4 ARP cache/reply, IPv4 delivery, ICMP response generation, and UDP endpoint delivery
+- [x] 4F.4 ARP cache/reply, local IPv4 delivery, ICMP Echo responses, and bounded UDP endpoint delivery
 - [x] 4F.5 fixed-capacity, direction-aware UDP tracking and TCP SYN/SYN-ACK/ACK state tracking, reverse-flow admission, idle expiry, RST teardown, and fail-closed table exhaustion
 - [x] 4F.6 IPv4 source/destination anti-spoof validation, ARP probe restrictions, and fixed-capacity per-source/protocol/direction token-bucket rate limiting
-- [ ] 4F.7 process-capability-gated network APIs
+- [x] 4F.7 process-capability-gated UDP bind/unbind/send/receive APIs, bounded user copies, and socket teardown on process exit
 - [ ] 4F.8 bounded TCP connection state machine and socket-facing API, only after timeout/exhaustion tests
 - [ ] 4F.9 authenticated secure transport and standards-based post-quantum cryptographic integration
 - [ ] 4F.10 full QEMU packet-flow validation, sanitizer regression, CodeQL, and security review
 
-The checked items above describe the integrated foundation; parser support does not imply packet delivery, TCP sessions, stateful filtering, or secure transport. See `STAGE4F_NETWORKING_FIREWALL.md`.
+The checked items above describe the integrated foundation. Stage 4F.4 and the UDP portion of 4F.7 are now implemented and verified on `management-asteroid-os`; TCP sessions and authenticated secure transport remain unfinished. Parser support alone does not imply TCP sessions, stateful filtering, or secure transport. See `STAGE4F_NETWORKING_FIREWALL.md`.
 
 ### Later graphics work (not started)
 - [ ] Display/input/USB/audio hardware support

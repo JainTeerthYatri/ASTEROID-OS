@@ -27,12 +27,12 @@ Build ASTEROID's own kernel networking stack and firewall. This is not Linux and
 
 ## Remaining implementation gates
 
-1. **ARP/IPv4 delivery:** bounded ARP cache, validated ARP request/reply generation, local IPv4 addressing, packet destination checks, and explicit protocol dispatch.
-2. **ICMP/UDP services:** ICMP Echo response generation; bounded UDP endpoint table, bind/unbind lifecycle, datagram delivery, and process-facing API.
+1. **ARP/IPv4 delivery — implemented:** bounded 16-entry ARP cache with expiry, local QEMU IPv4 configuration, validated ARP replies and ARP requests for unresolved same-subnet peers, exact-local destination checks, and explicit protocol dispatch. This is a single-interface profile, not DHCP or routing.
+2. **ICMP/UDP services — implemented for UDP/ICMP Echo:** ICMP Echo Reply generation; bounded 16-entry UDP endpoint registry; process-owned UDP bind/unbind/send/receive syscalls; bounded four-datagram receive queues per user socket; user-copy validation; process-exit socket cleanup; and egress firewall enforcement.
 3. **Stateful firewall:** complete bounded state handling, sequence-window/retransmission policy, deterministic lifecycle and expiry regression, and no implicit established bypass. The current tracker implements UDP flow expiry and the initial TCP handshake/established/closing states but is not a complete transport stack.
 4. **Anti-spoofing and rate limiting:** expand the current IPv4/ARP address-class checks with interface/subnet-aware validation, ARP cache conflict handling, configurable bucket policy, and sustained-load/eviction tests.
-5. **Process boundary:** explicit per-process network capability, validated syscall/API buffers, bounded copy paths, and no user access to DMA or NIC registers.
-6. **TCP state machine:** only after bounded SYN/SYN-ACK/ACK, FIN/RST, sequence-window, timeout, retransmission, and resource-exhaustion behavior is designed and tested.
+5. **Process boundary — UDP API implemented:** separate per-process bind, send, and receive capabilities; UDP bind/unbind/send/receive syscalls; validated user buffers and bounded payloads; process-owned sockets and exit cleanup. TCP socket capabilities and syscall surface remain part of the TCP stage.
+6. **TCP state machine — not implemented:** build the bounded SYN/SYN-ACK/ACK, data sequence/window, FIN/RST, timeout, retransmission, and resource-exhaustion behavior with a socket-facing API and tests.
 7. **Secure transport:** peer authentication, authenticated key establishment, AEAD, replay protection, downgrade resistance, key rotation/erasure, and fail-closed negotiation.
 8. **Final verification:** host ASan/UBSan tests, malformed packet matrix, QEMU packet-flow tests using the E1000 device, Boot Pipeline, CodeQL, documentation review, and security audit inputs for Stage 4G.
 
@@ -71,3 +71,12 @@ Stage 4F is complete only when the selected protocol scope is integrated end-to-
 - ICMPv4 Echo Requests addressed to the local interface can generate Echo Replies, subject to egress policy.
 - UDP has a fixed 16-endpoint kernel callback registry with unique nonzero ports, bounded registration, explicit unbind, and validated datagram delivery. This is not yet a user-process socket API; that is Stage 4F.7.
 - Packets still require explicit firewall rules in each direction. The default-deny policy is unchanged.
+
+
+## Verified 4F.4 and UDP 4F.7 implementation
+
+- Integrated commit for local ARP/IPv4/ICMP/UDP delivery: `153183806a689a05f53028622899d5e1dc331c85`. Boot Pipeline run [47632986394](https://github.com/JainTeerthYatri/ASTEROID-OS/actions/runs/47632986394) and CodeQL run [47632986389](https://github.com/JainTeerthYatri/ASTEROID-OS/actions/runs/47632986389) passed.
+- UDP process capability and syscall implementation is integrated on the current management branch. QEMU verifies default-deny for UDP bind/unbind/send/receive and the authorized bind/send/receive path; host tests verify queue isolation, multi-port receive, queue exhaustion, unbind, and process teardown.
+- UDP send uses same-subnet ARP resolution and returns `-11` after successfully emitting an ARP request when the neighbor is not yet cached. The initial stack has no gateway/default route.
+- Firewall remains default-deny. The QEMU positive self-test installs one temporary ARP egress allow rule and resets the firewall immediately afterward.
+- These milestones do not complete Stage 4F as a whole; TCP and secure transport remain separate acceptance gates.
