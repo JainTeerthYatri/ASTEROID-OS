@@ -1,0 +1,35 @@
+#ifndef ASTEROID_USER_SYSCALL_H
+#define ASTEROID_USER_SYSCALL_H
+
+#include <stdint.h>
+
+/* Stable user-mode interrupt ABI. Invoke with INT 0x80.
+ * RAX = number; RDI, RSI, RDX = arguments; RAX = result.
+ * Negative results are kernel errno values. */
+#define ASTEROID_USER_SYSCALL_ABI_VERSION 1U
+
+typedef enum {
+    ASTEROID_SYS_GETPID = 0,
+    ASTEROID_SYS_TICKS = 1,
+    ASTEROID_SYS_EXIT = 2,
+    ASTEROID_SYS_WAITPID = 3,
+    ASTEROID_SYS_WRITE = 4,
+    ASTEROID_SYS_READ = 5,
+    ASTEROID_SYS_LS = 6,
+    ASTEROID_SYS_CAT = 7,
+    ASTEROID_SYS_WRITEFILE = 8,
+    ASTEROID_SYS_DELETEFILE = 9,
+    ASTEROID_SYS_UDP_BIND = 10,
+    ASTEROID_SYS_UDP_SEND = 11,
+    ASTEROID_SYS_UDP_RECV = 12,
+    ASTEROID_SYS_UDP_UNBIND = 13,
+    ASTEROID_SYS_TCP_LISTEN = 14,
+    ASTEROID_SYS_TCP_UNLISTEN = 15,
+    ASTEROID_SYS_TCP_ACCEPT = 16,
+    ASTEROID_SYS_TCP_SEND = 17,
+    ASTEROID_SYS_TCP_RECV = 18,
+    ASTEROID_SYS_TCP_CLOSE = 19,
+    ASTEROID_SYS_TCP_CONNECT = 20
+} asteroid_user_syscall_number_t;
+
+#endif
