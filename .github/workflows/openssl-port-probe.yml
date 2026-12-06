@@ -10,6 +10,11 @@ on:
       - user/lib/asteroid_runtime.c
       - tests/asteroid_runtime_test.c
       - user/include/asteroid/syscall.h
+      - kernel/arch/x86_64/fpu.c
+      - kernel/include/asteroid/fpu.h
+      - kernel/core/scheduler.c
+      - kernel/Makefile
+      - kernel/src/main.c
       - .github/workflows/openssl-port-probe.yml
   workflow_dispatch:
 
