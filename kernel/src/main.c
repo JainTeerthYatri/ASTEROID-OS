@@ -1455,7 +1455,7 @@ void kmain(void) {
 
     if (asteroid_scheduler_create(scheduler_test_task_a, NULL) < 0 ||
         asteroid_scheduler_create(scheduler_test_task_b, NULL) < 0 ||
-        asteroid_scheduler_task_count() != 3U) {
+        asteroid_scheduler_task_count() != 5U) {
         asteroid_serial_write("ASTEROID OS: SCHEDULER_CREATE_FAILED\r\n");
         halt_forever();
     }
