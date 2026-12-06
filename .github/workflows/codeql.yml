@@ -44,6 +44,11 @@ jobs:
           git -C kernel/limine-protocol fetch --depth 1 origin 877c2d4c50e170575f8b8e7fbf7b8fa89b1dc157
           git -C kernel/limine-protocol checkout --detach FETCH_HEAD
 
+      - name: Build pinned freestanding crypto and trusted-time code for CodeQL extraction
+        run: |
+          sudo apt-get install -y perl curl
+          bash tools/crypto/openssl-3.5.10-port-probe.sh
+
       - name: Build user-space programs for CodeQL extraction
         run: |
           mkdir -p build rootfs/bin
