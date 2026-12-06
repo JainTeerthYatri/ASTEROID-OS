@@ -8,6 +8,7 @@
 #define BITMAP_ALLOCATED 1U
 
 static uint8_t *page_bitmap;
+static uint8_t *usable_page_bitmap;
 static uint64_t bitmap_page_count;
 static uint64_t highest_page;
 static uint64_t total_page_count;
@@ -26,6 +27,14 @@ static inline void bitmap_clear(uint64_t page) {
 
 static inline bool bitmap_test(uint64_t page) {
     return (page_bitmap[page >> 3] & (uint8_t)(1U << (page & 7U))) != 0;
+}
+
+static inline void usable_bitmap_set(uint64_t page) {
+    usable_page_bitmap[page >> 3] |= (uint8_t)(1U << (page & 7U));
+}
+
+static inline bool usable_bitmap_test(uint64_t page) {
+    return (usable_page_bitmap[page >> 3] & (uint8_t)(1U << (page & 7U))) != 0;
 }
 
 static bool align_up_page(uint64_t value, uint64_t *aligned) {
@@ -72,19 +81,23 @@ bool asteroid_pmm_init(const struct limine_memmap_response *memory_map,
     }
 
     uint64_t bitmap_bytes_rounded = bitmap_page_count * ASTEROID_PAGE_SIZE;
+    if (bitmap_bytes_rounded > UINT64_MAX / 2U) {
+        return false;
+    }
+    uint64_t bitmap_storage_bytes = bitmap_bytes_rounded * 2U;
     uint64_t bitmap_physical = UINT64_MAX;
 
     for (uint64_t i = 0; i < memory_map->entry_count; i++) {
         const struct limine_memmap_entry *entry = memory_map->entries[i];
         if (entry == NULL || entry->type != LIMINE_MEMMAP_USABLE ||
-            entry->length < bitmap_bytes_rounded ||
+            entry->length < bitmap_storage_bytes ||
             entry->length > UINT64_MAX - entry->base) {
             continue;
         }
         uint64_t candidate;
         uint64_t end = entry->base + entry->length;
         if (align_up_page(entry->base, &candidate) && candidate <= end &&
-            bitmap_bytes_rounded <= end - candidate) {
+            bitmap_storage_bytes <= end - candidate) {
             bitmap_physical = candidate;
             break;
         }
@@ -98,9 +111,11 @@ bool asteroid_pmm_init(const struct limine_memmap_response *memory_map,
     direct_map_offset = hhdm_offset;
     physical_bitmap_base = bitmap_physical;
     page_bitmap = (uint8_t *)(uintptr_t)(bitmap_physical + direct_map_offset);
+    usable_page_bitmap = page_bitmap + bitmap_bytes_rounded;
 
     for (uint64_t i = 0; i < bitmap_bytes_rounded; i++) {
         page_bitmap[i] = 0xFF;
+        usable_page_bitmap[i] = 0;
     }
 
     total_page_count = 0;
@@ -122,6 +137,7 @@ bool asteroid_pmm_init(const struct limine_memmap_response *memory_map,
         }
 
         for (uint64_t page = first_page; page < end_page; page++) {
+            usable_bitmap_set(page);
             if (bitmap_test(page)) {
                 bitmap_clear(page);
                 free_page_count++;
@@ -130,7 +146,7 @@ bool asteroid_pmm_init(const struct limine_memmap_response *memory_map,
     }
 
     uint64_t bitmap_first_page = physical_bitmap_base >> PAGE_SHIFT;
-    for (uint64_t i = 0; i < bitmap_page_count; i++) {
+    for (uint64_t i = 0; i < bitmap_page_count * 2U; i++) {
         uint64_t page = bitmap_first_page + i;
         if (!bitmap_test(page)) {
             bitmap_set(page);
@@ -181,7 +197,8 @@ bool asteroid_pmm_free_page(void *virtual_address) {
     }
 
     uint64_t page = physical >> PAGE_SHIFT;
-    if (page == 0 || page >= highest_page || !bitmap_test(page)) {
+    if (page == 0 || page >= highest_page || !usable_bitmap_test(page) ||
+        !bitmap_test(page)) {
         return false;
     }
 
@@ -205,7 +222,8 @@ bool asteroid_pmm_virtual_to_physical(const void *virtual_address,
     uint64_t physical = address - direct_map_offset;
     if (physical >= highest_page * ASTEROID_PAGE_SIZE) return false;
     uint64_t page = physical >> PAGE_SHIFT;
-    if (page == 0U || page >= highest_page || !bitmap_test(page)) return false;
+    if (page == 0U || page >= highest_page || !usable_bitmap_test(page) ||
+        !bitmap_test(page)) return false;
     *physical_address = physical;
     return true;
 }
