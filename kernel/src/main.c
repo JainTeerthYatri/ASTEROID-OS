@@ -2188,6 +2188,7 @@ void kmain(void) {
                 halt_forever();
             }
             stream_tcp_peer_ready = true;
+            asteroid_serial_write("ASTEROID OS: STREAM_TCP_PEER_READY\\r\\n");
         }
         /* Resolve the peer before publishing the user task as READY. */
         __asm__ volatile("cli" : : : "memory");
@@ -2225,6 +2226,21 @@ void kmain(void) {
         int32_t stream_status = -999;
         int32_t stream_wait_result = asteroid_process_wait(stream_pid, &stream_status);
         if (stream_wait_result != 0 || stream_status != 0) {
+            asteroid_net_stats_t stream_stats;
+            asteroid_net_get_stats(&stream_stats);
+            asteroid_serial_write("ASTEROID OS: STREAM_NET_STATS TX=");
+            serial_write_u32((uint32_t)stream_stats.transmitted);
+            asteroid_serial_write(" RX=");
+            serial_write_u32((uint32_t)stream_stats.received);
+            asteroid_serial_write(" TCP=");
+            serial_write_u32((uint32_t)stream_stats.tcp_valid);
+            asteroid_serial_write(" FW=");
+            serial_write_u32((uint32_t)stream_stats.firewall_dropped);
+            asteroid_serial_write(" SPOOF=");
+            serial_write_u32((uint32_t)stream_stats.spoof_dropped);
+            asteroid_serial_write(" TXDROP=");
+            serial_write_u32((uint32_t)stream_stats.transmit_dropped);
+            asteroid_serial_write("\\r\\n");
             asteroid_serial_write("ASTEROID OS: STREAM_ABI_RING3_EXECUTION_FAILED WAIT=");
             serial_write_u32((uint32_t)stream_wait_result);
             asteroid_serial_write(" EXIT=");
