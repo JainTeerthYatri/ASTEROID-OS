@@ -109,8 +109,9 @@ static bool tcp_sequence_in_window(uint32_t sequence, uint32_t expected,
                                    bool fin) {
     uint32_t span = payload_length + (fin ? 1U : 0U);
     uint32_t ahead = sequence - expected;
-    if (ahead == 0U) return true;
-    if (ahead < 0x80000000U) return ahead <= window;
+    if (ahead == 0U) return span <= window;
+    if (ahead < 0x80000000U)
+        return ahead <= window && span <= (uint32_t)window - ahead;
     uint32_t behind = expected - sequence;
     return behind <= window && span <= behind;
 }

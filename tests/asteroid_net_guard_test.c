@@ -55,8 +55,13 @@ static void test_interface_subnet_validation(void) {
     assert(asteroid_net_guard_validate(&frame, &p));
     p.source_ipv4 = 0xC0A80102U;
     assert(!asteroid_net_guard_validate(&frame, &p));
+    p.source_ipv4 = 0x0A000000U;
+    assert(!asteroid_net_guard_validate(&frame, &p));
+    p.source_ipv4 = 0x0A000001U;
     p.source_ipv4 = 0x0A000001U;
     p.destination_ipv4 = 0xC0A80101U;
+    assert(!asteroid_net_guard_validate(&frame, &p));
+    p.destination_ipv4 = 0x0A0000FFU;
     assert(!asteroid_net_guard_validate(&frame, &p));
     p.destination_ipv4 = 0x0A000002U;
     const uint8_t bad_mask[4] = {255U,0U,255U,0U};

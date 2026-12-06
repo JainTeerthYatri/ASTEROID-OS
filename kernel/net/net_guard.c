@@ -33,6 +33,17 @@ static bool same_subnet(uint32_t address) {
         ((address ^ interface_ipv4) & interface_netmask) == 0U;
 }
 
+static bool subnet_host_address(uint32_t address) {
+    if (!same_subnet(address)) return false;
+    if (!interface_configured) return true;
+    uint32_t host_mask = ~interface_netmask;
+    if (host_mask > 1U) {
+        uint32_t host = address & host_mask;
+        if (host == 0U || host == host_mask) return false;
+    }
+    return true;
+}
+
 bool asteroid_net_guard_configure_ipv4(const uint8_t local_ipv4[4],
                                        const uint8_t netmask[4]) {
     if (local_ipv4 == 0 || netmask == 0) return false;
@@ -46,8 +57,10 @@ bool asteroid_net_guard_configure_ipv4(const uint8_t local_ipv4[4],
             else if (saw_zero) return false;
         }
     }
+    uint32_t mask_value = address_to_u32(netmask);
+    if (mask_value == 0U) return false;
     interface_ipv4 = address;
-    interface_netmask = address_to_u32(netmask);
+    interface_netmask = mask_value;
     interface_configured = true;
     return true;
 }
@@ -81,8 +94,8 @@ bool asteroid_net_guard_validate(
         if (!packet->ipv4_valid || !packet->source_address_valid ||
             !ipv4_unicast(packet->source_ipv4) ||
             !ipv4_unicast(packet->destination_ipv4) ||
-            !same_subnet(packet->source_ipv4) ||
-            !same_subnet(packet->destination_ipv4)) {
+            !subnet_host_address(packet->source_ipv4) ||
+            !subnet_host_address(packet->destination_ipv4)) {
             increment_saturating(&statistics.spoof_dropped);
             return false;
         }
@@ -92,11 +105,11 @@ bool asteroid_net_guard_validate(
     if (frame->ether_type == ASTEROID_NET_ETHERTYPE_ARP) {
         if (!packet->source_address_valid ||
             !ipv4_unicast(packet->destination_ipv4) ||
-            !same_subnet(packet->destination_ipv4) ||
+            !subnet_host_address(packet->destination_ipv4) ||
             (packet->arp_probe
                 ? packet->source_ipv4 != 0U
                 : (!ipv4_unicast(packet->source_ipv4) ||
-                   !same_subnet(packet->source_ipv4)))) {
+                   !subnet_host_address(packet->source_ipv4)))) {
             increment_saturating(&statistics.spoof_dropped);
             return false;
         }
