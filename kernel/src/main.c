@@ -2156,9 +2156,6 @@ void kmain(void) {
     {
         const char *stream_argv[] = {"stream-smoke", NULL};
         const char *stream_envp[] = {"ASTEROID_STREAM_ABI=1", NULL};
-        asteroid_pid_t stream_pid = asteroid_process_create_elf_from_vfs(
-            "stream-abi-smoke", "/bin/stream-smoke.elf",
-            stream_argv, stream_envp);
         bool stream_tcp_peer_ready = false;
         if (e1000_driver_available && asteroid_random_is_ready()) {
             if (!asteroid_firewall_add_rule(ASTEROID_FIREWALL_EGRESS,
@@ -2192,6 +2189,11 @@ void kmain(void) {
             }
             stream_tcp_peer_ready = true;
         }
+        /* Resolve the peer before publishing the user task as READY. */
+        __asm__ volatile("cli" : : : "memory");
+        asteroid_pid_t stream_pid = asteroid_process_create_elf_from_vfs(
+            "stream-abi-smoke", "/bin/stream-smoke.elf",
+            stream_argv, stream_envp);
         if (stream_pid < 2U) {
             asteroid_serial_write("ASTEROID OS: STREAM_ABI_TEST_PROCESS_CREATE_FAILED PID=");
             serial_write_u32(stream_pid);
