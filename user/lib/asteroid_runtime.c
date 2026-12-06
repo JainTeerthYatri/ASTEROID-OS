@@ -255,9 +255,11 @@ void *memcpy(void *destination, const void *source, size_t length) {
 void *memmove(void *destination, const void *source, size_t length) {
     uint8_t *out = (uint8_t *)destination;
     const uint8_t *in = (const uint8_t *)source;
-    if (out < in) {
+    uintptr_t out_address = (uintptr_t)out;
+    uintptr_t in_address = (uintptr_t)in;
+    if (out_address < in_address) {
         for (size_t i = 0; i < length; ++i) out[i] = in[i];
-    } else if (out > in) {
+    } else if (out_address > in_address) {
         for (size_t i = length; i != 0U; --i) out[i - 1U] = in[i - 1U];
     }
     return destination;
@@ -314,16 +316,18 @@ char *strncpy(char *destination, const char *source, size_t length) {
 }
 
 char *strchr(const char *text, int value) {
+    unsigned char target = (unsigned char)value;
     for (;;) {
-        if (*text == (char)value) return (char *)text;
+        if ((unsigned char)*text == target) return (char *)text;
         if (*text == '\0') return NULL;
         ++text;
     }
 }
 
 char *strrchr(const char *text, int value) {
+    unsigned char target = (unsigned char)value;
     const char *last = NULL;
-    do { if (*text == (char)value) last = text; } while (*text++ != '\0');
+    do { if ((unsigned char)*text == target) last = text; } while (*text++ != '\0');
     return (char *)last;
 }
 
@@ -563,21 +567,39 @@ const int **__ctype_tolower_loc(void) {
     return (const int **)&asteroid_tolower_pointer;
 }
 
+static void qsort_swap(uint8_t *left, uint8_t *right, size_t size) {
+    for (size_t i = 0; i < size; ++i) {
+        uint8_t temporary = left[i];
+        left[i] = right[i];
+        right[i] = temporary;
+    }
+}
+
+static void qsort_sift_down(uint8_t *base, size_t root, size_t count,
+                            size_t size,
+                            int (*compare)(const void *, const void *)) {
+    for (;;) {
+        size_t child = root * 2U + 1U;
+        if (child >= count) return;
+        if (child + 1U < count &&
+            compare(base + child * size, base + (child + 1U) * size) < 0)
+            ++child;
+        if (compare(base + root * size, base + child * size) >= 0) return;
+        qsort_swap(base + root * size, base + child * size, size);
+        root = child;
+    }
+}
+
 void qsort(void *base, size_t count, size_t size,
            int (*compare)(const void *, const void *)) {
-    if (base == NULL || compare == NULL || size == 0U) return;
+    if (base == NULL || compare == NULL || size == 0U || count < 2U ||
+        count > SIZE_MAX / size) return;
     uint8_t *bytes = (uint8_t *)base;
-    for (size_t i = 1U; i < count; ++i) {
-        size_t j = i;
-        while (j > 0U && compare(bytes + (j - 1U) * size,
-                                  bytes + j * size) > 0) {
-            for (size_t k = 0; k < size; ++k) {
-                uint8_t tmp = bytes[(j - 1U) * size + k];
-                bytes[(j - 1U) * size + k] = bytes[j * size + k];
-                bytes[j * size + k] = tmp;
-            }
-            --j;
-        }
+    for (size_t start = count / 2U; start != 0U; --start)
+        qsort_sift_down(bytes, start - 1U, count, size, compare);
+    for (size_t end = count; end > 1U; --end) {
+        qsort_swap(bytes, bytes + (end - 1U) * size, size);
+        qsort_sift_down(bytes, 0U, end - 1U, size, compare);
     }
 }
 
