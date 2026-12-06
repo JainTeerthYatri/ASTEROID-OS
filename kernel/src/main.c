@@ -1437,7 +1437,7 @@ void kmain(void) {
         0xB8,2,0,0,0, 0x31,0xFF, 0xCD,0x80,
         0x0F,0x0B
     };
-(
+    asteroid_pid_t network_denial_pid = asteroid_process_create_user(
         "network-deny-test", network_syscall_denial_program,
         sizeof(network_syscall_denial_program));
     if (network_denial_pid < 2U) {
