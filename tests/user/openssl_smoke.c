@@ -150,6 +150,11 @@ static int trusted_time_snapshot_tests(void) {
             1100U, 60000U) != 0 || snapshot.generation != 2U ||
         snapshot.utc_midpoint_seconds != 1900000001ULL)
         return 0;
+    if (asteroid_trusted_time_snapshot_get(&snapshot, 1101U,
+            10000U, &now) != 0 ||
+        now.uncertainty_milliseconds != 3010U ||
+        now.latest_utc_seconds != 1900000005ULL)
+        return 0;
 
     sample.midpoint_utc_seconds = 1899990000ULL;
     if (asteroid_trusted_time_snapshot_accept(&snapshot, &sample,
