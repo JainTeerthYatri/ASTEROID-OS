@@ -78,7 +78,7 @@ gcc -std=gnu11 -Wall -Wextra -Werror -Wno-deprecated-declarations \
 
 gcc -std=gnu11 -Wall -Wextra -Werror -Wno-deprecated-declarations \
   -I"${GITHUB_WORKSPACE:-$(pwd)}/user/include" -I"${SOURCE_DIR}/include" -I"${SOURCE_DIR}" \
-  -O0 -ffreestanding -fno-builtin -fno-stack-protector -fno-pic -fno-pie -fno-tree-vectorize -mno-red-zone -mno-mmx -mno-avx -mno-avx2 -mno-avx512f \
+  -O0 -ffreestanding -fno-builtin -fno-stack-protector -U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=0 -fno-pic -fno-pie -fno-tree-vectorize -mno-red-zone -mno-mmx -mno-avx -mno-avx2 -mno-avx512f \
   -c "${GITHUB_WORKSPACE:-$(pwd)}/tests/user/openssl_smoke.c" \
   -o "${OUTPUT_DIR}/openssl-smoke-test.o"
 
