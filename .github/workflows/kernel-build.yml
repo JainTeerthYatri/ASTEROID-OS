@@ -381,7 +381,27 @@ jobs:
             echo "SELF_TEST_PASSED: $label (fresh format + persistent reboot)"
           }
 
-          build_iso_and_test production build/asteroid-kernel.elf "ASTEROID OS: BOOT_OK"
+          # QEMU SLIRP exposes the runner host at 10.0.2.2.
+          python3 -u -c 'import socketserver
+          class Echo(socketserver.BaseRequestHandler):
+              def handle(self):
+                  data = self.request.recv(512)
+                  if data:
+                      self.request.sendall(data)
+                      self.request.shutdown(1)
+                  while self.request.recv(512):
+                      pass
+          class Server(socketserver.ThreadingTCPServer):
+              allow_reuse_address = True
+              daemon_threads = True
+          Server(("0.0.0.0", 18089), Echo).serve_forever()' > build/tcp-echo-peer.log 2>&1 &
+          echo_server_pid=$!
+          trap 'kill "$echo_server_pid" 2>/dev/null || true' EXIT
+          for attempt in $(seq 1 50); do
+            if python3 -c 'import socket; s=socket.create_connection(("127.0.0.1",18089),0.2); s.close()' 2>/dev/null; then break; fi
+            sleep 0.1
+          done
+                    build_iso_and_test production build/asteroid-kernel.elf "ASTEROID OS: BOOT_OK"
           build_iso_and_test divide build-divide/asteroid-kernel.elf "ASTEROID OS: TEST_DIVIDE_EXCEPTION_OK"
           build_iso_and_test invalid build-invalid/asteroid-kernel.elf "ASTEROID OS: TEST_INVALID_OPCODE_EXCEPTION_OK"
 
