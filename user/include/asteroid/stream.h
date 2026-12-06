@@ -28,6 +28,7 @@ typedef struct {
  * close(): invalidates the local handle only after the kernel accepts the close.
  */
 int32_t asteroid_stream_listen(uint16_t local_port);
+int32_t asteroid_stream_unlisten(uint16_t local_port);
 int32_t asteroid_stream_accept(uint16_t local_port, asteroid_stream_t *out);
 int32_t asteroid_stream_connect(uint16_t local_port, uint32_t remote_ipv4,
                                 uint16_t remote_port, asteroid_stream_t *out);
