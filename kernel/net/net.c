@@ -297,7 +297,12 @@ uint32_t asteroid_net_poll(void) {
                     asteroid_udp_packet_t udp;
                     valid = asteroid_udp_parse(transport, tlen, &ipv4, &udp);
                     if (valid) {
+                        increment_saturating(&statistics.udp_valid);
                         info.ports_valid = true;
+                    } else {
+                        increment_saturating(&statistics.malformed_transport);
+                    }
+                    if (valid) {
                         info.source_port = udp.source_port;
                         info.destination_port = udp.destination_port;
                         increment_saturating(&statistics.udp_valid);
@@ -306,6 +311,7 @@ uint32_t asteroid_net_poll(void) {
                     asteroid_icmp_echo_t icmp;
                     valid = asteroid_icmp_parse_echo(transport, tlen, &ipv4, &icmp);
                     if (valid) increment_saturating(&statistics.icmp_echo_valid);
+                    else increment_saturating(&statistics.malformed_transport);
                 } else if (ipv4.protocol == 6U) {
                     asteroid_tcp_packet_t tcp;
                     valid = asteroid_tcp_parse(transport, tlen, &ipv4, &tcp);
@@ -317,6 +323,8 @@ uint32_t asteroid_net_poll(void) {
                         info.tcp_sequence = tcp.sequence;
                         info.tcp_acknowledgement = tcp.acknowledgement;
                         increment_saturating(&statistics.tcp_valid);
+                    } else {
+                        increment_saturating(&statistics.malformed_transport);
                     }
                 }
                 if (valid) increment_saturating(&statistics.ipv4_valid);
