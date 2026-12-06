@@ -76,8 +76,22 @@ gcc -std=gnu11 -Wall -Wextra -Werror -Wno-deprecated-declarations \
   -c "${GITHUB_WORKSPACE:-$(pwd)}/user/lib/roughtime_tcp.c" \
   -o "${OUTPUT_DIR}/roughtime-tcp.o"
 
+# Compile-only CodeQL extraction uses a harmless stub; the QEMU smoke
+# build generates real ephemeral CA/leaf DER fixtures at build time.
+cat > "${OUTPUT_DIR}/openssl_test_certs.h" <<'EOF'
+#ifndef ASTEROID_OPENSSL_TEST_CERTS_H
+#define ASTEROID_OPENSSL_TEST_CERTS_H
+static const unsigned char ASTEROID_TEST_ROOT_DER[] = {0U};
+static const unsigned char ASTEROID_TEST_LEAF_DER[] = {0U};
+#define ASTEROID_TEST_ROOT_DER_LEN 1U
+#define ASTEROID_TEST_LEAF_DER_LEN 1U
+#define ASTEROID_TEST_VALID_TIME 1LL
+#define ASTEROID_TEST_EXPIRED_TIME 2LL
+#endif
+EOF
+
 gcc -std=gnu11 -Wall -Wextra -Werror -Wno-deprecated-declarations \
-  -I"${GITHUB_WORKSPACE:-$(pwd)}/user/include" -I"${SOURCE_DIR}/include" -I"${SOURCE_DIR}" \
+  -I"${GITHUB_WORKSPACE:-$(pwd)}/user/include" -I"${SOURCE_DIR}/include" -I"${SOURCE_DIR}" -I"${OUTPUT_DIR}" \
   -O0 -ffreestanding -fno-builtin -fno-stack-protector -U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=0 -fno-pic -fno-pie -fno-tree-vectorize -mno-red-zone -mno-mmx -mno-avx -mno-avx2 -mno-avx512f \
   -c "${GITHUB_WORKSPACE:-$(pwd)}/tests/user/openssl_smoke.c" \
   -o "${OUTPUT_DIR}/openssl-smoke-test.o"
