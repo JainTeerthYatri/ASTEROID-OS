@@ -9,6 +9,7 @@
 #include <openssl/x509_vfy.h>
 #include <openssl/x509v3.h>
 #include <stdint.h>
+#include <string.h>
 #include <stddef.h>
 #include <sys/time.h>
 #include <time.h>
