@@ -38,23 +38,6 @@ void asteroid_tcp_stack_input(const asteroid_ipv4_packet_t *ip,
                               const asteroid_tcp_packet_t *tcp,
                               const uint8_t *payload);
 void asteroid_tcp_stack_tick(void);
-typedef struct {
-    uint32_t inbound_test_packets;
-    uint32_t tuple_misses;
-    uint32_t remote_mac_mismatches;
-    uint32_t synack_packets;
-    uint32_t synack_ack_mismatches;
-    uint32_t ack_send_failures;
-    uint32_t rst_packets;
-    uint32_t last_remote_ip;
-    uint16_t last_remote_port;
-    uint16_t last_local_port;
-    uint16_t last_flags;
-    uint32_t last_acknowledgement;
-    uint32_t expected_acknowledgement;
-} asteroid_tcp_debug_stats_t;
-
-void asteroid_tcp_stack_get_debug_stats(asteroid_tcp_debug_stats_t *stats);
 uint32_t asteroid_tcp_connection_count(void);
 
 #endif
