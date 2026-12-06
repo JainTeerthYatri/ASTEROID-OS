@@ -1,4 +1,5 @@
 #include <asteroid/roughtime.h>
+#include <asteroid/trusted_time.h>
 #include <asteroid/stream.h>
 #include <asteroid/random.h>
 #include <asteroid/syscall.h>
