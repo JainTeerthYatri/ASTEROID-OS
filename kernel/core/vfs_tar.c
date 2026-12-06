@@ -6,7 +6,8 @@
 #include <asteroid/persistfs.h>
 
 #define TAR_BLOCK 512U
-#define TAR_MAX_FILE_SIZE 4000U /* Current single-arena heap allocation limit. */
+#define TAR_MAX_FILE_SIZE 4000U /* Fallback heap allocation limit. */
+#define TAR_MAX_MAPPED_FILE_SIZE (32U * 1024U * 1024U)
 
 typedef struct {
     char name[100];
@@ -25,6 +26,7 @@ typedef struct {
     asteroid_vfs_type_t type;
     const uint8_t *data;
     uint64_t size;
+    bool owns_data;
 } vfs_node_t;
 
 static vfs_node_t nodes[ASTEROID_VFS_MAX_NODES];
@@ -79,7 +81,7 @@ static int find_node(const char *path) {
 }
 
 static bool add_node(const char *path, asteroid_vfs_type_t type,
-                     const uint8_t *data, uint64_t size) {
+                     const uint8_t *data, uint64_t size, bool owns_data) {
     int existing = find_node(path);
     if (existing >= 0) {
         vfs_node_t *node = &nodes[(size_t)existing];
@@ -94,6 +96,7 @@ static bool add_node(const char *path, asteroid_vfs_type_t type,
     nodes[node_count].type = type;
     nodes[node_count].data = data;
     nodes[node_count].size = size;
+    nodes[node_count].owns_data = owns_data;
     node_count++;
     return true;
 }
@@ -120,7 +123,7 @@ static bool add_parent_directories(const char *path) {
         if (parent[i] != '/') continue;
         char saved = parent[i];
         parent[i] = '\0';
-        bool ok = add_node(parent, ASTEROID_VFS_DIRECTORY, NULL, 0);
+        bool ok = add_node(parent, ASTEROID_VFS_DIRECTORY, NULL, 0, false);
         parent[i] = saved;
         if (!ok) return false;
     }
@@ -144,7 +147,8 @@ static bool header_checksum_valid(const tar_header_t *header) {
 
 static void clear_mount_nodes(void) {
     for (size_t i = 0; i < node_count; i++) {
-        if (nodes[i].type == ASTEROID_VFS_REGULAR && nodes[i].data != NULL)
+        if (nodes[i].type == ASTEROID_VFS_REGULAR && nodes[i].owns_data &&
+            nodes[i].data != NULL)
             (void)asteroid_kfree((void *)nodes[i].data);
         nodes[i].data = NULL;
         nodes[i].size = 0;
@@ -161,7 +165,7 @@ bool asteroid_vfs_mount_tar(asteroid_block_device_t *device) {
     if (mounted || device == NULL || device->read_sectors == NULL ||
         device->sector_size != TAR_BLOCK || device->sector_count == 0) return false;
     clear_mount_nodes();
-    if (!add_node("/", ASTEROID_VFS_DIRECTORY, NULL, 0)) { mount_error = 1; return false; }
+    if (!add_node("/", ASTEROID_VFS_DIRECTORY, NULL, 0, false)) { mount_error = 1; return false; }
 
     uint64_t sector = 0;
     uint8_t sector_buffer[TAR_BLOCK];
@@ -178,8 +182,12 @@ bool asteroid_vfs_mount_tar(asteroid_block_device_t *device) {
               header.magic[2] == 't' && header.magic[3] == 'a' &&
               header.magic[4] == 'r')) { mount_error = 4; goto fail; }
         uint64_t file_size = 0;
+        bool mapped_source = device->read_only_mapping != NULL &&
+            device->read_only_mapping_size != 0U;
+        uint64_t file_limit = mapped_source
+            ? TAR_MAX_MAPPED_FILE_SIZE : TAR_MAX_FILE_SIZE;
         if (!parse_octal(header.size, sizeof(header.size), &file_size) ||
-            file_size > TAR_MAX_FILE_SIZE) { mount_error = 5; goto fail; }
+            file_size > file_limit) { mount_error = 5; goto fail; }
 
         char path[ASTEROID_VFS_PATH_MAX];
         char combined[ASTEROID_VFS_PATH_MAX];
@@ -216,31 +224,45 @@ bool asteroid_vfs_mount_tar(asteroid_block_device_t *device) {
         else if (header.typeflag == '\0' || header.typeflag == '0') type = ASTEROID_VFS_REGULAR;
         else { mount_error = 9; goto fail; }
         uint8_t *data = NULL;
+        bool owns_data = false;
         if (type == ASTEROID_VFS_REGULAR && file_size != 0) {
-            data = (uint8_t *)asteroid_kmalloc((size_t)file_size);
-            if (data == NULL) { mount_error = 10; goto fail; }
-            uint64_t remaining = file_size;
-            size_t copied = 0;
-            for (uint64_t s = 0; s < data_sectors; s++) {
-                if (!device->read_sectors(device, data_sector + s, 1, sector_buffer)) {
-                    (void)asteroid_kfree(data);
-                    mount_error = 11; goto fail;
+            if (mapped_source) {
+                if (data_sector > UINT64_MAX / TAR_BLOCK) {
+                    mount_error = 8; goto fail;
                 }
-                size_t chunk = remaining < TAR_BLOCK ? (size_t)remaining : TAR_BLOCK;
-                for (size_t b = 0; b < chunk; b++) data[copied + b] = sector_buffer[b];
-                copied += chunk;
-                remaining -= chunk;
+                uint64_t byte_offset = data_sector * TAR_BLOCK;
+                if (byte_offset > device->read_only_mapping_size ||
+                    file_size > (uint64_t)device->read_only_mapping_size - byte_offset) {
+                    mount_error = 8; goto fail;
+                }
+                data = (uint8_t *)(device->read_only_mapping + (size_t)byte_offset);
+            } else {
+                data = (uint8_t *)asteroid_kmalloc((size_t)file_size);
+                if (data == NULL) { mount_error = 10; goto fail; }
+                owns_data = true;
+                uint64_t remaining = file_size;
+                size_t copied = 0;
+                for (uint64_t s = 0; s < data_sectors; s++) {
+                    if (!device->read_sectors(device, data_sector + s, 1, sector_buffer)) {
+                        (void)asteroid_kfree(data);
+                        mount_error = 11; goto fail;
+                    }
+                    size_t chunk = remaining < TAR_BLOCK ? (size_t)remaining : TAR_BLOCK;
+                    for (size_t b = 0; b < chunk; b++) data[copied + b] = sector_buffer[b];
+                    copied += chunk;
+                    remaining -= chunk;
+                }
             }
         }
         if (!add_parent_directories(path) ||
-            !add_node(path, type, data, file_size)) {
-            if (data != NULL) (void)asteroid_kfree(data);
+            !add_node(path, type, data, file_size, owns_data)) {
+            if (owns_data && data != NULL) (void)asteroid_kfree(data);
             mount_error = 12; goto fail;
         }
         sector = data_sector + data_sectors;
     }
     if (!terminated) { mount_error = 13; goto fail; }
-    if (!add_node("/data", ASTEROID_VFS_DIRECTORY, NULL, 0)) {
+    if (!add_node("/data", ASTEROID_VFS_DIRECTORY, NULL, 0, false)) {
         mount_error = 14;
         goto fail;
     }
