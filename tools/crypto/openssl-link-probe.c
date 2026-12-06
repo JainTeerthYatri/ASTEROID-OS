@@ -3,6 +3,7 @@
 #include <asteroid/openssl_rand.h>
 #include <asteroid/roughtime.h>
 #include <asteroid/trusted_time.h>
+#include <asteroid/x509_verify.h>
 #include <openssl/bio.h>
 #include <openssl/evp.h>
 #include <openssl/rand.h>
@@ -41,6 +42,8 @@ int asteroid_openssl_link_probe(void) {
         &roughtime_sample, 100U, 10000U);
     (void)asteroid_trusted_time_snapshot_get(&time_snapshot, 101U,
         UINT64_MAX, &trusted_now);
+    (void)asteroid_x509_verify_server(NULL, NULL, NULL, "",
+        &time_snapshot, 10000U);
     (void)asteroid_roughtime_build_request(nonce, server_key,
         roughtime_packet, sizeof(roughtime_packet), &roughtime_length);
     (void)asteroid_roughtime_verify_response(roughtime_packet,
