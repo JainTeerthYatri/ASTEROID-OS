@@ -23,6 +23,7 @@ int32_t asteroid_trusted_time_snapshot_accept(
         sample->midpoint_utc_seconds >
             UINT64_MAX - (uint64_t)sample->radius_seconds ||
         maximum_snapshot_age_ticks == 0U ||
+        maximum_snapshot_age_ticks > ASTEROID_TRUSTED_TIME_MAX_SNAPSHOT_AGE_TICKS ||
         current_monotonic_ticks >
             UINT64_MAX - maximum_snapshot_age_ticks)
         return -22;
@@ -100,6 +101,10 @@ int32_t asteroid_trusted_time_snapshot_get(
         current_monotonic_ticks < snapshot->monotonic_ticks ||
         current_monotonic_ticks >= snapshot->expires_at_ticks)
         return -11;
+    if (maximum_uncertainty_milliseconds == 0U ||
+        maximum_uncertainty_milliseconds >
+            ASTEROID_TRUSTED_TIME_MAX_UNCERTAINTY_MILLISECONDS)
+        return -22;
 
     uint64_t elapsed_ticks =
         current_monotonic_ticks - snapshot->monotonic_ticks;
