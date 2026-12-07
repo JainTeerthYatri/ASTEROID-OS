@@ -83,8 +83,10 @@ cat > "${OUTPUT_DIR}/openssl_test_certs.h" <<'EOF'
 #define ASTEROID_OPENSSL_TEST_CERTS_H
 static const unsigned char ASTEROID_TEST_ROOT_DER[] = {0U};
 static const unsigned char ASTEROID_TEST_LEAF_DER[] = {0U};
+static const unsigned char ASTEROID_TEST_ROOT_CRL_DER[] = {0U};
 #define ASTEROID_TEST_ROOT_DER_LEN 1U
 #define ASTEROID_TEST_LEAF_DER_LEN 1U
+#define ASTEROID_TEST_ROOT_CRL_DER_LEN 1U
 #define ASTEROID_TEST_VALID_TIME 1LL
 #define ASTEROID_TEST_EXPIRED_TIME 2LL
 #endif
