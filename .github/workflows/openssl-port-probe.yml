@@ -33,8 +33,9 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: asteroid-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  # Keep each commit's validation run independent; newer pushes must not cancel it.
+  group: asteroid-${{ github.workflow }}-${{ github.ref }}-${{ github.run_id }}
+  cancel-in-progress: false
 
 permissions:
   contents: read
