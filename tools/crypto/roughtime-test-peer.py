@@ -121,8 +121,8 @@ class Peer:
             raise ValueError("Roughtime response exceeds request size")
         return MAGIC + u32(len(top)) + top
 
-    def handle_connection(self, request):
-        print(f"RT_PEER_ACCEPT {self.port} {self.client_address[0]}", flush=True)
+    def handle_connection(self, request, client_address):
+        print(f"RT_PEER_ACCEPT {self.port} {client_address[0]}", flush=True)
         with request:
             try:
                 header = read_exact(request, 12)
@@ -142,7 +142,7 @@ class Peer:
 
 class PeerHandler(socketserver.BaseRequestHandler):
     def handle(self):
-        self.server.peer.handle_connection(self.request)
+        self.server.peer.handle_connection(self.request, self.client_address)
 
 class ThreadedServer(socketserver.ThreadingTCPServer):
     allow_reuse_address = True
