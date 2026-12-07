@@ -287,6 +287,83 @@ static void rt_tcp_backoff_schedule_failure(
     backoff->initialized = 1U;
 }
 
+int32_t asteroid_roughtime_consensus(
+    const asteroid_roughtime_sample_t *measurements, size_t measurement_count,
+    const asteroid_roughtime_server_t *servers, size_t server_count,
+    uint32_t maximum_radius_seconds, asteroid_roughtime_sample_t *sample) {
+    if (measurements == NULL || servers == NULL || sample == NULL ||
+        server_count < 3U || server_count > ASTEROID_ROUGHTIME_MAX_SERVERS ||
+        measurement_count != server_count * 2U ||
+        maximum_radius_seconds == 0U ||
+        maximum_radius_seconds > ASTEROID_ROUGHTIME_MAX_RADIUS_SECONDS)
+        return -22;
+    for (size_t i = 0U; i < server_count; ++i) {
+        if (servers[i].ipv4 == 0U || servers[i].port == 0U ||
+            rt_tcp_all_zero(servers[i].public_key, 32U) ||
+            rt_tcp_all_zero(servers[i].operator_id, 32U)) return -22;
+        for (size_t j = 0U; j < i; ++j) {
+            if (CRYPTO_memcmp(servers[i].operator_id, servers[j].operator_id, 32U) == 0 ||
+                CRYPTO_memcmp(servers[i].public_key, servers[j].public_key, 32U) == 0 ||
+                (servers[i].ipv4 == servers[j].ipv4 && servers[i].port == servers[j].port))
+                return -22;
+        }
+    }
+    uint64_t sorted[ASTEROID_ROUGHTIME_MAX_SERVERS * 2U];
+    uint8_t keys[ASTEROID_ROUGHTIME_MAX_SERVERS * 32U] = {0};
+    uint8_t key_id[32] = {0};
+    for (size_t i = 0U; i < measurement_count; ++i) {
+        const asteroid_roughtime_sample_t *a = &measurements[i];
+        if (a->server_count != 1U || a->radius_seconds == 0U ||
+            a->midpoint_utc_seconds <= a->radius_seconds ||
+            a->midpoint_utc_seconds > UINT64_MAX - (uint64_t)a->radius_seconds)
+            return -74;
+        uint64_t lower = a->midpoint_utc_seconds - a->radius_seconds;
+        for (size_t j = i + 1U; j < measurement_count; ++j) {
+            const asteroid_roughtime_sample_t *b = &measurements[j];
+            if (b->server_count != 1U || b->radius_seconds == 0U ||
+                b->midpoint_utc_seconds <= b->radius_seconds ||
+                b->midpoint_utc_seconds > UINT64_MAX - (uint64_t)b->radius_seconds)
+                return -74;
+            if (lower > b->midpoint_utc_seconds + b->radius_seconds) return -34;
+        }
+        sorted[i] = a->midpoint_utc_seconds;
+    }
+    for (size_t i = 1U; i < measurement_count; ++i) {
+        uint64_t value = sorted[i]; size_t j = i;
+        while (j > 0U && sorted[j - 1U] > value) {
+            sorted[j] = sorted[j - 1U]; --j;
+        }
+        sorted[j] = value;
+    }
+    uint64_t median = measurement_count % 2U
+        ? sorted[measurement_count / 2U]
+        : sorted[measurement_count / 2U - 1U] +
+          (sorted[measurement_count / 2U] - sorted[measurement_count / 2U - 1U]) / 2U;
+    uint64_t radius = 0U;
+    for (size_t i = 0U; i < measurement_count; ++i) {
+        uint64_t distance = measurements[i].midpoint_utc_seconds > median
+            ? measurements[i].midpoint_utc_seconds - median
+            : median - measurements[i].midpoint_utc_seconds;
+        uint64_t candidate = distance + measurements[i].radius_seconds;
+        if (candidate > radius) radius = candidate;
+    }
+    if (radius == 0U || radius > maximum_radius_seconds || radius > UINT32_MAX)
+        return -34;
+    for (size_t i = 0U; i < server_count; ++i)
+        memcpy(keys + i * 32U, servers[i].public_key, 32U);
+    if (!rt_tcp_hash32(keys, server_count * 32U, key_id)) {
+        OPENSSL_cleanse(keys, sizeof(keys)); OPENSSL_cleanse(key_id, sizeof(key_id));
+        OPENSSL_cleanse(sorted, sizeof(sorted)); return -5;
+    }
+    sample->midpoint_utc_seconds = median;
+    sample->radius_seconds = (uint32_t)radius;
+    sample->server_count = (uint32_t)server_count;
+    memcpy(sample->server_key_id, key_id, sizeof(sample->server_key_id));
+    OPENSSL_cleanse(keys, sizeof(keys)); OPENSSL_cleanse(key_id, sizeof(key_id));
+    OPENSSL_cleanse(sorted, sizeof(sorted));
+    return 0;
+}
+
 int32_t asteroid_roughtime_measurement_tcp(
     uint16_t local_port_base,
     const asteroid_roughtime_server_t *servers, size_t server_count,
@@ -396,62 +473,9 @@ int32_t asteroid_roughtime_measurement_tcp(
         }
     }
 
-    /* RFC 10049 causal ordering: every earlier lower bound must be no later
-       than every later upper bound, across both passes in server-list order. */
-    for (size_t i = 0U; i < query_count; ++i) {
-        uint64_t earlier_lower = samples[i].midpoint_utc_seconds -
-                                 samples[i].radius_seconds;
-        for (size_t j = i + 1U; j < query_count; ++j) {
-            uint64_t later_upper = samples[j].midpoint_utc_seconds +
-                                   samples[j].radius_seconds;
-            if (earlier_lower > later_upper) {
-                result = -34;
-                goto failed;
-            }
-        }
-        sorted_midpoints[i] = samples[i].midpoint_utc_seconds;
-    }
-
-    for (size_t i = 1U; i < query_count; ++i) {
-        uint64_t value = sorted_midpoints[i];
-        size_t j = i;
-        while (j > 0U && sorted_midpoints[j - 1U] > value) {
-            sorted_midpoints[j] = sorted_midpoints[j - 1U];
-            --j;
-        }
-        sorted_midpoints[j] = value;
-    }
-    uint64_t median = query_count % 2U != 0U
-        ? sorted_midpoints[query_count / 2U]
-        : sorted_midpoints[query_count / 2U - 1U] +
-          (sorted_midpoints[query_count / 2U] -
-           sorted_midpoints[query_count / 2U - 1U]) / 2U;
-
-    uint64_t combined_radius = 0U;
-    for (size_t i = 0U; i < query_count; ++i) {
-        uint64_t distance = samples[i].midpoint_utc_seconds > median
-            ? samples[i].midpoint_utc_seconds - median
-            : median - samples[i].midpoint_utc_seconds;
-        uint64_t candidate = distance + samples[i].radius_seconds;
-        if (candidate > combined_radius) combined_radius = candidate;
-    }
-    if (combined_radius == 0U ||
-        combined_radius > maximum_radius_seconds ||
-        combined_radius > UINT32_MAX) {
-        result = -34;
-        goto failed;
-    }
-
-    for (size_t i = 0U; i < server_count; ++i)
-        memcpy(server_keys + i * 32U, servers[i].public_key, 32U);
-    if (!rt_tcp_hash32(server_keys, server_count * 32U, quorum_key_id)) {
-        result = -5;
-        goto failed;
-    }
-    sample->midpoint_utc_seconds = median;
-    sample->radius_seconds = (uint32_t)combined_radius;
-    sample->server_count = (uint32_t)server_count;
-    memcpy(sample->server_key_id, quorum_key_id, sizeof(sample->server_key_id));
+    result = asteroid_roughtime_consensus(samples, query_count, servers,
+        server_count, maximum_radius_seconds, sample);
+    if (result != 0) goto failed;
     result = 0;
     {
         int64_t completed_ticks = rt_tcp_ticks();

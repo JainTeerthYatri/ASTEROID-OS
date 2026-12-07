@@ -71,6 +71,12 @@ int32_t asteroid_roughtime_query_tcp(
     uint32_t timeout_ticks, uint32_t maximum_radius_seconds,
     asteroid_roughtime_sample_t *sample);
 
+/* Deterministic causal-order and interval aggregation for a complete two-pass set. */
+int32_t asteroid_roughtime_consensus(
+    const asteroid_roughtime_sample_t *measurements, size_t measurement_count,
+    const asteroid_roughtime_server_t *servers, size_t server_count,
+    uint32_t maximum_radius_seconds, asteroid_roughtime_sample_t *sample);
+
 /* RFC 10049 client sequence: at least three distinct pinned operators,
    queried twice in the same order with response-chained nonces. */
 int32_t asteroid_roughtime_measurement_tcp(

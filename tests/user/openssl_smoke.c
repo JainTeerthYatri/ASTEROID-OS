@@ -415,6 +415,39 @@ static int rt_test_build_response(
     return 1;
 }
 
+static int roughtime_consensus_tests(void) {
+    asteroid_roughtime_server_t servers[3] = {{0}};
+    asteroid_roughtime_sample_t measurements[6] = {{0}}, combined = {0};
+    const uint64_t midpoints[6] = {1900000000ULL,1900000001ULL,1900000002ULL,
+                                   1900000001ULL,1900000002ULL,1900000003ULL};
+    for (size_t i=0U;i<3U;++i) {
+        servers[i].ipv4=0xC0A80111U+(uint32_t)i; servers[i].port=5319U;
+        memset(servers[i].public_key,(int)(0x20U+i),32U);
+        memset(servers[i].operator_id,(int)(0x40U+i),32U);
+    }
+    for (size_t i=0U;i<6U;++i) {
+        measurements[i].midpoint_utc_seconds=midpoints[i];
+        measurements[i].radius_seconds=2U; measurements[i].server_count=1U;
+    }
+    if (asteroid_roughtime_consensus(measurements,6U,servers,3U,10U,&combined)!=0 ||
+        combined.midpoint_utc_seconds!=1900000001ULL ||
+        combined.radius_seconds!=4U || combined.server_count!=3U) return 0;
+    if (asteroid_roughtime_consensus(measurements,5U,servers,3U,10U,&combined)!=-22)
+        return 0;
+    if (asteroid_roughtime_consensus(measurements,6U,servers,3U,1U,&combined)!=-34)
+        return 0;
+    measurements[0].midpoint_utc_seconds=1900000100ULL;
+    measurements[1].midpoint_utc_seconds=1900000000ULL;
+    if (asteroid_roughtime_consensus(measurements,6U,servers,3U,120U,&combined)!=-34)
+        return 0;
+    measurements[0].midpoint_utc_seconds=1900000000ULL;
+    measurements[1].midpoint_utc_seconds=1900000001ULL;
+    measurements[2].radius_seconds=0U;
+    if (asteroid_roughtime_consensus(measurements,6U,servers,3U,10U,&combined)!=-74)
+        return 0;
+    return 1;
+}
+
 static int roughtime_measurement_policy_tests(void) {
     asteroid_roughtime_server_t servers[3] = {{0}};
     asteroid_roughtime_backoff_t backoff = {0};
@@ -616,6 +649,7 @@ void asteroid_main(void) {
     int roughtime_result = roughtime_request_tests();
     if (roughtime_result != 1) asteroid_exit(20U + (uint32_t)roughtime_result);
     if (!trusted_time_snapshot_tests()) asteroid_exit(9);
+    if (!roughtime_consensus_tests()) asteroid_exit(11);
     if (!roughtime_measurement_policy_tests()) asteroid_exit(10);
 
     asteroid_exit(0);
