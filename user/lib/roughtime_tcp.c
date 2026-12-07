@@ -299,6 +299,11 @@ int32_t asteroid_roughtime_consensus(
         maximum_radius_seconds > ASTEROID_ROUGHTIME_MAX_RADIUS_SECONDS)
         return -22;
     for (size_t i = 0U; i < server_count; ++i) {
+        if (server_order[i] >= server_count) return -22;
+        for (size_t j = 0U; j < i; ++j)
+            if (server_order[i] == server_order[j]) return -22;
+    }
+    for (size_t i = 0U; i < server_count; ++i) {
         if (servers[i].ipv4 == 0U || servers[i].port == 0U ||
             rt_tcp_all_zero(servers[i].public_key, 32U) ||
             rt_tcp_all_zero(servers[i].operator_id, 32U)) return -22;

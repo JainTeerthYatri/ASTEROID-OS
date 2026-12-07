@@ -428,9 +428,12 @@ static int roughtime_consensus_tests(void) {
     }
     for (size_t i=0U;i<6U;++i) {
         size_t server_index=server_order[i%3U];
-        uint8_t key_input[33]; key_input[0]=0xFFU;
+        uint8_t key_input[33], digest[SHA512_DIGEST_LENGTH];
+        unsigned int digest_length=0U; key_input[0]=0xFFU;
         memcpy(key_input+1U,servers[server_index].public_key,32U);
-        if (EVP_Digest(key_input,sizeof(key_input),measurements[i].server_key_id,NULL,EVP_sha256(),NULL)!=1) return 0;
+        if (EVP_Digest(key_input,sizeof(key_input),digest,&digest_length,EVP_sha512(),NULL)!=1 || digest_length!=SHA512_DIGEST_LENGTH) return 0;
+        memcpy(measurements[i].server_key_id,digest,32U);
+        OPENSSL_cleanse(digest,sizeof(digest));
         measurements[i].midpoint_utc_seconds=midpoints[i];
         measurements[i].radius_seconds=2U; measurements[i].server_count=1U;
     }
