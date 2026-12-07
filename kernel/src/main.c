@@ -167,6 +167,11 @@ static bool run_ring3_user_smoke_timeout(const char *name, const char *path,
     if (pid < 2U ||
         (capabilities != 0U &&
          !asteroid_process_grant_capabilities(pid, capabilities))) {
+        asteroid_serial_write("ASTEROID OS: RING3_SMOKE_CREATE_FAILED ");
+        asteroid_serial_write(name);
+        asteroid_serial_write(" PID=");
+        serial_write_u32(pid);
+        asteroid_serial_write("\\r\\n");
         if ((saved_flags & (1ULL << 9)) != 0U)
             __asm__ volatile ("sti" : : : "memory");
         return false;
@@ -188,6 +193,15 @@ static bool run_ring3_user_smoke_timeout(const char *name, const char *path,
         __asm__ volatile ("sti" : : : "memory");
     else
         __asm__ volatile ("cli" : : : "memory");
+    if (!completed || exit_code != 0) {
+        asteroid_serial_write("ASTEROID OS: RING3_SMOKE_FAILED ");
+        asteroid_serial_write(name);
+        asteroid_serial_write(" COMPLETED=");
+        serial_write_u32(completed ? 1U : 0U);
+        asteroid_serial_write(" EXIT=");
+        serial_write_u32((uint32_t)exit_code);
+        asteroid_serial_write("\\r\\n");
+    }
     return completed && exit_code == 0;
 }
 
