@@ -418,6 +418,7 @@ static int rt_test_build_response(
 static int roughtime_consensus_tests(void) {
     asteroid_roughtime_server_t servers[3] = {{0}};
     asteroid_roughtime_sample_t measurements[6] = {{0}}, combined = {0};
+    const size_t server_order[3] = {2U,0U,1U};
     const uint64_t midpoints[6] = {1900000000ULL,1900000001ULL,1900000002ULL,
                                    1900000001ULL,1900000002ULL,1900000003ULL};
     for (size_t i=0U;i<3U;++i) {
@@ -426,24 +427,31 @@ static int roughtime_consensus_tests(void) {
         memset(servers[i].operator_id,(int)(0x40U+i),32U);
     }
     for (size_t i=0U;i<6U;++i) {
+        size_t server_index=server_order[i%3U];
+        uint8_t key_input[33]; key_input[0]=0xFFU;
+        memcpy(key_input+1U,servers[server_index].public_key,32U);
+        if (EVP_Digest(key_input,sizeof(key_input),measurements[i].server_key_id,NULL,EVP_sha256(),NULL)!=1) return 0;
         measurements[i].midpoint_utc_seconds=midpoints[i];
         measurements[i].radius_seconds=2U; measurements[i].server_count=1U;
     }
-    if (asteroid_roughtime_consensus(measurements,6U,servers,3U,10U,&combined)!=0 ||
+    if (asteroid_roughtime_consensus(measurements,6U,servers,3U,server_order,10U,&combined)!=0 ||
         combined.midpoint_utc_seconds!=1900000001ULL ||
         combined.radius_seconds!=4U || combined.server_count!=3U) return 0;
-    if (asteroid_roughtime_consensus(measurements,5U,servers,3U,10U,&combined)!=-22)
+    if (asteroid_roughtime_consensus(measurements,5U,servers,3U,server_order,10U,&combined)!=-22)
         return 0;
-    if (asteroid_roughtime_consensus(measurements,6U,servers,3U,1U,&combined)!=-34)
+    measurements[0].server_key_id[0] ^= 1U;
+    if (asteroid_roughtime_consensus(measurements,6U,servers,3U,server_order,10U,&combined)!=-13) return 0;
+    measurements[0].server_key_id[0] ^= 1U;
+    if (asteroid_roughtime_consensus(measurements,6U,servers,3U,server_order,1U,&combined)!=-34)
         return 0;
     measurements[0].midpoint_utc_seconds=1900000100ULL;
     measurements[1].midpoint_utc_seconds=1900000000ULL;
-    if (asteroid_roughtime_consensus(measurements,6U,servers,3U,120U,&combined)!=-34)
+    if (asteroid_roughtime_consensus(measurements,6U,servers,3U,server_order,120U,&combined)!=-34)
         return 0;
     measurements[0].midpoint_utc_seconds=1900000000ULL;
     measurements[1].midpoint_utc_seconds=1900000001ULL;
     measurements[2].radius_seconds=0U;
-    if (asteroid_roughtime_consensus(measurements,6U,servers,3U,10U,&combined)!=-74)
+    if (asteroid_roughtime_consensus(measurements,6U,servers,3U,server_order,10U,&combined)!=-74)
         return 0;
     return 1;
 }

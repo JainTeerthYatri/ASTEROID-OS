@@ -290,8 +290,9 @@ static void rt_tcp_backoff_schedule_failure(
 int32_t asteroid_roughtime_consensus(
     const asteroid_roughtime_sample_t *measurements, size_t measurement_count,
     const asteroid_roughtime_server_t *servers, size_t server_count,
-    uint32_t maximum_radius_seconds, asteroid_roughtime_sample_t *sample) {
-    if (measurements == NULL || servers == NULL || sample == NULL ||
+    const size_t *server_order, uint32_t maximum_radius_seconds,
+    asteroid_roughtime_sample_t *sample) {
+    if (measurements == NULL || servers == NULL || server_order == NULL || sample == NULL ||
         server_count < 3U || server_count > ASTEROID_ROUGHTIME_MAX_SERVERS ||
         measurement_count != server_count * 2U ||
         maximum_radius_seconds == 0U ||
@@ -313,10 +314,21 @@ int32_t asteroid_roughtime_consensus(
     uint8_t key_id[32] = {0};
     for (size_t i = 0U; i < measurement_count; ++i) {
         const asteroid_roughtime_sample_t *a = &measurements[i];
-        if (a->server_count != 1U || a->radius_seconds == 0U ||
+        size_t server_index = server_order[i % server_count];
+        if (server_index >= server_count || a->server_count != 1U ||
+            a->radius_seconds == 0U ||
             a->midpoint_utc_seconds <= a->radius_seconds ||
             a->midpoint_utc_seconds > UINT64_MAX - (uint64_t)a->radius_seconds)
             return -74;
+        uint8_t key_input[33], expected_key_id[32];
+        key_input[0] = 0xFFU;
+        memcpy(key_input + 1U, servers[server_index].public_key, 32U);
+        int key_ok = rt_tcp_hash32(key_input, sizeof(key_input), expected_key_id);
+        OPENSSL_cleanse(key_input, sizeof(key_input));
+        if (!key_ok) { OPENSSL_cleanse(expected_key_id, sizeof(expected_key_id)); return -5; }
+        int key_matches = CRYPTO_memcmp(a->server_key_id, expected_key_id, 32U) == 0;
+        OPENSSL_cleanse(expected_key_id, sizeof(expected_key_id));
+        if (!key_matches) return -13;
         uint64_t lower = a->midpoint_utc_seconds - a->radius_seconds;
         for (size_t j = i + 1U; j < measurement_count; ++j) {
             const asteroid_roughtime_sample_t *b = &measurements[j];
@@ -474,7 +486,7 @@ int32_t asteroid_roughtime_measurement_tcp(
     }
 
     result = asteroid_roughtime_consensus(samples, query_count, servers,
-        server_count, maximum_radius_seconds, sample);
+        server_count, order, maximum_radius_seconds, sample);
     if (result != 0) goto failed;
     result = 0;
     {
