@@ -169,6 +169,33 @@ static int trusted_time_snapshot_tests(void) {
     return 1;
 }
 
+static int fill_roughtime_test_servers(asteroid_roughtime_server_t servers[3]) {
+    if (servers == NULL) return 0;
+    memset(servers, 0, sizeof(asteroid_roughtime_server_t) * 3U);
+    for (size_t i = 0U; i < 3U; ++i) {
+        unsigned char seed[32];
+        memset(seed, (int)(0x31U + i), sizeof(seed));
+        EVP_PKEY *root = EVP_PKEY_new_raw_private_key(
+            EVP_PKEY_ED25519, NULL, seed, sizeof(seed));
+        size_t public_length = sizeof(servers[i].public_key);
+        int key_ok = root != NULL &&
+            EVP_PKEY_get_raw_public_key(root, servers[i].public_key,
+                                        &public_length) == 1 &&
+            public_length == sizeof(servers[i].public_key);
+        EVP_PKEY_free(root);
+        OPENSSL_cleanse(seed, sizeof(seed));
+        if (!key_ok) {
+            OPENSSL_cleanse(servers, sizeof(asteroid_roughtime_server_t) * 3U);
+            return 0;
+        }
+        servers[i].ipv4 = 0x0A000202U;
+        servers[i].port = (uint16_t)(18101U + i);
+        memset(servers[i].operator_id, (int)(0x70U + i),
+               sizeof(servers[i].operator_id));
+    }
+    return 1;
+}
+
 static int trusted_x509_policy_tests(void) {
     const unsigned char *root_cursor = ASTEROID_TEST_ROOT_DER;
     const unsigned char *leaf_cursor = ASTEROID_TEST_LEAF_DER;
@@ -180,6 +207,8 @@ static int trusted_x509_policy_tests(void) {
     X509_STORE *store = X509_STORE_new();
     X509_STORE *without_crl = X509_STORE_new();
     asteroid_trusted_time_snapshot_t snapshot = {0};
+    asteroid_roughtime_server_t servers[3] = {{0}};
+    asteroid_roughtime_backoff_t backoff = {0};
     asteroid_roughtime_sample_t sample = {0};
     int ok = 0;
 
@@ -193,10 +222,12 @@ static int trusted_x509_policy_tests(void) {
         X509_STORE_add_cert(without_crl, root) != 1)
         goto cleanup;
 
-    sample.midpoint_utc_seconds = (uint64_t)ASTEROID_TEST_VALID_TIME;
-    sample.radius_seconds = 1U;
-    sample.server_count = 3U;
-    memset(sample.server_key_id, 0xA5, sizeof(sample.server_key_id));
+    if (!fill_roughtime_test_servers(servers) ||
+        asteroid_roughtime_measurement_tcp(42100U, servers, 3U,
+            100U, 10U, &backoff, &sample) != 0 ||
+        sample.server_count != 3U || sample.radius_seconds == 0U ||
+        sample.radius_seconds > 10U)
+        goto cleanup;
     uint64_t current_ticks = asteroid_test_ticks();
     if (asteroid_trusted_time_snapshot_accept(&snapshot, &sample,
             current_ticks, 60000U) != 0)
@@ -214,8 +245,9 @@ static int trusted_x509_policy_tests(void) {
         goto cleanup;
 
     asteroid_trusted_time_snapshot_t expired_snapshot = {0};
-    sample.midpoint_utc_seconds = (uint64_t)ASTEROID_TEST_EXPIRED_TIME;
-    if (asteroid_trusted_time_snapshot_accept(&expired_snapshot, &sample,
+    asteroid_roughtime_sample_t expired_sample = sample;
+    expired_sample.midpoint_utc_seconds = (uint64_t)ASTEROID_TEST_EXPIRED_TIME;
+    if (asteroid_trusted_time_snapshot_accept(&expired_snapshot, &expired_sample,
             current_ticks, 60000U) != 0 ||
         asteroid_x509_verify_server(store, leaf, NULL, "asteroid.test",
             &expired_snapshot, 10000U) != -13)
@@ -223,6 +255,9 @@ static int trusted_x509_policy_tests(void) {
 
     ok = 1;
 cleanup:
+    OPENSSL_cleanse(servers, sizeof(servers));
+    OPENSSL_cleanse(&backoff, sizeof(backoff));
+    OPENSSL_cleanse(&sample, sizeof(sample));
     X509_STORE_free(without_crl);
     X509_STORE_free(store);
     X509_CRL_free(crl);
@@ -464,24 +499,7 @@ static int roughtime_tcp_quorum_e2e_tests(void) {
     asteroid_roughtime_server_t servers[3] = {{0}};
     asteroid_roughtime_backoff_t backoff = {0};
     asteroid_roughtime_sample_t sample = {0};
-    for (size_t i = 0U; i < 3U; ++i) {
-        unsigned char seed[32];
-        memset(seed, (int)(0x31U + i), sizeof(seed));
-        EVP_PKEY *root = EVP_PKEY_new_raw_private_key(
-            EVP_PKEY_ED25519, NULL, seed, sizeof(seed));
-        size_t public_length = sizeof(servers[i].public_key);
-        int key_ok = root != NULL &&
-            EVP_PKEY_get_raw_public_key(root, servers[i].public_key,
-                                        &public_length) == 1 &&
-            public_length == sizeof(servers[i].public_key);
-        EVP_PKEY_free(root);
-        OPENSSL_cleanse(seed, sizeof(seed));
-        if (!key_ok) return -1;
-        servers[i].ipv4 = 0x0A000202U;
-        servers[i].port = (uint16_t)(18101U + i);
-        memset(servers[i].operator_id, (int)(0x70U + i),
-               sizeof(servers[i].operator_id));
-    }
+    if (!fill_roughtime_test_servers(servers)) return -1;
     asteroid_roughtime_sample_t probe_sample = {0};
     int32_t probe_result = asteroid_roughtime_query_tcp(
         41999U, servers[0].ipv4, servers[0].port, servers[0].public_key,
