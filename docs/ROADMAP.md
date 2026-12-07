@@ -1,7 +1,7 @@
 # ASTEROID OS roadmap
 
 **Development branch:** `management-asteroid-os`  
-**Current verified position (7 December 2026):** Stages 4A–4E complete for their documented test scopes; Stage 4F.1–4F.8 and 4F.10 complete for the documented QEMU/CI scope; 4F.9.2 complete; 4F.9.3 in progress with OpenSSL RAND/X.509/ML-KEM and positive/negative Roughtime signed-response plus deterministic six-response consensus tests passing; public live-server transport and production server-list provisioning remain open; a deterministic QEMU TCP-peer test harness has been added; full six-response runtime verification is still pending.
+**Current verified position (7 December 2026):** Stages 4A–4E complete for their documented test scopes; Stage 4F.1–4F.8 and 4F.10 complete for the documented QEMU/CI scope; 4F.9.2 complete; 4F.9.3 in progress with OpenSSL RAND/X.509/ML-KEM and positive/negative Roughtime signed-response plus deterministic six-response consensus tests passing; public live-server transport and production server-list provisioning remain open; a deterministic QEMU TCP-peer test harness is present; the client now waits for TCP CONNECTED before sending. Full six-response runtime verification is pending.
 
 ## Stage 0 — Repository foundation
 - [x] Establish project repository and source layout

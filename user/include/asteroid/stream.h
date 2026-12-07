@@ -25,8 +25,9 @@ typedef struct {
 
 /*
  * All operations are nonblocking.
- * connect(): returns 0 when connected; -11 means ARP discovery is pending and
- * the caller should retry after the network stack processes the neighbor reply.
+ * connect(): returns 0 after creating the socket and starting the TCP handshake;
+ * use status()/wait() for ASTEROID_STREAM_CONNECTED before sending. -11 means
+ * ARP discovery is pending and the caller should retry after neighbor resolution.
  * accept()/recv(): return -11 when no completed connection/data is available.
  * send()/recv(): return a positive byte count on progress or a negative errno.
  * close(): invalidates the local handle only after the kernel accepts the close.

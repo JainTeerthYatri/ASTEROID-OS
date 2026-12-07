@@ -168,6 +168,25 @@ int32_t asteroid_roughtime_query_tcp_with_nonce(
         goto cleanup;
     }
 
+    /* TCP_CONNECT allocates the socket and sends SYN; it does not mean the
+       three-way handshake is complete. Wait for CONNECTED before writing. */
+    for (;;) {
+        int32_t status = asteroid_stream_status(&stream);
+        if (status < 0) {
+            result = status;
+            goto cleanup;
+        }
+        if (((uint32_t)status & ASTEROID_STREAM_CONNECTED) != 0U) break;
+        if (((uint32_t)status & ASTEROID_STREAM_CLOSING) != 0U) {
+            result = RT_TCP_ERR_CLOSED;
+            goto cleanup;
+        }
+        result = rt_tcp_wait(&stream,
+            ASTEROID_STREAM_CONNECTED | ASTEROID_STREAM_CLOSING,
+            start, timeout_ticks);
+        if (result < 0) goto cleanup;
+    }
+
     result = rt_tcp_send_all(&stream, request, request_length, start,
                              timeout_ticks);
     if (result != 0) goto cleanup;
