@@ -159,7 +159,8 @@ static void fpu_test_task_b(void *argument) {
 
 static bool run_ring3_user_smoke_timeout(const char *name, const char *path,
                                          asteroid_capability_mask_t capabilities,
-                                         uint64_t timeout_ticks) {
+                                         uint64_t timeout_ticks,
+                                         bool poll_network) {
     uint64_t saved_flags;
     __asm__ volatile ("pushfq; popq %0; cli" : "=r"(saved_flags) : : "memory");
     asteroid_pid_t pid = asteroid_process_create_elf_from_vfs(
