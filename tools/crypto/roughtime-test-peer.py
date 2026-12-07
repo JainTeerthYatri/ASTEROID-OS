@@ -78,7 +78,7 @@ class Peer:
         return result.stdout
 
     def response(self, request):
-        if len(request) != 512 or request[:8] != MAGIC:
+        if len(request) != 1036 or request[:8] != MAGIC:
             raise ValueError("invalid request frame")
         if request[56:88] != hashlib.sha512(b"\xff" + self.root_public).digest()[:32]:
             raise ValueError("request selected a different pinned server")
@@ -122,7 +122,7 @@ class Peer:
         return MAGIC + u32(len(top)) + top
 
     def handle_connection(self, request):
-        print(f"RT_PEER_ACCEPT {self.port}", flush=True)
+        print(f"RT_PEER_ACCEPT {self.port} {self.client_address[0]}", flush=True)
         with request:
             try:
                 header = read_exact(request, 12)

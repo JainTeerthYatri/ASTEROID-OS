@@ -482,6 +482,12 @@ static int roughtime_tcp_quorum_e2e_tests(void) {
         memset(servers[i].operator_id, (int)(0x70U + i),
                sizeof(servers[i].operator_id));
     }
+    asteroid_roughtime_sample_t probe_sample = {0};
+    int32_t probe_result = asteroid_roughtime_query_tcp(
+        41999U, servers[0].ipv4, servers[0].port, servers[0].public_key,
+        100U, 10U, &probe_sample);
+    OPENSSL_cleanse(&probe_sample, sizeof(probe_sample));
+    if (probe_result != 0) return probe_result;
     int32_t result = asteroid_roughtime_measurement_tcp(
         42000U, servers, 3U, 100U, 10U, &backoff, &sample);
     if (result != 0) return result;
