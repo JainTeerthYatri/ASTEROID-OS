@@ -476,7 +476,7 @@ static int roughtime_tcp_quorum_e2e_tests(void) {
             public_length == sizeof(servers[i].public_key);
         EVP_PKEY_free(root);
         OPENSSL_cleanse(seed, sizeof(seed));
-        if (!key_ok) return 0;
+        if (!key_ok) return -1;
         servers[i].ipv4 = 0x0A000202U;
         servers[i].port = (uint16_t)(18101U + i);
         memset(servers[i].operator_id, (int)(0x70U + i),
@@ -484,13 +484,14 @@ static int roughtime_tcp_quorum_e2e_tests(void) {
     }
     int32_t result = asteroid_roughtime_measurement_tcp(
         42000U, servers, 3U, 100U, 10U, &backoff, &sample);
-    int valid = result == 0 && sample.server_count == 3U &&
+    if (result != 0) return result;
+    int valid = sample.server_count == 3U &&
         sample.midpoint_utc_seconds != 0U &&
         sample.radius_seconds != 0U && sample.radius_seconds <= 10U;
     OPENSSL_cleanse(servers, sizeof(servers));
     OPENSSL_cleanse(&backoff, sizeof(backoff));
     OPENSSL_cleanse(&sample, sizeof(sample));
-    return valid;
+    return valid ? 1 : -2;
 }
 
 static int roughtime_measurement_policy_tests(void) {
@@ -696,7 +697,10 @@ void asteroid_main(void) {
     if (!trusted_time_snapshot_tests()) asteroid_exit(9);
     if (!roughtime_consensus_tests()) asteroid_exit(11);
     if (!roughtime_measurement_policy_tests()) asteroid_exit(10);
-    if (!roughtime_tcp_quorum_e2e_tests()) asteroid_exit(12);
+    int tcp_quorum_result = roughtime_tcp_quorum_e2e_tests();
+    if (tcp_quorum_result != 1) asteroid_exit(tcp_quorum_result < 0
+        ? 100U + (uint32_t)(-tcp_quorum_result)
+        : 200U + (uint32_t)tcp_quorum_result);
 
     asteroid_exit(0);
 }

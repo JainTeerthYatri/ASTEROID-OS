@@ -122,6 +122,7 @@ class Peer:
         return MAGIC + u32(len(top)) + top
 
     def handle_connection(self, request):
+        print(f"RT_PEER_ACCEPT {self.port}", flush=True)
         with request:
             try:
                 header = read_exact(request, 12)
