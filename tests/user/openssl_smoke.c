@@ -459,6 +459,7 @@ static int roughtime_request_tests(void) {
     asteroid_roughtime_sample_t sample;
     size_t request_length = 0U, response_length = 0U;
     size_t server_key_length = sizeof(server_key);
+    int failure_stage = 1;
     memset(root_seed, 0x11, sizeof(root_seed));
     memset(delegated_seed, 0x22, sizeof(delegated_seed));
     EVP_PKEY *root_key = EVP_PKEY_new_raw_private_key(
@@ -478,19 +479,23 @@ static int roughtime_request_tests(void) {
             delegated_key, response, sizeof(response), &response_length))
         goto fail;
 
+    failure_stage = 2;
     if (asteroid_roughtime_verify_response(request, request_length,
             response, response_length, nonce, server_key, 60U, &sample) != 0 ||
         sample.midpoint_utc_seconds != 1900000000ULL ||
         sample.radius_seconds != 3U || sample.server_count != 1U)
         goto fail;
+    failure_stage = 3;
     if (asteroid_roughtime_query_tcp(0U, 0U, 0U, server_key,
             1U, 60U, &sample) != -22)
         goto fail;
+    failure_stage = 4;
     if (asteroid_roughtime_verify_response(request, request_length,
             response, response_length, nonce, server_key, 2U, &sample) != -74)
         goto fail;
 
     /* A valid response cannot be replayed against a different nonce. */
+    failure_stage = 5;
     response[12U + 56U + 64U] ^= 1U;
     if (asteroid_roughtime_verify_response(request, request_length,
             response, response_length, nonce, server_key, 60U, &sample) != -74)
@@ -498,17 +503,20 @@ static int roughtime_request_tests(void) {
     response[12U + 56U + 64U] ^= 1U;
 
     /* Corrupting either signature must be rejected, not downgraded. */
+    failure_stage = 6;
     response[12U + 56U] ^= 1U;
     if (asteroid_roughtime_verify_response(request, request_length,
             response, response_length, nonce, server_key, 60U, &sample) != -13)
         goto fail;
     response[12U + 56U] ^= 1U;
+    failure_stage = 7;
     response[12U + 56U + 192U] ^= 1U;
     if (asteroid_roughtime_verify_response(request, request_length,
             response, response_length, nonce, server_key, 60U, &sample) != -13)
         goto fail;
     response[12U + 56U + 192U] ^= 1U;
 
+    failure_stage = 8;
     if (asteroid_roughtime_verify_response(request, request_length - 1U,
             response, response_length, nonce, server_key, 60U, &sample) != -22)
         goto fail;
@@ -532,7 +540,7 @@ fail:
     OPENSSL_cleanse(server_key, sizeof(server_key));
     OPENSSL_cleanse(request, sizeof(request));
     OPENSSL_cleanse(response, sizeof(response));
-    return 0;
+    return failure_stage;
 }
 
 static int certificate_policy_tests(void) {
@@ -605,7 +613,8 @@ void asteroid_main(void) {
     if (!certificate_policy_tests()) asteroid_exit(6);
     if (!trusted_x509_policy_tests()) asteroid_exit(11);
     if (!mlkem_round_trip()) asteroid_exit(7);
-    if (!roughtime_request_tests()) asteroid_exit(8);
+    int roughtime_result = roughtime_request_tests();
+    if (roughtime_result != 1) asteroid_exit(20U + (uint32_t)roughtime_result);
     if (!trusted_time_snapshot_tests()) asteroid_exit(9);
     if (!roughtime_measurement_policy_tests()) asteroid_exit(10);
 
