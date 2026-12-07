@@ -2455,7 +2455,7 @@ void kmain(void) {
         if (e1000_driver_available) {
             asteroid_firewall_reset();
             asteroid_net_arp_cache_flush();
-            asteroid_serial_write("ASTEROID OS: ROUGHTIME_TCP_QUORUM_E2E_OK\\r\\n");
+            asteroid_serial_write("ASTEROID OS: ROUGHTIME_TCP_QUORUM_E2E_OK\r\n");
         }
     } else {
         if (!run_ring3_user_smoke("random-fail-closed",
