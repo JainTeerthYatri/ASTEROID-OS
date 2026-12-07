@@ -66,10 +66,13 @@ class Peer:
 
     @staticmethod
     def _sign(key, context, value):
-        result = subprocess.run([
-            "openssl", "pkeyutl", "-sign", "-rawin", "-inkey", str(key)
-        ], input=context + value, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-           check=True)
+        with tempfile.NamedTemporaryFile() as message_file:
+            message_file.write(context + value)
+            message_file.flush()
+            result = subprocess.run([
+                "openssl", "pkeyutl", "-sign", "-rawin", "-inkey", str(key),
+                "-in", message_file.name
+            ], stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=True)
         if len(result.stdout) != 64:
             raise ValueError("unexpected Ed25519 signature length")
         return result.stdout
@@ -118,7 +121,7 @@ class Peer:
             raise ValueError("Roughtime response exceeds request size")
         return MAGIC + u32(len(top)) + top
 
-    def handle(self, request):
+    def handle_connection(self, request):
         with request:
             try:
                 header = read_exact(request, 12)
@@ -136,6 +139,10 @@ class Peer:
             except (ConnectionError, OSError, ValueError, subprocess.CalledProcessError) as error:
                 print(f"RT_PEER_REJECT {self.port} {error}", flush=True)
 
+class PeerHandler(socketserver.BaseRequestHandler):
+    def handle(self):
+        self.server.peer.handle_connection(self.request)
+
 class ThreadedServer(socketserver.ThreadingTCPServer):
     allow_reuse_address = True
     daemon_threads = True
@@ -147,7 +154,8 @@ def main():
         servers = []
         threads = []
         for peer in peers:
-            server = ThreadedServer(("0.0.0.0", peer.port), peer.handle)
+            server = ThreadedServer(("0.0.0.0", peer.port), PeerHandler)
+            server.peer = peer
             servers.append(server)
             thread = threading.Thread(target=server.serve_forever, daemon=True)
             thread.start()
