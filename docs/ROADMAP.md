@@ -1,7 +1,7 @@
 # ASTEROID OS roadmap
 
 **Development branch:** `management-asteroid-os`  
-**Current verified position (6 December 2026):** Stages 4A–4E complete for their documented test scopes; Stage 4F.1–4F.8 and 4F.10 complete for the documented QEMU/CI scope; 4F.9.2 complete; 4F.9.3 in progress with OpenSSL RAND/X.509/ML-KEM smoke tests passing and Roughtime runtime fixture validation pending.
+**Current verified position (7 December 2026):** Stages 4A–4E complete for their documented test scopes; Stage 4F.1–4F.8 and 4F.10 complete for the documented QEMU/CI scope; 4F.9.2 complete; 4F.9.3 in progress with OpenSSL RAND/X.509/ML-KEM smoke tests passing and Roughtime runtime fixture validation pending.
 
 ## Stage 0 — Repository foundation
 - [x] Establish project repository and source layout
@@ -100,7 +100,7 @@ The E1000 hardware path is currently QEMU-focused and polling-only. Physical har
 - [x] 4F.8 bounded TCP passive/active connection state machine and capability-gated socket API (peer-window-aware fixed-buffer profile), only after timeout/exhaustion tests
 - [x] 4F.9.1 kernel entropy foundation (ChaCha20-based generator; RDSEED failure is fail-closed; independent cryptographic review remains outstanding)
 - [x] 4F.9.2 Ring 3 TCP end-to-end payload exchange, readiness/wait semantics, timeout/error handling, and socket cleanup (runtime-verified)
-- [ ] 4F.9.3 OpenSSL 3.5.10 runtime, Roughtime v1 authenticated time, monotonic rollback/expiry policy, and strict X.509 integration (kernel-backed RAND adapter and X.509 policy smoke pass in QEMU; Roughtime verifier/snapshot, same-subnet TCP client, and three-server/two-pass measurement code are implemented, but full runtime fixture/live-server validation, image-pinned server provisioning, protected persistent anti-rollback, and authenticated-time-to-X.509 integration remain open)
+- [ ] 4F.9.3 OpenSSL 3.5.10 runtime, Roughtime v1 authenticated time, monotonic rollback/expiry policy, and strict X.509 integration (kernel-backed RAND adapter and X.509 policy smoke pass in QEMU; Roughtime verifier/snapshot, same-subnet TCP client, and three-server/two-pass measurement code are implemented, but positive/negative signed-response fixture tests now pass in the Ring 3 QEMU smoke suite; live-server transport and the complete six-response sequence, image-pinned server provisioning, protected persistent anti-rollback, and authenticated-time-to-X.509 integration remain open)
 - [ ] 4F.9.4 TLS 1.3 over ASTEROID Ring 3 TCP streams using a real custom BIO and QEMU handshake
 - [ ] 4F.9.5 vetted ML-KEM hybrid TLS integration and interoperability tests (ML-KEM-768 keygen/encap/decap smoke test passes; protocol integration remains open)
 - [ ] 4F.9.6 ML-DSA certificate/signature integration
