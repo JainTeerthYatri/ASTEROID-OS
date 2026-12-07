@@ -459,6 +459,40 @@ static int roughtime_consensus_tests(void) {
     return 1;
 }
 
+
+static int roughtime_tcp_quorum_e2e_tests(void) {
+    asteroid_roughtime_server_t servers[3] = {{0}};
+    asteroid_roughtime_backoff_t backoff = {0};
+    asteroid_roughtime_sample_t sample = {0};
+    for (size_t i = 0U; i < 3U; ++i) {
+        unsigned char seed[32];
+        memset(seed, (int)(0x31U + i), sizeof(seed));
+        EVP_PKEY *root = EVP_PKEY_new_raw_private_key(
+            EVP_PKEY_ED25519, NULL, seed, sizeof(seed));
+        size_t public_length = sizeof(servers[i].public_key);
+        int key_ok = root != NULL &&
+            EVP_PKEY_get_raw_public_key(root, servers[i].public_key,
+                                        &public_length) == 1 &&
+            public_length == sizeof(servers[i].public_key);
+        EVP_PKEY_free(root);
+        OPENSSL_cleanse(seed, sizeof(seed));
+        if (!key_ok) return 0;
+        servers[i].ipv4 = 0x0A000202U;
+        servers[i].port = (uint16_t)(18101U + i);
+        memset(servers[i].operator_id, (int)(0x70U + i),
+               sizeof(servers[i].operator_id));
+    }
+    int32_t result = asteroid_roughtime_measurement_tcp(
+        42000U, servers, 3U, 100U, 10U, &backoff, &sample);
+    int valid = result == 0 && sample.server_count == 3U &&
+        sample.midpoint_utc_seconds != 0U &&
+        sample.radius_seconds != 0U && sample.radius_seconds <= 10U;
+    OPENSSL_cleanse(servers, sizeof(servers));
+    OPENSSL_cleanse(&backoff, sizeof(backoff));
+    OPENSSL_cleanse(&sample, sizeof(sample));
+    return valid;
+}
+
 static int roughtime_measurement_policy_tests(void) {
     asteroid_roughtime_server_t servers[3] = {{0}};
     asteroid_roughtime_backoff_t backoff = {0};
@@ -662,6 +696,7 @@ void asteroid_main(void) {
     if (!trusted_time_snapshot_tests()) asteroid_exit(9);
     if (!roughtime_consensus_tests()) asteroid_exit(11);
     if (!roughtime_measurement_policy_tests()) asteroid_exit(10);
+    if (!roughtime_tcp_quorum_e2e_tests()) asteroid_exit(12);
 
     asteroid_exit(0);
 }

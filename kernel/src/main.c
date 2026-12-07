@@ -186,6 +186,10 @@ static bool run_ring3_user_smoke_timeout(const char *name, const char *path,
             completed = true;
             break;
         }
+        if (e1000_driver_available) {
+            (void)asteroid_net_poll();
+            asteroid_tcp_stack_tick();
+        }
         if (wait_result != -11) break;
         __asm__ volatile ("hlt" : : : "memory");
     }
@@ -2403,12 +2407,55 @@ void kmain(void) {
             halt_forever();
         }
         asteroid_serial_write("ASTEROID OS: RING3_RANDOM_READY_OK\r\n");
+
+        if (e1000_driver_available) {
+            static const uint16_t roughtime_ports[3] = {18101U,18102U,18103U};
+            static const uint8_t peer_ip[4] = {10U,0U,2U,2U};
+            uint8_t peer_mac[6];
+            if (!asteroid_firewall_add_rule(ASTEROID_FIREWALL_EGRESS,
+                    ASTEROID_NET_ETHERTYPE_ARP, ASTEROID_FIREWALL_ALLOW) ||
+                !asteroid_firewall_add_rule(ASTEROID_FIREWALL_INGRESS,
+                    ASTEROID_NET_ETHERTYPE_ARP, ASTEROID_FIREWALL_ALLOW) ||
+                asteroid_net_arp_request(0x0A000202U) != 0) {
+                asteroid_serial_write("ASTEROID OS: ROUGHTIME_PEER_ARP_SETUP_FAILED\\r\\n");
+                halt_forever();
+            }
+            uint64_t arp_deadline = asteroid_timer_ticks() + 300U;
+            __asm__ volatile("sti" : : : "memory");
+            while (asteroid_timer_ticks() < arp_deadline &&
+                   !asteroid_net_arp_lookup(peer_ip, peer_mac)) {
+                (void)asteroid_net_poll();
+                asteroid_tcp_stack_tick();
+                __asm__ volatile("hlt" : : : "memory");
+            }
+            __asm__ volatile("cli" : : : "memory");
+            if (!asteroid_net_arp_lookup(peer_ip, peer_mac)) {
+                asteroid_serial_write("ASTEROID OS: ROUGHTIME_PEER_ARP_RESOLUTION_FAILED\\r\\n");
+                halt_forever();
+            }
+            for (uint32_t i = 0U; i < 3U; ++i) {
+                if (!asteroid_firewall_add_ipv4_rule(ASTEROID_FIREWALL_EGRESS,
+                        0x0A00020FU, 0xFFFFFFFFU, 0x0A000202U, 0xFFFFFFFFU,
+                        6U, 0U, roughtime_ports[i], ASTEROID_FIREWALL_ALLOW) ||
+                    !asteroid_firewall_add_ipv4_rule(ASTEROID_FIREWALL_INGRESS,
+                        0x0A000202U, 0xFFFFFFFFU, 0x0A00020FU, 0xFFFFFFFFU,
+                        6U, roughtime_ports[i], 0U, ASTEROID_FIREWALL_ALLOW)) {
+                    asteroid_serial_write("ASTEROID OS: ROUGHTIME_PEER_FIREWALL_SETUP_FAILED\\r\\n");
+                    halt_forever();
+                }
+            }
+        }
         if (!run_ring3_user_smoke_timeout("openssl-smoke",
-                "/bin/openssl-smoke.elf", ASTEROID_CAP_RANDOM, 800U)) {
+                "/bin/openssl-smoke.elf", ASTEROID_CAP_RANDOM, 1500U)) {
             asteroid_serial_write("ASTEROID OS: OPENSSL_RING3_RUNTIME_FAILED\r\n");
             halt_forever();
         }
         asteroid_serial_write("ASTEROID OS: OPENSSL_RING3_RUNTIME_OK\r\n");
+        if (e1000_driver_available) {
+            asteroid_firewall_reset();
+            asteroid_net_arp_cache_flush();
+            asteroid_serial_write("ASTEROID OS: ROUGHTIME_TCP_QUORUM_E2E_OK\\r\\n");
+        }
     } else {
         if (!run_ring3_user_smoke("random-fail-closed",
                                     "/bin/random-fail-closed-smoke.elf",

@@ -423,7 +423,20 @@ jobs:
               daemon_threads = True
           Server(("0.0.0.0", 18089), Echo).serve_forever()' > build/tcp-echo-peer.log 2>&1 &
           echo_server_pid=$!
-          trap 'cat build/tcp-echo-peer.log; kill "$echo_server_pid" 2>/dev/null || true' EXIT
+          python3 -u tools/crypto/roughtime-test-peer.py > build/roughtime-test-peer.log 2>&1 &
+          roughtime_server_pid=$!
+          trap 'cat build/tcp-echo-peer.log; cat build/roughtime-test-peer.log; kill "$echo_server_pid" "$roughtime_server_pid" 2>/dev/null || true' EXIT
+          for port in 18101 18102 18103; do
+            for attempt in $(seq 1 50); do
+              if python3 -c "import socket; s=socket.create_connection(('127.0.0.1',$port),0.2); s.close()" 2>/dev/null; then break; fi
+              sleep 0.1
+            done
+            if ! python3 -c "import socket; s=socket.create_connection(('127.0.0.1',$port),1); s.close()" 2>/dev/null; then
+              cat build/roughtime-test-peer.log
+              echo "Roughtime test peer failed to start on $port"
+              exit 1
+            fi
+          done
           for attempt in $(seq 1 50); do
             if python3 -c 'import socket; s=socket.create_connection(("127.0.0.1",18089),0.2); s.close()' 2>/dev/null; then break; fi
             sleep 0.1
@@ -437,6 +450,10 @@ jobs:
           grep -q "ASTEROID OS: STREAM_TCP_RING3_E2E_AND_WAIT_OK" build/production-serial.log
           grep -q "ASTEROID OS: RING3_RANDOM_READY_OK" build/production-serial.log
           grep -q "ASTEROID OS: OPENSSL_RING3_RUNTIME_OK" build/production-serial.log
+          grep -q "ASTEROID OS: ROUGHTIME_TCP_QUORUM_E2E_OK" build/production-serial.log
+          grep -q "RT_PEER_COUNT 18101 2" build/roughtime-test-peer.log
+          grep -q "RT_PEER_COUNT 18102 2" build/roughtime-test-peer.log
+          grep -q "RT_PEER_COUNT 18103 2" build/roughtime-test-peer.log
           grep -q "ASTEROID OS: RING3_RANDOM_CAPABILITY_DENIED_OK" build/production-serial.log
           grep -q "ASTEROID OS: RING3_ELF_DATA_BSS_OK" build/production-serial.log
           build_iso_and_test divide build-divide/asteroid-kernel.elf "ASTEROID OS: TEST_DIVIDE_EXCEPTION_OK"
