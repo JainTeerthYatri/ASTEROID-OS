@@ -186,8 +186,10 @@ static bool run_ring3_user_smoke_timeout(const char *name, const char *path,
             completed = true;
             break;
         }
-        (void)asteroid_net_poll();
-        asteroid_tcp_stack_tick();
+        if (poll_network) {
+            (void)asteroid_net_poll();
+            asteroid_tcp_stack_tick();
+        }
         if (wait_result != -11) break;
         __asm__ volatile ("hlt" : : : "memory");
     }
@@ -209,7 +211,7 @@ static bool run_ring3_user_smoke_timeout(const char *name, const char *path,
 
 static bool run_ring3_user_smoke(const char *name, const char *path,
                                  asteroid_capability_mask_t capabilities) {
-    return run_ring3_user_smoke_timeout(name, path, capabilities, 200U);
+    return run_ring3_user_smoke_timeout(name, path, capabilities, 200U, false);
 }
 
 static volatile bool qemu_dns_response_valid;
@@ -2406,6 +2408,7 @@ void kmain(void) {
         }
         asteroid_serial_write("ASTEROID OS: RING3_RANDOM_READY_OK\r\n");
 
+#if !defined(ASTEROID_TEST_DIVIDE) && !defined(ASTEROID_TEST_INVALID_OPCODE)
         if (e1000_driver_available) {
             static const uint16_t roughtime_ports[3] = {18101U,18102U,18103U};
             static const uint8_t peer_ip[4] = {10U,0U,2U,2U};
@@ -2447,7 +2450,7 @@ void kmain(void) {
                 "/bin/openssl-smoke.elf",
                 ASTEROID_CAP_RANDOM | ASTEROID_CAP_NETWORK_BIND |
                 ASTEROID_CAP_NETWORK_SEND | ASTEROID_CAP_NETWORK_RECEIVE,
-                1500U)) {
+                1500U, true)) {
             asteroid_serial_write("ASTEROID OS: OPENSSL_RING3_RUNTIME_FAILED\r\n");
             halt_forever();
         }
@@ -2457,6 +2460,7 @@ void kmain(void) {
             asteroid_net_arp_cache_flush();
             asteroid_serial_write("ASTEROID OS: ROUGHTIME_TCP_QUORUM_E2E_OK\r\n");
         }
+#endif
     } else {
         if (!run_ring3_user_smoke("random-fail-closed",
                                     "/bin/random-fail-closed-smoke.elf",
