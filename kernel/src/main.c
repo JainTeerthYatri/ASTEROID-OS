@@ -186,10 +186,8 @@ static bool run_ring3_user_smoke_timeout(const char *name, const char *path,
             completed = true;
             break;
         }
-        if (e1000_driver_available) {
-            (void)asteroid_net_poll();
-            asteroid_tcp_stack_tick();
-        }
+        (void)asteroid_net_poll();
+        asteroid_tcp_stack_tick();
         if (wait_result != -11) break;
         __asm__ volatile ("hlt" : : : "memory");
     }
@@ -2446,7 +2444,10 @@ void kmain(void) {
             }
         }
         if (!run_ring3_user_smoke_timeout("openssl-smoke",
-                "/bin/openssl-smoke.elf", ASTEROID_CAP_RANDOM, 1500U)) {
+                "/bin/openssl-smoke.elf",
+                ASTEROID_CAP_RANDOM | ASTEROID_CAP_NETWORK_BIND |
+                ASTEROID_CAP_NETWORK_SEND | ASTEROID_CAP_NETWORK_RECEIVE,
+                1500U)) {
             asteroid_serial_write("ASTEROID OS: OPENSSL_RING3_RUNTIME_FAILED\r\n");
             halt_forever();
         }
