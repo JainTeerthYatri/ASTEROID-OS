@@ -268,6 +268,7 @@ static int tls_hybrid_ring3_bio_e2e_tests(
     SSL_CTX *context = SSL_CTX_new(TLS_client_method());
     SSL *ssl = NULL;
     int ok = 0;
+    int failure_stage = 1;
     asteroid_tls_peer_policy_t policy = {
         store, snapshot, "asteroid.test", 10000U
     };
@@ -277,11 +278,13 @@ static int tls_hybrid_ring3_bio_e2e_tests(
         SSL_CTX_set_max_proto_version(context, TLS1_3_VERSION) != 1 ||
         SSL_CTX_set1_groups_list(context, "X25519MLKEM768") != 1)
         goto cleanup;
+    failure_stage = 2;
     ssl = SSL_new(context);
     if (ssl == NULL ||
         asteroid_tls_stream_set_peer_policy(ssl, &policy) != 0)
         goto cleanup;
 
+    failure_stage = 3;
     uint64_t start = asteroid_test_ticks();
     int32_t attached = -11;
     for (;;) {
@@ -293,14 +296,18 @@ static int tls_hybrid_ring3_bio_e2e_tests(
         if (now < start || now - start >= 6000U) goto cleanup;
         __asm__ volatile ("pause");
     }
+    failure_stage = 4;
     if (attached != 0 || SSL_connect(ssl) != 1 ||
         strcmp(SSL_get_version(ssl), "TLSv1.3") != 0)
         goto cleanup;
 
-    const char *group_name = OBJ_nid2sn(SSL_get_negotiated_group(ssl));
+    failure_stage = 5;
+    const char *group_name = SSL_group_to_name(
+        ssl, SSL_get_negotiated_group(ssl));
     if (group_name == NULL || strcmp(group_name, "X25519MLKEM768") != 0)
         goto cleanup;
 
+    failure_stage = 6;
     size_t sent = 0U;
     while (sent < sizeof(request) - 1U) {
         int result = SSL_write(ssl, request + sent,
@@ -309,6 +316,7 @@ static int tls_hybrid_ring3_bio_e2e_tests(
         sent += (size_t)result;
     }
 
+    failure_stage = 7;
     size_t received = 0U;
     while (received < sizeof(expected) - 1U) {
         int result = SSL_read(ssl, response + received,
@@ -316,9 +324,11 @@ static int tls_hybrid_ring3_bio_e2e_tests(
         if (result <= 0) goto cleanup;
         received += (size_t)result;
     }
+    failure_stage = 8;
     if (CRYPTO_memcmp(expected, response, sizeof(expected) - 1U) != 0)
         goto cleanup;
 
+    failure_stage = 9;
     sent = 0U;
     while (sent < sizeof(close_request) - 1U) {
         int result = SSL_write(ssl, close_request + sent,
@@ -332,7 +342,7 @@ cleanup:
     OPENSSL_cleanse(response, sizeof(response));
     SSL_free(ssl);
     SSL_CTX_free(context);
-    return ok;
+    return ok ? 1 : failure_stage;
 }
 
 static int trusted_x509_policy_tests(void) {
@@ -383,8 +393,11 @@ static int trusted_x509_policy_tests(void) {
     if (!tls_ring3_bio_e2e_tests(store, &snapshot))
         goto cleanup;
     failure_stage = 6;
-    if (!tls_hybrid_ring3_bio_e2e_tests(store, &snapshot))
+    int hybrid_result = tls_hybrid_ring3_bio_e2e_tests(store, &snapshot);
+    if (hybrid_result != 1) {
+        failure_stage = 20 + hybrid_result;
         goto cleanup;
+    }
     failure_stage = 7;
     if (asteroid_x509_verify_server(store, leaf, NULL, "wrong.example",
             &snapshot, 10000U) != -13)
