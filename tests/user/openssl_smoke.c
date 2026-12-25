@@ -467,7 +467,24 @@ static int mldsa65_certificate_authentication_tests(
     if (X509_verify_cert(verify) != 1)
         goto cleanup;
 
-    X509_VERIFY_PARAM_set1_host(parameters, "wrong.example", 0U);
+    /* X509_STORE_CTX is single-use after X509_verify_cert(). Reinitialize
+       before the negative hostname case so it tests identity, not context state. */
+    X509_STORE_CTX_free(verify);
+    verify = X509_STORE_CTX_new();
+    if (verify == NULL ||
+        X509_STORE_CTX_init(verify, store, leaf, NULL) != 1)
+        goto cleanup;
+    parameters = X509_STORE_CTX_get0_param(verify);
+    if (parameters == NULL ||
+        X509_VERIFY_PARAM_set_purpose(parameters, X509_PURPOSE_SSL_SERVER) != 1 ||
+        X509_VERIFY_PARAM_set_flags(parameters, X509_V_FLAG_X509_STRICT) != 1 ||
+        X509_VERIFY_PARAM_set1_host(parameters, "wrong.example", 0U) != 1)
+        goto cleanup;
+    X509_VERIFY_PARAM_set_hostflags(parameters,
+                                    X509_CHECK_FLAG_NEVER_CHECK_SUBJECT);
+    X509_VERIFY_PARAM_set_auth_level(parameters, 2);
+    X509_VERIFY_PARAM_set_time(parameters,
+                               (time_t)snapshot->utc_midpoint_seconds);
     if (X509_verify_cert(verify) == 1)
         goto cleanup;
     ok = 1;

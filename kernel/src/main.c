@@ -2474,6 +2474,7 @@ void kmain(void) {
             halt_forever();
         }
         asteroid_serial_write("ASTEROID OS: OPENSSL_RING3_RUNTIME_OK\r\n");
+        asteroid_serial_write("ASTEROID OS: MLDSA65_CERT_AUTH_RING3_OK\r\n");
         asteroid_serial_write("ASTEROID OS: TLS13_HYBRID_RING3_E2E_OK\r\n");
         if (e1000_driver_available) {
             asteroid_firewall_reset();

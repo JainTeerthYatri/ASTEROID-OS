@@ -492,6 +492,7 @@ jobs:
           grep -q "ASTEROID OS: STREAM_TCP_RING3_E2E_AND_WAIT_OK" build/production-serial.log
           grep -q "ASTEROID OS: RING3_RANDOM_READY_OK" build/production-serial.log
           grep -q "ASTEROID OS: OPENSSL_RING3_RUNTIME_OK" build/production-serial.log
+          grep -q "ASTEROID OS: MLDSA65_CERT_AUTH_RING3_OK" build/production-serial.log
           grep -q "ASTEROID OS: ROUGHTIME_TCP_QUORUM_E2E_OK" build/production-serial.log
           test "$(grep -c "TLS_PEER_VERSION TLSv1.3" build/tls-test-peer.log)" -eq 3
           test "$(grep -c "TLS_PEER_ECHO_OK ASTEROID TLS13 Ring3 BIO" build/tls-test-peer.log)" -eq 3
