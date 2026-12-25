@@ -70,7 +70,7 @@ openssl ca -gencrl -config "${CERT_DIR}/ca.cnf" \
   -out "${CERT_DIR}/root.crl.pem" >/dev/null 2>&1
 openssl crl -in "${CERT_DIR}/root.crl.pem" -outform DER \
   -out "${CERT_DIR}/root.crl.der"
-rm -f "${CERT_DIR}/root.key" "${CERT_DIR}/leaf.key" \
+rm -f "${CERT_DIR}/root.key" \
       "${CERT_DIR}/leaf.csr" "${CERT_DIR}/root.srl"
 
 VALID_TIME="$(($(date -u +%s) + 60))"

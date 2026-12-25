@@ -3,6 +3,7 @@
 #include <asteroid/roughtime.h>
 #include <asteroid/trusted_time.h>
 #include <asteroid/x509_verify.h>
+#include <asteroid/tls_stream.h>
 #include <asteroid/syscall.h>
 #include <openssl/crypto.h>
 #include <openssl/evp.h>
@@ -196,6 +197,66 @@ static int fill_roughtime_test_servers(asteroid_roughtime_server_t servers[3]) {
     return 1;
 }
 
+
+static int tls_ring3_bio_e2e_tests(
+    X509_STORE *store, const asteroid_trusted_time_snapshot_t *snapshot) {
+    static const unsigned char payload[] = "ASTEROID TLS13 Ring3 BIO";
+    unsigned char echoed[sizeof(payload)];
+    SSL_CTX *context = SSL_CTX_new(TLS_client_method());
+    SSL *ssl = NULL;
+    int ok = 0;
+    asteroid_tls_peer_policy_t policy = {
+        store, snapshot, "asteroid.test", 10000U
+    };
+
+    if (context == NULL ||
+        SSL_CTX_set_min_proto_version(context, TLS1_3_VERSION) != 1 ||
+        SSL_CTX_set_max_proto_version(context, TLS1_3_VERSION) != 1)
+        goto cleanup;
+    ssl = SSL_new(context);
+    if (ssl == NULL ||
+        asteroid_tls_stream_set_peer_policy(ssl, &policy) != 0)
+        goto cleanup;
+
+    uint64_t start = asteroid_test_ticks();
+    int32_t attached = -11;
+    for (uint32_t attempt = 0U; attempt < 200U; ++attempt) {
+        attached = asteroid_tls_stream_attach(
+            ssl, 0x0A000202U, 18443U, 43000U, 6000U);
+        if (attached == 0) break;
+        if (attached != -11) goto cleanup;
+        uint64_t now = asteroid_test_ticks();
+        if (now < start || now - start >= 6000U) goto cleanup;
+        __asm__ volatile ("pause");
+    }
+    if (attached != 0 || SSL_connect(ssl) != 1 ||
+        strcmp(SSL_get_version(ssl), "TLSv1.3") != 0)
+        goto cleanup;
+
+    size_t sent = 0U;
+    while (sent < sizeof(payload) - 1U) {
+        int result = SSL_write(ssl, payload + sent,
+                               (int)(sizeof(payload) - 1U - sent));
+        if (result <= 0) goto cleanup;
+        sent += (size_t)result;
+    }
+
+    size_t received = 0U;
+    while (received < sizeof(payload) - 1U) {
+        int result = SSL_read(ssl, echoed + received,
+                              (int)(sizeof(payload) - 1U - received));
+        if (result <= 0) goto cleanup;
+        received += (size_t)result;
+    }
+    ok = CRYPTO_memcmp(payload, echoed, sizeof(payload) - 1U) == 0;
+
+cleanup:
+    OPENSSL_cleanse(echoed, sizeof(echoed));
+    SSL_free(ssl);
+    SSL_CTX_free(context);
+    return ok;
+}
+
 static int trusted_x509_policy_tests(void) {
     const unsigned char *root_cursor = ASTEROID_TEST_ROOT_DER;
     const unsigned char *leaf_cursor = ASTEROID_TEST_LEAF_DER;
@@ -235,6 +296,8 @@ static int trusted_x509_policy_tests(void) {
 
     if (asteroid_x509_verify_server(store, leaf, NULL, "asteroid.test",
             &snapshot, 10000U) != 0)
+        goto cleanup;
+    if (!tls_ring3_bio_e2e_tests(store, &snapshot))
         goto cleanup;
     if (asteroid_x509_verify_server(store, leaf, NULL, "wrong.example",
             &snapshot, 10000U) != -13)
