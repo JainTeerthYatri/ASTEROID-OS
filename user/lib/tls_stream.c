@@ -188,8 +188,8 @@ int32_t asteroid_tls_stream_attach(SSL *ssl, uint32_t remote_ipv4,
         return -12;
     }
 
-    int32_t result = asteroid_stream_connect(&data->stream, local_port,
-                                              remote_ipv4, remote_port);
+    int32_t result = asteroid_stream_connect(local_port, remote_ipv4,
+                                              remote_port, &data->stream);
     if (result != 0 || data->stream.id == 0U) {
         OPENSSL_cleanse(data, sizeof(*data));
         OPENSSL_free(data);
