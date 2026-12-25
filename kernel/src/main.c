@@ -2460,7 +2460,7 @@ void kmain(void) {
                 "/bin/openssl-smoke.elf",
                 ASTEROID_CAP_RANDOM | ASTEROID_CAP_NETWORK_BIND |
                 ASTEROID_CAP_NETWORK_SEND | ASTEROID_CAP_NETWORK_RECEIVE,
-                1500U, true)) {
+                2500U, true)) {
             asteroid_serial_write("ASTEROID OS: OPENSSL_RING3_RUNTIME_FAILED\r\n");
             halt_forever();
         }

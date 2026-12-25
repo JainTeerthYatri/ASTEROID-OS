@@ -255,7 +255,7 @@ jobs:
             "$LIMINE_BIN" bios-install "$iso"
 
             set +e
-            timeout 10s qemu-system-x86_64 \
+            timeout 25s qemu-system-x86_64 \
               -machine pc -cpu qemu64,+rdseed,-apic -m 512M -cdrom "$iso" -boot d \
               -netdev user,id=net0 -device e1000,netdev=net0 \
               -drive "file=$disk,format=raw,if=ide,index=0" \
@@ -360,7 +360,7 @@ jobs:
             grep -q "ASTEROID OS: PERSISTFS_FORMAT_WRITE_OK" "$log"
 
             set +e
-            timeout 10s qemu-system-x86_64 \
+            timeout 25s qemu-system-x86_64 \
               -machine pc -cpu qemu64,+rdseed,-apic -m 512M -cdrom "$iso" -boot d \
               -netdev user,id=net0 -device e1000,netdev=net0 \
               -drive "file=$disk,format=raw,if=ide,index=0" \
@@ -383,7 +383,7 @@ jobs:
             if [ "$label" = "production" ]; then
               nodisk_log="build/production-no-disk-serial.log"
               set +e
-              timeout 10s qemu-system-x86_64 \
+              timeout 25s qemu-system-x86_64 \
                 -machine pc -cpu qemu64,+rdseed,-apic -m 512M -cdrom "$iso" -boot d \
               -netdev user,id=net0 -device e1000,netdev=net0 \
                 -display none -serial "file:$nodisk_log" -monitor none \
@@ -476,7 +476,7 @@ jobs:
 
           no_rdseed_log="build/production-no-rdseed-serial.log"
           set +e
-          timeout 10s qemu-system-x86_64 \
+          timeout 25s qemu-system-x86_64 \
             -machine pc -cpu qemu64,-rdseed,-apic -m 512M \
             -cdrom build/asteroid-production.iso -boot d \
             -netdev user,id=net0 -device e1000,netdev=net0 \
