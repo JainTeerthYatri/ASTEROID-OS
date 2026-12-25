@@ -220,7 +220,7 @@ static int tls_ring3_bio_e2e_tests(
 
     uint64_t start = asteroid_test_ticks();
     int32_t attached = -11;
-    for (uint32_t attempt = 0U; attempt < 200U; ++attempt) {
+    for (;;) {
         attached = asteroid_tls_stream_attach(
             ssl, 0x0A000202U, 18443U, 43000U, 6000U);
         if (attached == 0) break;

@@ -19,7 +19,8 @@ with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as listener:
     listener.bind((HOST, PORT))
     listener.listen(8)
     print("TLS_PEER_LISTENING", PORT, flush=True)
-    while True:
+    successful_sessions = 0
+    while successful_sessions < 3:
         connection, address = listener.accept()
         try:
             with context.wrap_socket(connection, server_side=True) as tls:
@@ -33,9 +34,10 @@ with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as listener:
                 if bytes(received) != EXPECTED:
                     raise RuntimeError("unexpected TLS application payload")
                 tls.sendall(received)
-                print("TLS_PEER_ECHO_OK", received.decode("ascii"), flush=True)
-                break
+                successful_sessions += 1
+                print("TLS_PEER_ECHO_OK", received.decode("ascii"),
+                      successful_sessions, flush=True)
         except (ssl.SSLError, ConnectionError, OSError) as error:
             print("TLS_PEER_REJECTED_PROBE", type(error).__name__, flush=True)
             continue
-print("TLS_PEER_E2E_COMPLETE", flush=True)
+print("TLS_PEER_E2E_COMPLETE", successful_sessions, flush=True)

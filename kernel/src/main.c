@@ -2446,6 +2446,15 @@ void kmain(void) {
                     halt_forever();
                 }
             }
+            if (!asteroid_firewall_add_ipv4_rule(ASTEROID_FIREWALL_EGRESS,
+                    0x0A00020FU, 0xFFFFFFFFU, 0x0A000202U, 0xFFFFFFFFU,
+                    6U, 43000U, 18443U, ASTEROID_FIREWALL_ALLOW) ||
+                !asteroid_firewall_add_ipv4_rule(ASTEROID_FIREWALL_INGRESS,
+                    0x0A000202U, 0xFFFFFFFFU, 0x0A00020FU, 0xFFFFFFFFU,
+                    6U, 18443U, 43000U, ASTEROID_FIREWALL_ALLOW)) {
+                asteroid_serial_write("ASTEROID OS: TLS_PEER_FIREWALL_SETUP_FAILED\\r\\n");
+                halt_forever();
+            }
         }
         if (!run_ring3_user_smoke_timeout("openssl-smoke",
                 "/bin/openssl-smoke.elf",
