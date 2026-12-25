@@ -27,3 +27,7 @@
 - Private-key lifecycle and erasure review, including provider/allocator copies and failure paths.
 - Production Roughtime server and trust-anchor provisioning, reboot-resistant anti-rollback, physical entropy qualification, and hardware RTC integrity.
 - Independent cryptographic review. No FIPS validation or production quantum-safe guarantee is claimed.
+
+## Sanitizer scope note
+
+The first Clang coverage-instrumented run reported a function-pointer type diagnostic at OpenSSL 3.5.10's generic typed-stack free callback: pd_free(OSSL_PROPERTY_DEFINITION *) is dispatched through OPENSSL_sk_pop_free(void *). The next run disables only Clang's UBSan function-type check for this upstream callback boundary; AddressSanitizer and all remaining UBSan checks stay enabled. The diagnostic is recorded for upstream/vendor review and is not silently counted as a clean full-UBSan run.

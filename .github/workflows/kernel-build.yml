@@ -88,7 +88,9 @@ jobs:
           mkdir -p "$FUZZ_SOURCE"
           tar -xzf "${RUNNER_TEMP}/asteroid-openssl-port-probe/openssl-3.5.10.tar.gz" -C "$FUZZ_SOURCE" --strip-components=1
           cd "$FUZZ_SOURCE"
-          CC=clang CFLAGS="-O1 -g -fsanitize=fuzzer-no-link,address,undefined -fno-omit-frame-pointer" \
+          # OpenSSL typed-stack callbacks cross the generic OPENSSL_sk_pop_free(void *) boundary.
+          # Keep ASan and all other UBSan checks; disable only UBSan's function-type check.
+          CC=clang CFLAGS="-O1 -g -fsanitize=fuzzer-no-link,address,undefined -fno-sanitize=function -fno-omit-frame-pointer" \
             ./Configure linux-x86_64 no-tests no-shared no-fips no-zlib no-comp \
               --prefix="${GITHUB_WORKSPACE}/build/openssl-fuzz" \
               --openssldir="${GITHUB_WORKSPACE}/build/openssl-fuzz/ssl" \
@@ -96,7 +98,7 @@ jobs:
           make -j2 build_sw > "${GITHUB_WORKSPACE}/build/openssl-fuzz-build.log" 2>&1
           cd "${GITHUB_WORKSPACE}"
           clang -std=c11 -O1 -g -Wall -Wextra -Werror \
-            -fsanitize=fuzzer-no-link,address,undefined -fno-omit-frame-pointer \
+            -fsanitize=fuzzer-no-link,address,undefined -fno-sanitize=function -fno-omit-frame-pointer \
             -I"$FUZZ_SOURCE/include" \
             tests/tls_clienthello_sanitizer_smoke.c \
             "$FUZZ_SOURCE/libssl.a" "$FUZZ_SOURCE/libcrypto.a" \
@@ -109,13 +111,13 @@ jobs:
 
           mkdir -p build/tls-clienthello-corpus
           clang -std=c11 -O1 -g -Wall -Wextra -Werror \
-            -fsanitize=fuzzer-no-link,address,undefined -fno-omit-frame-pointer \
+            -fsanitize=fuzzer-no-link,address,undefined -fno-sanitize=function -fno-omit-frame-pointer \
             -I"$FUZZ_SOURCE/include" tests/tls_clienthello_seed.c \
             "$FUZZ_SOURCE/libssl.a" "$FUZZ_SOURCE/libcrypto.a" \
             -ldl -pthread -lm -o build/tls-clienthello-seed
           build/tls-clienthello-seed build/tls-clienthello-corpus/clienthello.bin
           clang -std=c11 -O1 -g -Wall -Wextra -Werror \
-            -fsanitize=fuzzer,address,undefined -fno-omit-frame-pointer \
+            -fsanitize=fuzzer,address,undefined -fno-sanitize=function -fno-omit-frame-pointer \
             -I"$FUZZ_SOURCE/include" tests/tls_clienthello_libfuzzer.c \
             "$FUZZ_SOURCE/libssl.a" "$FUZZ_SOURCE/libcrypto.a" \
             -ldl -pthread -lm -o build/tls-clienthello-libfuzzer
