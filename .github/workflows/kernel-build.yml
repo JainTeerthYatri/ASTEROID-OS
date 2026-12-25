@@ -28,7 +28,7 @@ jobs:
       - name: Install cloud build and test tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y build-essential gcc-x86-64-linux-gnu binutils-x86-64-linux-gnu make git curl xorriso qemu-system-x86 perl
+          sudo apt-get install -y build-essential gcc-x86-64-linux-gnu binutils-x86-64-linux-gnu make git curl xorriso qemu-system-x86 perl gnutls-bin
 
       - name: Fetch official Limine protocol headers
         run: |
@@ -425,6 +425,12 @@ jobs:
           # QEMU SLIRP exposes the runner host at 10.0.2.2.
           python3 -u tools/crypto/tls-test-peer.py > build/tls-test-peer.log 2>&1 &
           tls_server_pid=$!
+          gnutls-serv --echo --port 18445 \
+            --x509certfile build/openssl-smoke-certs/leaf.pem \
+            --x509keyfile build/openssl-smoke-certs/leaf.key \
+            --priority "NORMAL:-VERS-ALL:+VERS-TLS1.3" \
+            > build/gnutls-test-peer.log 2>&1 &
+          gnutls_server_pid=$!
           build/openssl-host-source/apps/openssl s_server \
             -accept 18444 -cert build/openssl-smoke-certs/leaf.pem \
             -key build/openssl-smoke-certs/leaf.key -tls1_3 \
@@ -449,7 +455,7 @@ jobs:
           echo_server_pid=$!
           python3 -u tools/crypto/roughtime-test-peer.py > build/roughtime-test-peer.log 2>&1 &
           roughtime_server_pid=$!
-          trap 'cat build/tcp-echo-peer.log; cat build/roughtime-test-peer.log; cat build/tls-test-peer.log; cat build/tls-hybrid-test-peer.log; kill "$echo_server_pid" "$roughtime_server_pid" "$tls_server_pid" "$hybrid_tls_server_pid" 2>/dev/null || true' EXIT
+          trap 'cat build/tcp-echo-peer.log; cat build/roughtime-test-peer.log; cat build/tls-test-peer.log; cat build/tls-hybrid-test-peer.log; cat build/gnutls-test-peer.log; kill "$echo_server_pid" "$roughtime_server_pid" "$tls_server_pid" "$hybrid_tls_server_pid" "$gnutls_server_pid" 2>/dev/null || true' EXIT
           for port in 18101 18102 18103; do
             for attempt in $(seq 1 50); do
               if python3 -c "import socket; s=socket.create_connection(('127.0.0.1',$port),0.2); s.close()" 2>/dev/null; then break; fi
@@ -468,6 +474,15 @@ jobs:
           if ! ss -ltn 'sport = :18444' | grep -q LISTEN; then
             cat build/tls-hybrid-test-peer.log
             echo "Hybrid TLS test peer failed to start"
+            exit 1
+          fi
+          for attempt in $(seq 1 50); do
+            if ss -ltn 'sport = :18445' | grep -q LISTEN; then break; fi
+            sleep 0.1
+          done
+          if ! ss -ltn 'sport = :18445' | grep -q LISTEN; then
+            cat build/gnutls-test-peer.log
+            echo "GnuTLS independent TLS peer failed to start"
             exit 1
           fi
           for attempt in $(seq 1 50); do
@@ -493,6 +508,7 @@ jobs:
           grep -q "ASTEROID OS: RING3_RANDOM_READY_OK" build/production-serial.log
           grep -q "ASTEROID OS: OPENSSL_RING3_RUNTIME_OK" build/production-serial.log
           grep -q "ASTEROID OS: MLDSA65_CERT_AUTH_RING3_OK" build/production-serial.log
+          grep -q "ASTEROID OS: GNUTLS_TLS13_RING3_INTEROP_OK" build/production-serial.log
           grep -q "ASTEROID OS: ROUGHTIME_TCP_QUORUM_E2E_OK" build/production-serial.log
           test "$(grep -c "TLS_PEER_VERSION TLSv1.3" build/tls-test-peer.log)" -eq 3
           test "$(grep -c "TLS_PEER_ECHO_OK ASTEROID TLS13 Ring3 BIO" build/tls-test-peer.log)" -eq 3

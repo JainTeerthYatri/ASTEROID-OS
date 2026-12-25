@@ -259,6 +259,68 @@ cleanup:
 }
 
 
+
+static int tls_gnutls_ring3_bio_e2e_tests(
+    X509_STORE *store, const asteroid_trusted_time_snapshot_t *snapshot) {
+    static const unsigned char payload[] =
+        "ASTEROID GnuTLS TLS13 Ring3 BIO\n";
+    unsigned char echoed[sizeof(payload)];
+    SSL_CTX *context = SSL_CTX_new(TLS_client_method());
+    SSL *ssl = NULL;
+    int ok = 0;
+    asteroid_tls_peer_policy_t policy = {
+        store, snapshot, "asteroid.test", 10000U
+    };
+
+    if (context == NULL ||
+        SSL_CTX_set_min_proto_version(context, TLS1_3_VERSION) != 1 ||
+        SSL_CTX_set_max_proto_version(context, TLS1_3_VERSION) != 1)
+        goto cleanup;
+    ssl = SSL_new(context);
+    if (ssl == NULL ||
+        asteroid_tls_stream_set_peer_policy(ssl, &policy) != 0)
+        goto cleanup;
+
+    uint64_t start = asteroid_test_ticks();
+    int32_t attached = -11;
+    for (;;) {
+        attached = asteroid_tls_stream_attach(
+            ssl, 0x0A000202U, 18445U, 43002U, 6000U);
+        if (attached == 0) break;
+        if (attached != -11) goto cleanup;
+        uint64_t now = asteroid_test_ticks();
+        if (now < start || now - start >= 6000U) goto cleanup;
+        __asm__ volatile ("pause");
+    }
+    if (attached != 0 || SSL_connect(ssl) != 1 ||
+        strcmp(SSL_get_version(ssl), "TLSv1.3") != 0 ||
+        SSL_get_verify_result(ssl) != X509_V_OK)
+        goto cleanup;
+
+    size_t sent = 0U;
+    while (sent < sizeof(payload) - 1U) {
+        int result = SSL_write(ssl, payload + sent,
+                               (int)(sizeof(payload) - 1U - sent));
+        if (result <= 0) goto cleanup;
+        sent += (size_t)result;
+    }
+
+    size_t received = 0U;
+    while (received < sizeof(payload) - 1U) {
+        int result = SSL_read(ssl, echoed + received,
+                              (int)(sizeof(payload) - 1U - received));
+        if (result <= 0) goto cleanup;
+        received += (size_t)result;
+    }
+    ok = CRYPTO_memcmp(payload, echoed, sizeof(payload) - 1U) == 0;
+
+cleanup:
+    OPENSSL_cleanse(echoed, sizeof(echoed));
+    SSL_free(ssl);
+    SSL_CTX_free(context);
+    return ok;
+}
+
 static int tls_hybrid_ring3_bio_e2e_tests(
     X509_STORE *store, const asteroid_trusted_time_snapshot_t *snapshot) {
     static const unsigned char request[] = "ASTEROID HYBRID TLS13\n";
@@ -555,6 +617,9 @@ static int trusted_x509_policy_tests(void) {
         failure_stage = 20 + hybrid_result;
         goto cleanup;
     }
+    failure_stage = 11;
+    if (!tls_gnutls_ring3_bio_e2e_tests(store, &snapshot))
+        goto cleanup;
     failure_stage = 7;
     if (asteroid_x509_verify_server(store, leaf, NULL, "wrong.example",
             &snapshot, 10000U) != -13)
