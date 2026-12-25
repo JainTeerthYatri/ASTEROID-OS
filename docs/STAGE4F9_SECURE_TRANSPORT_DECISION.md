@@ -1,6 +1,6 @@
 # Stage 4F.9 — Secure Transport Architecture Decision
 
-**Status:** 4F.9.2 COMPLETE — 4F.9.1 and 4F.9.2 pass Boot Pipeline and CodeQL. Ring 3 TCP payload exchange, readiness wake-up, timeout, and socket cleanup are verified in QEMU. Trusted time, certificates, TLS 1.3, and post-quantum integration remain open.
+**Status:** 4F.9.1–4F.9.3 IMPLEMENTED AND QEMU-VERIFIED on the current management checkpoint. Boot Pipeline, CodeQL, and the OpenSSL 3.5.10 port probe pass. Ring 3 TCP, six Roughtime TCP measurements across three pinned test peers, authenticated-time snapshot acceptance, and strict X.509 chain/hostname/validity/CRL checks execute in QEMU. TLS 1.3 handshake integration and hybrid TLS remain open.
 **Branch:** `management-asteroid-os`
 **Kernel language:** Freestanding C and x86-64 Assembly remain unchanged.
 
@@ -20,13 +20,13 @@ A candidate to evaluate is OpenSSL 3.5.x in user space. Its documentation descri
 
 Before selecting parameter sets or code, review the current NIST FIPS 203 and FIPS 204 errata. NIST has published planning notes identifying issues for future revisions of both standards. Limine's entropy feature is explicitly best-effort and does not guarantee hardware-grade entropy; ASTEROID therefore also requires CPU RDSEED at boot. The QEMU test proves the emulated instruction path only, not physical hardware entropy quality.
 
-## Why integration is blocked today
+## Remaining platform and production limitations
 
 1. The userland environment is a freestanding ELF shell/program model, not a POSIX environment with a C runtime, allocator, thread model, or dynamic linker suitable for a large TLS library.
 2. TCP remains a bounded prototype: 512-byte buffers, one outstanding data segment, same-subnet connect, no negotiated window scaling/SACK/congestion control, and a single-socket readiness wait. Peer TCP options are validated and ignored; they are not negotiated.
 3. The kernel now has a ChaCha20-based boot PRNG. Its production initialization requires four Limine best-effort seed values plus four RDSEED words, rejects consecutive repeated RDSEED values, XOR-mixes the sources, and rekeys before output. This improves TCP initial-sequence unpredictability, but the generator is not independently reviewed, has no runtime entropy pool/reseed or comprehensive health telemetry, and must not be treated as a certified CSPRNG or reused for TLS keys/nonces without further review. Limine explicitly describes its entropy values as best-effort and not guaranteed hardware-grade.
-4. There is no trusted wall-clock service, certificate trust-store interface, hostname verification service, or secure key-storage/erasure contract.
-5. No vetted TLS library has been ported, built, tested, or independently reviewed for ASTEROID's ABI and memory model.
+4. The current trusted-time and X.509 path is an in-memory QEMU-verified implementation; persistent anti-rollback, production trust-anchor provisioning, live public Roughtime server qualification, and secure key-storage/erasure contracts remain open.
+5. OpenSSL 3.5.10 is statically built and its selected freestanding dependency set is linked and exercised in Ring 3, but no real TLS 1.3 handshake over the custom TCP BIO or independent TLS interoperability review has passed.
 
 Trying to bypass these prerequisites by adding custom cryptographic code to the kernel would create a false security claim and increase risk.
 
@@ -61,6 +61,20 @@ The API exposes the existing TCP implementation's bounded contract: 512-byte max
 
 A Ring 3 ELF smoke program calls the user wrappers through the real `INT 0x80` path. In the RDSEED-ready production QEMU boot, it connects to a host TCP echo peer, exchanges a 23-byte payload, verifies connected/readable readiness, verifies a bounded timeout while no data is ready, receives the echoed payload, observes peer closing, closes the socket, and confirms the stale handle is retired. The CI workflow requires the `STREAM_TCP_RING3_E2E_AND_WAIT_OK` marker and verifies the host peer received the payload. The no-RDSEED QEMU boot continues to verify fail-closed connect behavior and the `STREAM_ABI_RING3_EXECUTION_OK` marker. The wait remains a single-socket primitive, not poll/select or a multi-descriptor event queue.
 
+## 4F.9.3 implementation progress — trusted time and X.509 (QEMU-verified)
+
+The current management checkpoint has an end-to-end deterministic QEMU test path for the trusted-time-to-certificate decision:
+
+- OpenSSL 3.5.10 is fetched from a pinned release archive and SHA-256 verified, then built as freestanding static `libcrypto.a` and `libssl.a` archives.
+- The Ring 3 OpenSSL smoke ELF is linked against the selected runtime and crypto objects with no unresolved symbols in the selected executable path; ELF W^X, size, and unsupported AVX checks are enforced.
+- The Ring 3 test performs six Roughtime v1 TCP queries (two chained measurements from each of three distinct pinned test operators), verifies signed responses and the quorum consensus, and checks the `ROUGHTIME_TCP_QUORUM_E2E_OK` serial marker. The host-side test peer logs are checked for the expected request counts.
+- A trusted-time snapshot is accepted only from the resulting multi-server sample and monotonic tick source. Snapshot age, uncertainty, expiry, and nondecreasing-time constraints are enforced by the snapshot API.
+- The X.509 verifier checks the full server chain at both endpoints of the authenticated UTC uncertainty interval, enforces SAN hostname matching (never CN fallback), server-auth purpose, strict chain policy, authentication level, bounded depth, and mandatory CRL checking.
+- QEMU fixtures verify acceptance for the expected SAN, rejection of a mismatched hostname, rejection when the CRL is absent, and rejection when trusted time places the leaf outside its validity window.
+- The production QEMU serial log contains `OPENSSL_RING3_RUNTIME_OK` and `ROUGHTIME_TCP_QUORUM_E2E_OK`; the artifact was inspected from the passing Boot Pipeline run. Boot Pipeline, CodeQL, and the OpenSSL port probe all passed at the same HEAD.
+
+This closes the deterministic QEMU implementation and integration gate for 4F.9.3. It does not claim public live-server availability, production trust-anchor/server-list provisioning, persistent anti-rollback, physical hardware entropy qualification, independent cryptographic review, or FIPS validation. Those deployment/security qualifications remain explicit follow-up gates.
+
 ## Required implementation sequence
 
 1. Independently review and harden the existing kernel random generator: document RDSEED trust assumptions, add robust entropy-source health/reseed policy, test failure paths (including the QEMU no-RDSEED boot), and preserve fail-closed behavior with no fallback to timestamps or predictable counters.
@@ -91,4 +105,4 @@ A Ring 3 ELF smoke program calls the user wrappers through the real `INT 0x80` p
 - Limine protocol entropy feature (pinned protocol revision): https://github.com/Limine-Bootloader/limine-protocol/blob/877c2d4c50e170575f8b8e7fbf7b8fa89b1dc157/PROTOCOL.md#entropy-feature
 - ChaCha20 IETF block-function test vector (RFC 8439, section 2.3.2): https://datatracker.ietf.org/doc/html/rfc8439#section-2.3.2
 
-**Current outcome:** Stage 4F.9.1 and 4F.9.2 are complete and pass Boot Pipeline and CodeQL. QEMU verifies Ring 3 TCP payload exchange, wait wake-up, timeout, close, and socket retirement. 4F.9.3 trusted time/certificate implementation, 4F.9.4 vetted TLS 1.3 integration, and 4F.9.5 post-quantum integration remain incomplete. No secure transport, quantum-safe transport, or network identity guarantee is present in the current kernel.
+**Current outcome:** Stages 4F.9.1, 4F.9.2, and 4F.9.3 pass the current QEMU integration gate, Boot Pipeline, and CodeQL. The QEMU artifact verifies Ring 3 TCP, the six-query/three-peer Roughtime quorum, authenticated-time snapshot, and strict X.509 policy. Stage 4F.9.4 still lacks a real TLS 1.3 handshake over the custom Ring 3 TCP BIO; 4F.9.5 still lacks a hybrid ML-KEM TLS handshake and independent interoperability evidence. Production server/trust-anchor provisioning, persistent anti-rollback, hardware qualification, and independent crypto review remain open. No production secure-transport or quantum-safe guarantee is claimed.
