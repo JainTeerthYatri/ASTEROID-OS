@@ -497,7 +497,7 @@ jobs:
           test "$(grep -c "TLS_PEER_ECHO_OK ASTEROID TLS13 Ring3 BIO" build/tls-test-peer.log)" -eq 3
           grep -q "TLS_PEER_E2E_COMPLETE 3" build/tls-test-peer.log
           grep -q "ASTEROID OS: TLS13_HYBRID_RING3_E2E_OK" build/production-serial.log
-          test "$(grep -c "Negotiated TLS1.3 group: X25519MLKEM768" build/tls-hybrid-test-peer.log)" -eq 3
+          test "$(grep -c "Peer Temp Key: X25519MLKEM768" build/tls-hybrid-test-peer.log)" -eq 3
           grep -q "RT_PEER_COUNT 18101 2" build/roughtime-test-peer.log
           grep -q "RT_PEER_COUNT 18102 2" build/roughtime-test-peer.log
           grep -q "RT_PEER_COUNT 18103 2" build/roughtime-test-peer.log
