@@ -2,6 +2,8 @@
 #include <asteroid/syscall.h>
 #include <openssl/bio.h>
 #include <openssl/crypto.h>
+#include <openssl/err.h>
+#include <openssl/x509_vfy.h>
 #include <stdint.h>
 #include <stddef.h>
 
@@ -15,6 +17,65 @@ typedef struct {
 } asteroid_tls_bio_data_t;
 
 static BIO_METHOD *asteroid_tls_bio_method;
+
+
+static int asteroid_tls_verify_peer(X509_STORE_CTX *context, void *argument) {
+    const asteroid_tls_peer_policy_t *policy =
+        (const asteroid_tls_peer_policy_t *)argument;
+    if (context == NULL || policy == NULL ||
+        policy->trust_store == NULL || policy->trusted_time == NULL ||
+        policy->hostname == NULL ||
+        policy->maximum_uncertainty_milliseconds == 0U) {
+        if (context != NULL)
+            X509_STORE_CTX_set_error(context, X509_V_ERR_INVALID_CALL);
+        return 0;
+    }
+
+    X509 *leaf = X509_STORE_CTX_get0_cert(context);
+    STACK_OF(X509) *untrusted = X509_STORE_CTX_get0_untrusted(context);
+    if (leaf == NULL) {
+        X509_STORE_CTX_set_error(context, X509_V_ERR_UNABLE_TO_DECODE_ISSUER_PUBLIC_KEY);
+        return 0;
+    }
+
+    int32_t result = asteroid_x509_verify_server(
+        policy->trust_store, leaf, untrusted, policy->hostname,
+        policy->trusted_time, policy->maximum_uncertainty_milliseconds);
+    if (result != 0) {
+        X509_STORE_CTX_set_error(context,
+            result == -11 ? X509_V_ERR_CERT_HAS_EXPIRED :
+            result == -13 ? X509_V_ERR_CERT_REJECTED :
+            X509_V_ERR_UNSPECIFIED);
+        return 0;
+    }
+    X509_STORE_CTX_set_error(context, X509_V_OK);
+    return 1;
+}
+
+int32_t asteroid_tls_stream_set_peer_policy(
+    SSL *ssl, const asteroid_tls_peer_policy_t *policy) {
+    if (ssl == NULL || policy == NULL || policy->trust_store == NULL ||
+        policy->trusted_time == NULL || policy->hostname == NULL ||
+        policy->maximum_uncertainty_milliseconds == 0U)
+        return -22;
+
+    size_t hostname_length = 0U;
+    while (hostname_length <= 253U && policy->hostname[hostname_length] != '\\0')
+        ++hostname_length;
+    if (hostname_length == 0U || hostname_length > 253U)
+        return -22;
+
+    /* The callback argument is retained by SSL_CTX, so callers must keep the
+       policy and its referenced objects alive until the handshake completes. */
+    SSL_CTX *context = SSL_get_SSL_CTX(ssl);
+    if (context == NULL) return -22;
+    SSL_CTX_set_cert_verify_callback(context, asteroid_tls_verify_peer,
+                                     (void *)policy);
+    SSL_set_verify(ssl, SSL_VERIFY_PEER, NULL);
+    if (SSL_set_tlsext_host_name(ssl, policy->hostname) != 1)
+        return -5;
+    return 0;
+}
 
 static uint64_t asteroid_tls_ticks(void) {
     register uint64_t number __asm__("rax") = ASTEROID_SYS_TICKS;
