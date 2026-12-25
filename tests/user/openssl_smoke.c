@@ -350,6 +350,7 @@ static int trusted_x509_policy_tests(void) {
     asteroid_roughtime_backoff_t backoff = {0};
     asteroid_roughtime_sample_t sample = {0};
     int ok = 0;
+    int failure_stage = 1;
 
     if (root == NULL || leaf == NULL || crl == NULL ||
         store == NULL || without_crl == NULL)
@@ -361,32 +362,40 @@ static int trusted_x509_policy_tests(void) {
         X509_STORE_add_cert(without_crl, root) != 1)
         goto cleanup;
 
+    failure_stage = 2;
     if (!fill_roughtime_test_servers(servers) ||
         asteroid_roughtime_measurement_tcp(42100U, servers, 3U,
             100U, 10U, &backoff, &sample) != 0 ||
         sample.server_count != 3U || sample.radius_seconds == 0U ||
         sample.radius_seconds > 10U)
         goto cleanup;
+    failure_stage = 3;
     uint64_t current_ticks = asteroid_test_ticks();
     if (asteroid_trusted_time_snapshot_accept(&snapshot, &sample,
             current_ticks, 60000U) != 0)
         goto cleanup;
 
+    failure_stage = 4;
     if (asteroid_x509_verify_server(store, leaf, NULL, "asteroid.test",
             &snapshot, 10000U) != 0)
         goto cleanup;
+    failure_stage = 5;
     if (!tls_ring3_bio_e2e_tests(store, &snapshot))
         goto cleanup;
+    failure_stage = 6;
     if (!tls_hybrid_ring3_bio_e2e_tests(store, &snapshot))
         goto cleanup;
+    failure_stage = 7;
     if (asteroid_x509_verify_server(store, leaf, NULL, "wrong.example",
             &snapshot, 10000U) != -13)
         goto cleanup;
     /* A missing CRL must fail closed even with a valid chain and time. */
+    failure_stage = 8;
     if (asteroid_x509_verify_server(without_crl, leaf, NULL, "asteroid.test",
             &snapshot, 10000U) != -13)
         goto cleanup;
 
+    failure_stage = 9;
     asteroid_trusted_time_snapshot_t expired_snapshot = {0};
     asteroid_roughtime_sample_t expired_sample = sample;
     expired_sample.midpoint_utc_seconds = (uint64_t)ASTEROID_TEST_EXPIRED_TIME;
@@ -406,7 +415,7 @@ cleanup:
     X509_CRL_free(crl);
     X509_free(leaf);
     X509_free(root);
-    return ok;
+    return ok ? 1 : failure_stage;
 }
 
 static void rt_test_write_le32(unsigned char *p, uint32_t value) {
@@ -857,7 +866,9 @@ void asteroid_main(void) {
         asteroid_exit(5);
 
     if (!certificate_policy_tests()) asteroid_exit(6);
-    if (!trusted_x509_policy_tests()) asteroid_exit(11);
+    int trusted_x509_result = trusted_x509_policy_tests();
+    if (trusted_x509_result != 1)
+        asteroid_exit(10U + (uint32_t)trusted_x509_result);
     if (!mlkem_round_trip()) asteroid_exit(7);
     int roughtime_result = roughtime_request_tests();
     if (roughtime_result != 1) asteroid_exit(20U + (uint32_t)roughtime_result);
