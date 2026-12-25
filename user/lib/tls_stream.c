@@ -17,11 +17,26 @@ typedef struct {
 } asteroid_tls_bio_data_t;
 
 static BIO_METHOD *asteroid_tls_bio_method;
+static int asteroid_tls_policy_ex_index = -1;
 
+static int asteroid_tls_policy_index(void) {
+    if (asteroid_tls_policy_ex_index >= 0)
+        return asteroid_tls_policy_ex_index;
+    int index = SSL_get_ex_new_index(0, NULL, NULL, NULL, NULL);
+    if (index < 0) return -1;
+    asteroid_tls_policy_ex_index = index;
+    return index;
+}
 
 static int asteroid_tls_verify_peer(X509_STORE_CTX *context, void *argument) {
+    (void)argument;
+    SSL *ssl = context != NULL ? (SSL *)X509_STORE_CTX_get_ex_data(
+        context, SSL_get_ex_data_X509_STORE_CTX_idx()) : NULL;
+    int index = asteroid_tls_policy_index();
     const asteroid_tls_peer_policy_t *policy =
-        (const asteroid_tls_peer_policy_t *)argument;
+        ssl != NULL && index >= 0
+            ? (const asteroid_tls_peer_policy_t *)SSL_get_ex_data(ssl, index)
+            : NULL;
     if (context == NULL || policy == NULL ||
         policy->trust_store == NULL || policy->trusted_time == NULL ||
         policy->hostname == NULL ||
@@ -65,12 +80,12 @@ int32_t asteroid_tls_stream_set_peer_policy(
     if (hostname_length == 0U || hostname_length > 253U)
         return -22;
 
-    /* The callback argument is retained by SSL_CTX, so callers must keep the
-       policy and its referenced objects alive until the handshake completes. */
+    int index = asteroid_tls_policy_index();
+    if (index < 0 || SSL_set_ex_data(ssl, index, (void *)policy) != 1)
+        return -12;
     SSL_CTX *context = SSL_get_SSL_CTX(ssl);
     if (context == NULL) return -22;
-    SSL_CTX_set_cert_verify_callback(context, asteroid_tls_verify_peer,
-                                     (void *)policy);
+    SSL_CTX_set_cert_verify_callback(context, asteroid_tls_verify_peer, NULL);
     SSL_set_verify(ssl, SSL_VERIFY_PEER, NULL);
     if (SSL_set_tlsext_host_name(ssl, policy->hostname) != 1)
         return -5;
@@ -235,8 +250,10 @@ static int asteroid_tls_bio_method_init(void) {
 int32_t asteroid_tls_stream_attach(SSL *ssl, uint32_t remote_ipv4,
                                    uint16_t remote_port, uint16_t local_port,
                                    uint64_t timeout_ticks) {
+    int policy_index = asteroid_tls_policy_index();
     if (ssl == NULL || remote_ipv4 == 0U || remote_port == 0U ||
-        local_port == 0U || timeout_ticks == 0U)
+        local_port == 0U || timeout_ticks == 0U || policy_index < 0 ||
+        SSL_get_ex_data(ssl, policy_index) == NULL)
         return -22;
     if (!asteroid_tls_bio_method_init()) return -12;
 

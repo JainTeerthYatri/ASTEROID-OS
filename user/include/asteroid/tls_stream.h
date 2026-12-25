@@ -6,9 +6,10 @@
 #include <openssl/ssl.h>
 #include <stdint.h>
 
-/* Peer policy is caller-owned and must remain valid through SSL_connect().
-   The verifier uses authenticated trusted time, SAN-only hostname matching,
-   strict chain validation, and mandatory CRL checking. */
+/* Peer policy and all referenced objects are caller-owned and must remain
+   valid until SSL_free() releases the SSL object. The verifier uses
+   authenticated trusted time, SAN-only hostname matching, strict chain
+   validation, and mandatory CRL checking. */
 typedef struct {
     X509_STORE *trust_store;
     const asteroid_trusted_time_snapshot_t *trusted_time;
