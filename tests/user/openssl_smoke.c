@@ -345,6 +345,143 @@ cleanup:
     return ok ? 1 : failure_stage;
 }
 
+
+static EVP_PKEY *generate_mldsa65_key(void) {
+    EVP_PKEY_CTX *context =
+        EVP_PKEY_CTX_new_from_name(NULL, "ML-DSA-65", NULL);
+    EVP_PKEY *key = NULL;
+    if (context == NULL || EVP_PKEY_keygen_init(context) != 1 ||
+        EVP_PKEY_generate(context, &key) != 1) {
+        EVP_PKEY_free(key);
+        key = NULL;
+    }
+    EVP_PKEY_CTX_free(context);
+    return key;
+}
+
+static int add_mldsa_certificate_extension(
+    X509 *certificate, X509 *issuer, int nid, const char *value) {
+    X509V3_CTX context;
+    X509V3_set_ctx(&context, issuer, certificate, NULL, NULL, 0);
+    X509_EXTENSION *extension =
+        X509V3_EXT_conf_nid(NULL, &context, nid, (char *)value);
+    if (extension == NULL) return 0;
+    int added = X509_add_ext(certificate, extension, -1);
+    X509_EXTENSION_free(extension);
+    return added == 1;
+}
+
+static int set_mldsa_certificate_name(X509_NAME *name, const char *common_name) {
+    return name != NULL &&
+        X509_NAME_add_entry_by_txt(name, "CN", MBSTRING_ASC,
+            (const unsigned char *)common_name, -1, -1, 0) == 1;
+}
+
+static int mldsa65_certificate_authentication_tests(
+    const asteroid_trusted_time_snapshot_t *snapshot) {
+    EVP_PKEY *root_key = NULL;
+    EVP_PKEY *leaf_key = NULL;
+    X509 *root = NULL;
+    X509 *leaf = NULL;
+    X509_STORE *store = NULL;
+    X509_STORE_CTX *verify = NULL;
+    int ok = 0;
+
+    if (snapshot == NULL || snapshot->authenticated != 1U ||
+        snapshot->utc_midpoint_seconds <= 3600U ||
+        snapshot->utc_midpoint_seconds > (uint64_t)INT64_MAX - 86400U)
+        goto cleanup;
+
+    root_key = generate_mldsa65_key();
+    leaf_key = generate_mldsa65_key();
+    root = X509_new();
+    leaf = X509_new();
+    store = X509_STORE_new();
+    verify = X509_STORE_CTX_new();
+    if (root_key == NULL || leaf_key == NULL || root == NULL ||
+        leaf == NULL || store == NULL || verify == NULL)
+        goto cleanup;
+
+    X509_NAME *root_name = X509_get_subject_name(root);
+    if (X509_set_version(root, 2L) != 1 ||
+        ASN1_INTEGER_set(X509_get_serialNumber(root), 1L) != 1 ||
+        ASN1_TIME_set(X509_getm_notBefore(root),
+            (time_t)(snapshot->utc_midpoint_seconds - 3600U)) == NULL ||
+        ASN1_TIME_set(X509_getm_notAfter(root),
+            (time_t)(snapshot->utc_midpoint_seconds + 86400U)) == NULL ||
+        X509_set_pubkey(root, root_key) != 1 ||
+        !set_mldsa_certificate_name(root_name, "ASTEROID ML-DSA Test Root") ||
+        X509_set_issuer_name(root, root_name) != 1 ||
+        !add_mldsa_certificate_extension(root, root, NID_basic_constraints,
+            "critical,CA:TRUE,pathlen:1") ||
+        !add_mldsa_certificate_extension(root, root, NID_key_usage,
+            "critical,keyCertSign,cRLSign") ||
+        !add_mldsa_certificate_extension(root, root, NID_subject_key_identifier,
+            "hash") ||
+        !add_mldsa_certificate_extension(root, root, NID_authority_key_identifier,
+            "keyid:always") ||
+        X509_sign(root, root_key, NULL) <= 0 ||
+        X509_verify(root, root_key) != 1)
+        goto cleanup;
+
+    X509_NAME *leaf_name = X509_get_subject_name(leaf);
+    if (X509_set_version(leaf, 2L) != 1 ||
+        ASN1_INTEGER_set(X509_get_serialNumber(leaf), 2L) != 1 ||
+        ASN1_TIME_set(X509_getm_notBefore(leaf),
+            (time_t)(snapshot->utc_midpoint_seconds - 1800U)) == NULL ||
+        ASN1_TIME_set(X509_getm_notAfter(leaf),
+            (time_t)(snapshot->utc_midpoint_seconds + 43200U)) == NULL ||
+        X509_set_pubkey(leaf, leaf_key) != 1 ||
+        !set_mldsa_certificate_name(leaf_name, "wrong.example") ||
+        X509_set_issuer_name(leaf, root_name) != 1 ||
+        !add_mldsa_certificate_extension(leaf, root, NID_basic_constraints,
+            "critical,CA:FALSE") ||
+        !add_mldsa_certificate_extension(leaf, root, NID_key_usage,
+            "critical,digitalSignature") ||
+        !add_mldsa_certificate_extension(leaf, root, NID_ext_key_usage,
+            "serverAuth") ||
+        !add_mldsa_certificate_extension(leaf, root, NID_subject_alt_name,
+            "DNS:asteroid.test") ||
+        !add_mldsa_certificate_extension(leaf, root, NID_subject_key_identifier,
+            "hash") ||
+        !add_mldsa_certificate_extension(leaf, root, NID_authority_key_identifier,
+            "keyid,issuer") ||
+        X509_sign(leaf, root_key, NULL) <= 0 ||
+        X509_verify(leaf, root_key) != 1 ||
+        X509_verify(leaf, leaf_key) == 1 ||
+        X509_STORE_add_cert(store, root) != 1 ||
+        X509_STORE_CTX_init(verify, store, leaf, NULL) != 1)
+        goto cleanup;
+
+    X509_VERIFY_PARAM *parameters = X509_STORE_CTX_get0_param(verify);
+    if (parameters == NULL ||
+        X509_VERIFY_PARAM_set_purpose(parameters, X509_PURPOSE_SSL_SERVER) != 1 ||
+        X509_VERIFY_PARAM_set_flags(parameters, X509_V_FLAG_X509_STRICT) != 1 ||
+        X509_VERIFY_PARAM_set1_host(parameters, "asteroid.test", 0U) != 1)
+        goto cleanup;
+    X509_VERIFY_PARAM_set_hostflags(parameters,
+                                    X509_CHECK_FLAG_NEVER_CHECK_SUBJECT);
+    X509_VERIFY_PARAM_set_auth_level(parameters, 2);
+    X509_VERIFY_PARAM_set_time(parameters,
+                               (time_t)snapshot->utc_midpoint_seconds);
+    if (X509_verify_cert(verify) != 1)
+        goto cleanup;
+
+    X509_VERIFY_PARAM_set1_host(parameters, "wrong.example", 0U);
+    if (X509_verify_cert(verify) == 1)
+        goto cleanup;
+    ok = 1;
+
+cleanup:
+    X509_STORE_CTX_free(verify);
+    X509_STORE_free(store);
+    X509_free(leaf);
+    X509_free(root);
+    EVP_PKEY_free(leaf_key);
+    EVP_PKEY_free(root_key);
+    return ok;
+}
+
 static int trusted_x509_policy_tests(void) {
     const unsigned char *root_cursor = ASTEROID_TEST_ROOT_DER;
     const unsigned char *leaf_cursor = ASTEROID_TEST_LEAF_DER;
@@ -388,6 +525,9 @@ static int trusted_x509_policy_tests(void) {
     failure_stage = 4;
     if (asteroid_x509_verify_server(store, leaf, NULL, "asteroid.test",
             &snapshot, 10000U) != 0)
+        goto cleanup;
+    failure_stage = 10;
+    if (!mldsa65_certificate_authentication_tests(&snapshot))
         goto cleanup;
     failure_stage = 5;
     if (!tls_ring3_bio_e2e_tests(store, &snapshot))
