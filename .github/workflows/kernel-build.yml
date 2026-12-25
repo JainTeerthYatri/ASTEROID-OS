@@ -28,7 +28,7 @@ jobs:
       - name: Install cloud build and test tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y build-essential gcc-x86-64-linux-gnu binutils-x86-64-linux-gnu make git curl xorriso qemu-system-x86 perl gnutls-bin
+          sudo apt-get install -y build-essential gcc-x86-64-linux-gnu binutils-x86-64-linux-gnu make git curl xorriso qemu-system-x86 perl gnutls-bin clang
 
       - name: Fetch official Limine protocol headers
         run: |
@@ -88,15 +88,15 @@ jobs:
           mkdir -p "$FUZZ_SOURCE"
           tar -xzf "${RUNNER_TEMP}/asteroid-openssl-port-probe/openssl-3.5.10.tar.gz" -C "$FUZZ_SOURCE" --strip-components=1
           cd "$FUZZ_SOURCE"
-          CFLAGS="-O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer" \
+          CC=clang CFLAGS="-O1 -g -fsanitize=fuzzer-no-link,address,undefined -fno-omit-frame-pointer" \
             ./Configure linux-x86_64 no-tests no-shared no-fips no-zlib no-comp \
               --prefix="${GITHUB_WORKSPACE}/build/openssl-fuzz" \
               --openssldir="${GITHUB_WORKSPACE}/build/openssl-fuzz/ssl" \
               > "${GITHUB_WORKSPACE}/build/openssl-fuzz-configure.log" 2>&1
           make -j2 build_sw > "${GITHUB_WORKSPACE}/build/openssl-fuzz-build.log" 2>&1
           cd "${GITHUB_WORKSPACE}"
-          cc -std=c11 -O1 -g -Wall -Wextra -Werror \
-            -fsanitize=address,undefined -fno-omit-frame-pointer \
+          clang -std=c11 -O1 -g -Wall -Wextra -Werror \
+            -fsanitize=fuzzer-no-link,address,undefined -fno-omit-frame-pointer \
             -I"$FUZZ_SOURCE/include" \
             tests/tls_clienthello_sanitizer_smoke.c \
             "$FUZZ_SOURCE/libssl.a" "$FUZZ_SOURCE/libcrypto.a" \
@@ -106,6 +106,25 @@ jobs:
             build/tls-clienthello-sanitizer-smoke \
               build/openssl-smoke-certs/leaf.pem \
               build/openssl-smoke-certs/leaf.key
+
+          mkdir -p build/tls-clienthello-corpus
+          clang -std=c11 -O1 -g -Wall -Wextra -Werror \
+            -fsanitize=fuzzer-no-link,address,undefined -fno-omit-frame-pointer \
+            -I"$FUZZ_SOURCE/include" tests/tls_clienthello_seed.c \
+            "$FUZZ_SOURCE/libssl.a" "$FUZZ_SOURCE/libcrypto.a" \
+            -ldl -pthread -lm -o build/tls-clienthello-seed
+          build/tls-clienthello-seed build/tls-clienthello-corpus/clienthello.bin
+          clang -std=c11 -O1 -g -Wall -Wextra -Werror \
+            -fsanitize=fuzzer,address,undefined -fno-omit-frame-pointer \
+            -I"$FUZZ_SOURCE/include" tests/tls_clienthello_libfuzzer.c \
+            "$FUZZ_SOURCE/libssl.a" "$FUZZ_SOURCE/libcrypto.a" \
+            -ldl -pthread -lm -o build/tls-clienthello-libfuzzer
+          ASAN_OPTIONS=detect_leaks=1:abort_on_error=1 \
+          UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1 \
+            build/tls-clienthello-libfuzzer \
+              -max_total_time=15 -runs=100000 -max_len=8192 -timeout=2 \
+              build/tls-clienthello-corpus
+          echo "TLS_CLIENTHELLO_LIBFUZZER_OK"
 
       - name: Run graphics camera, projection, and triangle-clipping tests
         run: |
