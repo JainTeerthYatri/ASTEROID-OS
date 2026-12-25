@@ -14,6 +14,8 @@ on:
       - user/lib/roughtime.c
       - user/lib/roughtime_tcp.c
       - user/lib/stream.c
+      - user/lib/tls_stream.c
+      - user/include/asteroid/tls_stream.h
       - user/include/asteroid/roughtime.h
       - user/lib/trusted_time.c
       - user/lib/x509_verify.c
