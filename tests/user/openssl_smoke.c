@@ -12,6 +12,7 @@
 #include <openssl/x509.h>
 #include <openssl/x509_vfy.h>
 #include <openssl/x509v3.h>
+#include <openssl/objects.h>
 #include <stdint.h>
 #include <string.h>
 #include <stddef.h>
@@ -257,6 +258,83 @@ cleanup:
     return ok;
 }
 
+
+static int tls_hybrid_ring3_bio_e2e_tests(
+    X509_STORE *store, const asteroid_trusted_time_snapshot_t *snapshot) {
+    static const unsigned char request[] = "ASTEROID HYBRID TLS13\n";
+    static const unsigned char expected[] = "31SLT DIRBYH DIORETSA\n";
+    static const unsigned char close_request[] = "CLOSE\n";
+    unsigned char response[sizeof(expected)];
+    SSL_CTX *context = SSL_CTX_new(TLS_client_method());
+    SSL *ssl = NULL;
+    int ok = 0;
+    asteroid_tls_peer_policy_t policy = {
+        store, snapshot, "asteroid.test", 10000U
+    };
+
+    if (context == NULL ||
+        SSL_CTX_set_min_proto_version(context, TLS1_3_VERSION) != 1 ||
+        SSL_CTX_set_max_proto_version(context, TLS1_3_VERSION) != 1 ||
+        SSL_CTX_set1_groups_list(context, "X25519MLKEM768") != 1)
+        goto cleanup;
+    ssl = SSL_new(context);
+    if (ssl == NULL ||
+        asteroid_tls_stream_set_peer_policy(ssl, &policy) != 0)
+        goto cleanup;
+
+    uint64_t start = asteroid_test_ticks();
+    int32_t attached = -11;
+    for (;;) {
+        attached = asteroid_tls_stream_attach(
+            ssl, 0x0A000202U, 18444U, 43001U, 6000U);
+        if (attached == 0) break;
+        if (attached != -11) goto cleanup;
+        uint64_t now = asteroid_test_ticks();
+        if (now < start || now - start >= 6000U) goto cleanup;
+        __asm__ volatile ("pause");
+    }
+    if (attached != 0 || SSL_connect(ssl) != 1 ||
+        strcmp(SSL_get_version(ssl), "TLSv1.3") != 0)
+        goto cleanup;
+
+    const char *group_name = OBJ_nid2sn(SSL_get_negotiated_group(ssl));
+    if (group_name == NULL || strcmp(group_name, "X25519MLKEM768") != 0)
+        goto cleanup;
+
+    size_t sent = 0U;
+    while (sent < sizeof(request) - 1U) {
+        int result = SSL_write(ssl, request + sent,
+                               (int)(sizeof(request) - 1U - sent));
+        if (result <= 0) goto cleanup;
+        sent += (size_t)result;
+    }
+
+    size_t received = 0U;
+    while (received < sizeof(expected) - 1U) {
+        int result = SSL_read(ssl, response + received,
+                              (int)(sizeof(expected) - 1U - received));
+        if (result <= 0) goto cleanup;
+        received += (size_t)result;
+    }
+    if (CRYPTO_memcmp(expected, response, sizeof(expected) - 1U) != 0)
+        goto cleanup;
+
+    sent = 0U;
+    while (sent < sizeof(close_request) - 1U) {
+        int result = SSL_write(ssl, close_request + sent,
+                               (int)(sizeof(close_request) - 1U - sent));
+        if (result <= 0) goto cleanup;
+        sent += (size_t)result;
+    }
+    ok = 1;
+
+cleanup:
+    OPENSSL_cleanse(response, sizeof(response));
+    SSL_free(ssl);
+    SSL_CTX_free(context);
+    return ok;
+}
+
 static int trusted_x509_policy_tests(void) {
     const unsigned char *root_cursor = ASTEROID_TEST_ROOT_DER;
     const unsigned char *leaf_cursor = ASTEROID_TEST_LEAF_DER;
@@ -298,6 +376,8 @@ static int trusted_x509_policy_tests(void) {
             &snapshot, 10000U) != 0)
         goto cleanup;
     if (!tls_ring3_bio_e2e_tests(store, &snapshot))
+        goto cleanup;
+    if (!tls_hybrid_ring3_bio_e2e_tests(store, &snapshot))
         goto cleanup;
     if (asteroid_x509_verify_server(store, leaf, NULL, "wrong.example",
             &snapshot, 10000U) != -13)

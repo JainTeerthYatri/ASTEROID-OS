@@ -2455,6 +2455,15 @@ void kmain(void) {
                 asteroid_serial_write("ASTEROID OS: TLS_PEER_FIREWALL_SETUP_FAILED\\r\\n");
                 halt_forever();
             }
+            if (!asteroid_firewall_add_ipv4_rule(ASTEROID_FIREWALL_EGRESS,
+                    0x0A00020FU, 0xFFFFFFFFU, 0x0A000202U, 0xFFFFFFFFU,
+                    6U, 43001U, 18444U, ASTEROID_FIREWALL_ALLOW) ||
+                !asteroid_firewall_add_ipv4_rule(ASTEROID_FIREWALL_INGRESS,
+                    0x0A000202U, 0xFFFFFFFFU, 0x0A00020FU, 0xFFFFFFFFU,
+                    6U, 18444U, 43001U, ASTEROID_FIREWALL_ALLOW)) {
+                asteroid_serial_write("ASTEROID OS: TLS_HYBRID_PEER_FIREWALL_SETUP_FAILED\r\n");
+                halt_forever();
+            }
         }
         if (!run_ring3_user_smoke_timeout("openssl-smoke",
                 "/bin/openssl-smoke.elf",
@@ -2465,6 +2474,7 @@ void kmain(void) {
             halt_forever();
         }
         asteroid_serial_write("ASTEROID OS: OPENSSL_RING3_RUNTIME_OK\r\n");
+        asteroid_serial_write("ASTEROID OS: TLS13_HYBRID_RING3_E2E_OK\r\n");
         if (e1000_driver_available) {
             asteroid_firewall_reset();
             asteroid_net_arp_cache_flush();

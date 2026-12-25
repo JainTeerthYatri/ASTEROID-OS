@@ -64,6 +64,22 @@ jobs:
           tar --format=ustar -C rootfs -cf build/initramfs.tar etc bin
           test -s build/initramfs.tar
 
+      - name: Build OpenSSL 3.5.10 host hybrid TLS peer
+        shell: bash
+        run: |
+          set -euo pipefail
+          HOST_SOURCE="build/openssl-host-source"
+          mkdir -p "$HOST_SOURCE"
+          tar -xzf "${RUNNER_TEMP}/asteroid-openssl-port-probe/openssl-3.5.10.tar.gz" -C "$HOST_SOURCE" --strip-components=1
+          cd "$HOST_SOURCE"
+          ./Configure linux-x86_64 no-tests no-shared no-fips no-zlib no-comp \
+            --prefix="${GITHUB_WORKSPACE}/build/openssl-host" \
+            --openssldir="${GITHUB_WORKSPACE}/build/openssl-host/ssl" \
+            > "${GITHUB_WORKSPACE}/build/openssl-host-configure.log" 2>&1
+          make -j2 build_sw > "${GITHUB_WORKSPACE}/build/openssl-host-build.log" 2>&1
+          test -x apps/openssl
+          apps/openssl list -tls-groups | grep -q "X25519MLKEM768"
+
       - name: Run graphics camera, projection, and triangle-clipping tests
         run: |
           x86_64-linux-gnu-gcc -std=gnu11 -O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer -Wall -Wextra -Werror -Ikernel/include \
@@ -409,6 +425,12 @@ jobs:
           # QEMU SLIRP exposes the runner host at 10.0.2.2.
           python3 -u tools/crypto/tls-test-peer.py > build/tls-test-peer.log 2>&1 &
           tls_server_pid=$!
+          build/openssl-host-source/apps/openssl s_server \
+            -accept 18444 -cert build/openssl-smoke-certs/leaf.pem \
+            -key build/openssl-smoke-certs/leaf.key -tls1_3 \
+            -groups X25519MLKEM768 -rev -brief -naccept 3 \
+            > build/tls-hybrid-test-peer.log 2>&1 &
+          hybrid_tls_server_pid=$!
           python3 -u -c 'import socketserver
           class Echo(socketserver.BaseRequestHandler):
               def handle(self):
@@ -427,7 +449,7 @@ jobs:
           echo_server_pid=$!
           python3 -u tools/crypto/roughtime-test-peer.py > build/roughtime-test-peer.log 2>&1 &
           roughtime_server_pid=$!
-          trap 'cat build/tcp-echo-peer.log; cat build/roughtime-test-peer.log; cat build/tls-test-peer.log; kill "$echo_server_pid" "$roughtime_server_pid" "$tls_server_pid" 2>/dev/null || true' EXIT
+          trap 'cat build/tcp-echo-peer.log; cat build/roughtime-test-peer.log; cat build/tls-test-peer.log; cat build/tls-hybrid-test-peer.log; kill "$echo_server_pid" "$roughtime_server_pid" "$tls_server_pid" "$hybrid_tls_server_pid" 2>/dev/null || true' EXIT
           for port in 18101 18102 18103; do
             for attempt in $(seq 1 50); do
               if python3 -c "import socket; s=socket.create_connection(('127.0.0.1',$port),0.2); s.close()" 2>/dev/null; then break; fi
@@ -439,6 +461,15 @@ jobs:
               exit 1
             fi
           done
+          for attempt in $(seq 1 50); do
+            if ss -ltn 'sport = :18444' | grep -q LISTEN; then break; fi
+            sleep 0.1
+          done
+          if ! ss -ltn 'sport = :18444' | grep -q LISTEN; then
+            cat build/tls-hybrid-test-peer.log
+            echo "Hybrid TLS test peer failed to start"
+            exit 1
+          fi
           for attempt in $(seq 1 50); do
             if python3 -c 'import socket; s=socket.create_connection(("127.0.0.1",18443),0.2); s.close()' 2>/dev/null; then break; fi
             sleep 0.1
@@ -465,6 +496,8 @@ jobs:
           test "$(grep -c "TLS_PEER_VERSION TLSv1.3" build/tls-test-peer.log)" -eq 3
           test "$(grep -c "TLS_PEER_ECHO_OK ASTEROID TLS13 Ring3 BIO" build/tls-test-peer.log)" -eq 3
           grep -q "TLS_PEER_E2E_COMPLETE 3" build/tls-test-peer.log
+          grep -q "ASTEROID OS: TLS13_HYBRID_RING3_E2E_OK" build/production-serial.log
+          test "$(grep -c "Negotiated TLS1.3 group: X25519MLKEM768" build/tls-hybrid-test-peer.log)" -eq 3
           grep -q "RT_PEER_COUNT 18101 2" build/roughtime-test-peer.log
           grep -q "RT_PEER_COUNT 18102 2" build/roughtime-test-peer.log
           grep -q "RT_PEER_COUNT 18103 2" build/roughtime-test-peer.log
