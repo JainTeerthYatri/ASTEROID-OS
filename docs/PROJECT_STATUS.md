@@ -7,19 +7,20 @@
 
 ## Current stage
 
-**Current work: Stage 4F.9.6 — ML-DSA certificate/signature integration.** Stage 4F.9.1 entropy and 4F.9.2 Ring 3 TCP are implemented and QEMU-tested within their documented limits. Stages 4F.9.3–4F.9.5 pass the deterministic QEMU integration gate: six Roughtime TCP measurements across three pinned test peers, authenticated in-memory time snapshots, strict X.509 chain/SAN/validity/CRL checks, classical TLS 1.3 over the custom Ring 3 TCP BIO, and hybrid TLS 1.3 using X25519MLKEM768 with bidirectional application data. Boot Pipeline and CodeQL passed on commit c19a9fdbd95d28c1f1fa077d5c67819715d37156; the OpenSSL 3.5.10 freestanding port probe passed on the immediately preceding implementation commit.
+**Current work: Stage 4F.9.7 — independent interoperability and security qualification.** Stages 4F.9.1–4F.9.6 pass their deterministic QEMU integration gates. This includes Ring 3 TCP, the three-peer/six-measurement Roughtime test quorum, authenticated in-memory trusted time, strict X.509 chain/SAN/validity/mandatory-CRL verification, classical TLS 1.3 over the custom Ring 3 TCP BIO, hybrid TLS 1.3 using X25519MLKEM768, and ML-DSA-65 signed root/leaf certificate verification with positive and negative identity/signature checks.
 
-Stage 4F.9.6 adds runtime ML-DSA-65 key generation and an ML-DSA-signed root/leaf X.509 chain, including strict TLS-server purpose, authentication-level and SAN checks. The first QEMU implementation run passed; the negative-hostname case is being tightened to reinitialize its single-use OpenSSL verification context before final qualification.
+Stage 4F.9.7 now has a separate GnuTLS 3.8.3 TLS 1.3 echo peer interoperating with the ASTEROID OpenSSL 3.5.10 client over Ring 3 TCP; 8,192 deterministic TLS ClientHello mutations passed against an ASan/UBSan-instrumented OpenSSL 3.5.10 build; TLS handshakes satisfy a 10-second QEMU tick bound; and the OPENSSL_cleanse zeroing primitive test passes. These are bounded integration tests, not a full coverage-guided fuzz campaign, throughput benchmark, or proof of private-key lifecycle erasure.
 
-Production qualification remains open: public Roughtime endpoint qualification and image-pinned trust-anchor provisioning, persistent anti-rollback, physical entropy qualification, secure key storage/erasure, independent TLS interoperability, fuzzing, sanitizer coverage, performance measurement, and external cryptographic review. No FIPS validation or production quantum-safe guarantee is claimed.
+Production qualification remains open: public Roughtime endpoint and trust-anchor provisioning, persistent anti-rollback, physical entropy qualification, coverage-guided fuzzing of TLS/Roughtime/X.509 parsers, latency/throughput and packet-loss benchmarks, private-key erasure review, and external cryptographic review. No FIPS validation or production quantum-safe guarantee is claimed.
 
 ### Latest security and integration audit — 25 December 2026
 
 - Development remains confined to management-asteroid-os; main and backup-asteroid-os were not modified.
-- Commit c19a9fdbd95d28c1f1fa077d5c67819715d37156: Boot Pipeline run 51772367223 and CodeQL run 51772367273 passed. The Boot Pipeline verified three production TLS 1.3 sessions, three hybrid X25519MLKEM768 sessions, the Roughtime quorum, persistent filesystem reboot scenarios, and no-RDSEED fail-closed boot.
-- Commit 68e4dc5361200ce39f7f2b5a1bbd9681326eccb9: OpenSSL Freestanding Port Probe run 51803384829, Boot Pipeline run 51803384773, and CodeQL run 51803384848 passed. Ring 3 runtime smoke generated ML-DSA-65 root and leaf keys, signed and verified certificates, validated a strict TLS-server chain and SAN identity, and rejected a signature under the wrong key.
-- A follow-up correctness fix reinitializes X509_STORE_CTX before the negative hostname assertion; the verification context is single-use. The dedicated MLDSA65_CERT_AUTH_RING3_OK serial marker is added so later QEMU runs assert this path explicitly.
-- OpenSSL 3.5.10 is the selected implementation. The kernel ChaCha20-based PRNG remains unaudited and is not claimed as a certified CSPRNG or a production TLS entropy provider. QEMU RDSEED emulation does not qualify physical hardware entropy.
+- Commit 6000903dd4a878cb75658da32f67544e1da3aaf9: Boot Pipeline run 51807702627, CodeQL run 51807702535, and OpenSSL Freestanding Port Probe run 51807702571 all passed.
+- QEMU production serial logs verified OPENSSL_CLEANSE_ZEROING_RING3_OK, TLS_HANDSHAKE_PERF_BOUNDS_OK, MLDSA65_CERT_AUTH_RING3_OK, GNUTLS_TLS13_RING3_INTEROP_OK, and TLS13_HYBRID_RING3_E2E_OK on all three production boot passes; persistent reboot, divide, and invalid-opcode scenarios also passed.
+- Commit b2ad411a384a7d296282862c5650e63d8cf71bb5 passed 8,192 deterministic TLS 1.3 ClientHello mutations against an ASan/UBSan-instrumented OpenSSL 3.5.10 build with no sanitizer finding. The test is a bounded deterministic mutation smoke, not coverage-guided fuzzing.
+- Commit 879ccc1d235ee2e6d45909cc57c3c8de6b67efa6 added the independent GnuTLS 3.8.3 TLS 1.3 echo peer; its Boot Pipeline, CodeQL, and OpenSSL port-probe checks passed.
+- The 10-second handshake bound is a coarse regression ceiling, not a latency/throughput benchmark. The OPENSSL_cleanse test verifies a test buffer is zeroed; it does not prove all private-key copies are erased. The kernel ChaCha20-based PRNG remains unaudited and is not a certified CSPRNG or production TLS entropy provider.
 
 ## Verified implemented capabilities
 
