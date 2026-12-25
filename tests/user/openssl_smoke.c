@@ -199,6 +199,26 @@ static int fill_roughtime_test_servers(asteroid_roughtime_server_t servers[3]) {
 }
 
 
+
+static int openssl_cleanse_zeroing_tests(void) {
+    unsigned char key_material[96];
+    unsigned char nonzero = 0U;
+    for (size_t i = 0U; i < sizeof(key_material); ++i)
+        key_material[i] = (unsigned char)(i + 1U);
+    OPENSSL_cleanse(key_material, sizeof(key_material));
+    for (size_t i = 0U; i < sizeof(key_material); ++i)
+        nonzero |= key_material[i];
+    return nonzero == 0U;
+}
+
+static int tls_connect_with_performance_bound(SSL *ssl) {
+    uint64_t start = asteroid_test_ticks();
+    int result = SSL_connect(ssl);
+    uint64_t end = asteroid_test_ticks();
+    /* Ten-second upper bound for the TLS 1.3 handshake on the QEMU target. */
+    return result == 1 && end >= start && end - start <= 1000U;
+}
+
 static int tls_ring3_bio_e2e_tests(
     X509_STORE *store, const asteroid_trusted_time_snapshot_t *snapshot) {
     static const unsigned char payload[] = "ASTEROID TLS13 Ring3 BIO";
@@ -230,7 +250,7 @@ static int tls_ring3_bio_e2e_tests(
         if (now < start || now - start >= 6000U) goto cleanup;
         __asm__ volatile ("pause");
     }
-    if (attached != 0 || SSL_connect(ssl) != 1 ||
+    if (attached != 0 || !tls_connect_with_performance_bound(ssl) ||
         strcmp(SSL_get_version(ssl), "TLSv1.3") != 0)
         goto cleanup;
 
@@ -292,7 +312,7 @@ static int tls_gnutls_ring3_bio_e2e_tests(
         if (now < start || now - start >= 6000U) goto cleanup;
         __asm__ volatile ("pause");
     }
-    if (attached != 0 || SSL_connect(ssl) != 1 ||
+    if (attached != 0 || !tls_connect_with_performance_bound(ssl) ||
         strcmp(SSL_get_version(ssl), "TLSv1.3") != 0 ||
         SSL_get_verify_result(ssl) != X509_V_OK)
         goto cleanup;
@@ -359,7 +379,7 @@ static int tls_hybrid_ring3_bio_e2e_tests(
         __asm__ volatile ("pause");
     }
     failure_stage = 4;
-    if (attached != 0 || SSL_connect(ssl) != 1 ||
+    if (attached != 0 || !tls_connect_with_performance_bound(ssl) ||
         strcmp(SSL_get_version(ssl), "TLSv1.3") != 0)
         goto cleanup;
 
@@ -1091,6 +1111,8 @@ void asteroid_main(void) {
         RAND_bytes(random_output, (int)sizeof(random_output)) != 1)
         asteroid_exit(3);
     OPENSSL_cleanse(random_output, sizeof(random_output));
+    if (!openssl_cleanse_zeroing_tests())
+        asteroid_exit(12U);
 
     /* Wall-clock APIs must remain unavailable until authenticated time exists. */
     struct timeval wall_clock;
