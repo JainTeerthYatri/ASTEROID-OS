@@ -60,7 +60,7 @@ int32_t asteroid_tls_stream_set_peer_policy(
         return -22;
 
     size_t hostname_length = 0U;
-    while (hostname_length <= 253U && policy->hostname[hostname_length] != '\\0')
+    while (hostname_length <= 253U && policy->hostname[hostname_length] != '\0')
         ++hostname_length;
     if (hostname_length == 0U || hostname_length > 253U)
         return -22;
