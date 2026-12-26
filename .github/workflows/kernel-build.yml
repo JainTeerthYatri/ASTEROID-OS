@@ -258,6 +258,12 @@ jobs:
           x86_64-linux-gnu-gcc -std=gnu11 -O2 -Wall -Wextra -Werror -ffreestanding -fno-builtin -m64 -mno-red-zone -Iuser/include -c user/lib/random.c -o build/user-random-abi.o
           x86_64-linux-gnu-gcc -std=gnu11 -O2 -Wall -Wextra -Werror -ffreestanding -fno-builtin -m64 -mno-red-zone -Iuser/include -DASTEROID_RANDOM_MODE=1 -c tests/user/random_smoke.c -o build/user-random-abi-smoke.o
 
+      - name: Run trusted-time anti-rollback and generation-boundary tests
+        run: |
+          x86_64-linux-gnu-gcc -std=gnu11 -O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer -Wall -Wextra -Werror -Iuser/include \
+            tests/trusted_time_test.c user/lib/trusted_time.c -o build/trusted-time-test
+          build/trusted-time-test
+
       - name: Run ASTEROID E1000 ingress/egress firewall path tests
         run: |
           x86_64-linux-gnu-gcc -std=gnu11 -O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer -Wall -Wextra -Werror -Ikernel/include \

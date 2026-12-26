@@ -37,6 +37,15 @@ int32_t asteroid_trusted_time_snapshot_accept(
         key_id_nonzero |= sample->server_key_id[key_index];
     if (key_id_nonzero == 0U) return -22;
 
+    /* Snapshot state is security-sensitive: reject unknown state encodings
+       and never wrap the generation counter back to one. */
+    if (snapshot->authenticated > 1U ||
+        (snapshot->authenticated == 0U && snapshot->generation != 0U))
+        return -22;
+    if (snapshot->authenticated == 1U &&
+        snapshot->generation == UINT64_MAX)
+        return -75; /* EOVERFLOW: preserve strict generation monotonicity. */
+
     uint64_t midpoint = sample->midpoint_utc_seconds;
     uint32_t radius = sample->radius_seconds;
 
@@ -103,8 +112,8 @@ int32_t asteroid_trusted_time_snapshot_accept(
         radius = (uint32_t)intersection_radius;
     }
 
-    uint64_t next_generation =
-        snapshot->generation == UINT64_MAX ? 1U : snapshot->generation + 1U;
+    uint64_t next_generation = snapshot->authenticated == 1U
+        ? snapshot->generation + 1U : 1U;
     snapshot->utc_midpoint_seconds = midpoint;
     snapshot->uncertainty_seconds = radius;
     snapshot->monotonic_ticks = current_monotonic_ticks;
