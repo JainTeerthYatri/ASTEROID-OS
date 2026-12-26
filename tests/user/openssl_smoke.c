@@ -345,7 +345,6 @@ static int tls_hybrid_ring3_bio_e2e_tests(
     X509_STORE *store, const asteroid_trusted_time_snapshot_t *snapshot) {
     static const unsigned char request[] = "ASTEROID HYBRID TLS13\n";
     static const unsigned char expected[] = "31SLT DIRBYH DIORETSA\n";
-    static const unsigned char close_request[] = "CLOSE\n";
     unsigned char response[sizeof(expected)];
     SSL_CTX *context = SSL_CTX_new(TLS_client_method());
     SSL *ssl = NULL;
@@ -410,14 +409,9 @@ static int tls_hybrid_ring3_bio_e2e_tests(
     if (CRYPTO_memcmp(expected, response, sizeof(expected) - 1U) != 0)
         goto cleanup;
 
-    failure_stage = 9;
-    sent = 0U;
-    while (sent < sizeof(close_request) - 1U) {
-        int result = SSL_write(ssl, close_request + sent,
-                               (int)(sizeof(close_request) - 1U - sent));
-        if (result <= 0) goto cleanup;
-        sent += (size_t)result;
-    }
+    /* The OpenSSL s_server -rev peer closes after its single reverse-echo
+       exchange.  The hybrid TLS test validates negotiation and authenticated
+       application data; do not write another application record after EOF. */
     ok = 1;
 
 cleanup:
