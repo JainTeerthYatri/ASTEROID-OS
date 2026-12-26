@@ -163,8 +163,9 @@ jobs:
           EOF
           "$OPENSSL_APP" x509 -in build/x509-fuzz-ca/ca.pem -outform DER \
             -out "$CORPUS/ca-certificate.der"
-          "$OPENSSL_APP" ca -gencrl -batch -config build/x509-fuzz-ca/openssl.cnf \
-            -out build/x509-fuzz-ca/ca.crl.pem
+          OPENSSL_CONF="$PWD/build/x509-fuzz-ca/openssl.cnf" \
+            "$OPENSSL_APP" ca -gencrl -batch -config build/x509-fuzz-ca/openssl.cnf \
+              -out build/x509-fuzz-ca/ca.crl.pem
           "$OPENSSL_APP" crl -in build/x509-fuzz-ca/ca.crl.pem -outform DER \
             -out "$CORPUS/ca-crl.der"
           clang -std=c11 -O1 -g -Wall -Wextra -Werror \
