@@ -128,6 +128,56 @@ jobs:
               build/tls-clienthello-corpus
           echo "TLS_CLIENTHELLO_LIBFUZZER_OK"
 
+
+      - name: Fuzz X.509 certificate and CRL DER parsers with sanitizers
+        shell: bash
+        run: |
+          set -euo pipefail
+          OPENSSL_SOURCE="build/openssl-fuzz-source"
+          OPENSSL_APP="build/openssl-host-source/apps/openssl"
+          CORPUS="build/x509-der-corpus"
+          mkdir -p "$CORPUS" build/x509-fuzz-ca/newcerts
+          : > build/x509-fuzz-ca/index.txt
+          printf '1000\n' > build/x509-fuzz-ca/serial
+          printf '1000\n' > build/x509-fuzz-ca/crlnumber
+          "$OPENSSL_APP" req -x509 -newkey rsa:2048 -nodes -sha256 -days 2 \
+            -subj "/CN=ASTEROID DER Fuzz CA" \
+            -addext "basicConstraints=critical,CA:TRUE" \
+            -addext "keyUsage=critical,keyCertSign,cRLSign" \
+            -keyout build/x509-fuzz-ca/ca.key -out build/x509-fuzz-ca/ca.pem
+          cat > build/x509-fuzz-ca/openssl.cnf <<'EOF'
+          [ ca ]
+          default_ca = CA_default
+          [ CA_default ]
+          database = build/x509-fuzz-ca/index.txt
+          new_certs_dir = build/x509-fuzz-ca/newcerts
+          certificate = build/x509-fuzz-ca/ca.pem
+          private_key = build/x509-fuzz-ca/ca.key
+          serial = build/x509-fuzz-ca/serial
+          crlnumber = build/x509-fuzz-ca/crlnumber
+          default_md = sha256
+          default_crl_days = 1
+          policy = policy_any
+          [ policy_any ]
+          commonName = supplied
+          EOF
+          "$OPENSSL_APP" x509 -in build/x509-fuzz-ca/ca.pem -outform DER \
+            -out "$CORPUS/ca-certificate.der"
+          "$OPENSSL_APP" ca -gencrl -batch -config build/x509-fuzz-ca/openssl.cnf \
+            -out build/x509-fuzz-ca/ca.crl.pem
+          "$OPENSSL_APP" crl -in build/x509-fuzz-ca/ca.crl.pem -outform DER \
+            -out "$CORPUS/ca-crl.der"
+          clang -std=c11 -O1 -g -Wall -Wextra -Werror \
+            -fsanitize=fuzzer,address,undefined -fno-sanitize=function -fno-omit-frame-pointer \
+            -I"$OPENSSL_SOURCE/include" tests/x509_der_libfuzzer.c \
+            "$OPENSSL_SOURCE/libcrypto.a" -ldl -pthread -lm \
+            -o build/x509-der-libfuzzer
+          ASAN_OPTIONS=detect_leaks=1:abort_on_error=1 \
+          UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1 \
+            build/x509-der-libfuzzer -max_total_time=15 -runs=100000 \
+              -max_len=16384 -timeout=2 "$CORPUS"
+          echo "X509_CERTIFICATE_AND_CRL_DER_LIBFUZZER_OK"
+
       - name: Run graphics camera, projection, and triangle-clipping tests
         run: |
           x86_64-linux-gnu-gcc -std=gnu11 -O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer -Wall -Wextra -Werror -Ikernel/include \
