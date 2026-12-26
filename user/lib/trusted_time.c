@@ -157,8 +157,6 @@ int32_t asteroid_trusted_time_snapshot_get(
     uint64_t midpoint = snapshot->utc_midpoint_seconds + elapsed_seconds;
     uint64_t fractional_ticks =
         elapsed_ticks % ASTEROID_TRUSTED_TIME_TICKS_PER_SECOND;
-    uint64_t fractional_milliseconds =
-        fractional_ticks * (1000U / ASTEROID_TRUSTED_TIME_TICKS_PER_SECOND);
     uint64_t drift = trusted_time_drift_bound(elapsed_seconds);
     if ((uint64_t)snapshot->uncertainty_seconds > UINT64_MAX - drift)
         return -34;
