@@ -155,23 +155,30 @@ int32_t asteroid_trusted_time_snapshot_get(
     if (snapshot->utc_midpoint_seconds > UINT64_MAX - elapsed_seconds)
         return -34;
     uint64_t midpoint = snapshot->utc_midpoint_seconds + elapsed_seconds;
-    uint64_t uncertainty_seconds =
-        (uint64_t)snapshot->uncertainty_seconds +
-        trusted_time_drift_bound(elapsed_seconds);
     uint64_t fractional_ticks =
         elapsed_ticks % ASTEROID_TRUSTED_TIME_TICKS_PER_SECOND;
     uint64_t fractional_milliseconds =
         fractional_ticks * (1000U / ASTEROID_TRUSTED_TIME_TICKS_PER_SECOND);
-    uint64_t latest_extra_seconds = fractional_ticks != 0U ? 1U : 0U;
-    if (midpoint < uncertainty_seconds ||
-        midpoint > UINT64_MAX - uncertainty_seconds - latest_extra_seconds)
+    uint64_t drift = trusted_time_drift_bound(elapsed_seconds);
+    if ((uint64_t)snapshot->uncertainty_seconds > UINT64_MAX - drift)
         return -34;
-    /* The midpoint is rounded down to whole seconds.  The upper bound
-       therefore includes the remaining fractional second; report the larger
-       side of the interval as the conservative symmetric uncertainty. */
+    uint64_t uncertainty_seconds =
+        (uint64_t)snapshot->uncertainty_seconds + drift;
+    uint64_t latest_extra_seconds = fractional_ticks != 0U ? 1U : 0U;
+    if (uncertainty_seconds > UINT64_MAX - latest_extra_seconds)
+        return -34;
+    uint64_t upper_uncertainty_seconds =
+        uncertainty_seconds + latest_extra_seconds;
+    if (midpoint < uncertainty_seconds ||
+        midpoint > UINT64_MAX - upper_uncertainty_seconds)
+        return -34;
+    /* The whole-second midpoint is rounded down. Include both the remaining
+       fractional milliseconds and the conservative upper-second allowance. */
+    if (upper_uncertainty_seconds >
+        (UINT64_MAX - fractional_milliseconds) / 1000U)
+        return -34;
     uint64_t uncertainty_milliseconds =
-        (uncertainty_seconds + latest_extra_seconds) * 1000U;
-    (void)fractional_milliseconds;
+        upper_uncertainty_seconds * 1000U + fractional_milliseconds;
     if (uncertainty_milliseconds > maximum_uncertainty_milliseconds)
         return -34;
 
