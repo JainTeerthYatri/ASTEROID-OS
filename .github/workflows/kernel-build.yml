@@ -140,7 +140,7 @@ jobs:
           : > build/x509-fuzz-ca/index.txt
           printf '1000\n' > build/x509-fuzz-ca/serial
           printf '1000\n' > build/x509-fuzz-ca/crlnumber
-          "$OPENSSL_APP" req -x509 -newkey rsa:2048 -nodes -sha256 -days 2 \
+          OPENSSL_CONF=/dev/null "$OPENSSL_APP" req -x509 -newkey rsa:2048 -nodes -sha256 -days 2 \
             -subj "/CN=ASTEROID DER Fuzz CA" \
             -addext "basicConstraints=critical,CA:TRUE" \
             -addext "keyUsage=critical,keyCertSign,cRLSign" \
