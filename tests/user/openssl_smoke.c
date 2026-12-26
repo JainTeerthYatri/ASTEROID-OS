@@ -332,7 +332,11 @@ static int tls_gnutls_ring3_bio_e2e_tests(
         if (result <= 0) goto cleanup;
         received += (size_t)result;
     }
-    ok = CRYPTO_memcmp(payload, echoed, sizeof(payload) - 1U) == 0;
+    if (CRYPTO_memcmp(payload, echoed, sizeof(payload) - 1U) != 0)
+        goto cleanup;
+    /* Send TLS close_notify so the GnuTLS echo peer can finish cleanly. */
+    int shutdown_result = SSL_shutdown(ssl);
+    ok = shutdown_result >= 0;
 
 cleanup:
     OPENSSL_cleanse(echoed, sizeof(echoed));
