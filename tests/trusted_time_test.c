@@ -83,7 +83,7 @@ int main(void) {
         now.utc_seconds != base_utc + 1U ||
         now.earliest_utc_seconds != base_utc - 2U ||
         now.latest_utc_seconds != base_utc + 5U ||
-        now.uncertainty_milliseconds != 3500U)
+        now.uncertainty_milliseconds != 4000U)
         return 8;
 
     /* Expiry and monotonic rollback must fail without publishing partial data. */

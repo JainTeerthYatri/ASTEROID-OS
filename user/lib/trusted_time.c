@@ -166,8 +166,12 @@ int32_t asteroid_trusted_time_snapshot_get(
     if (midpoint < uncertainty_seconds ||
         midpoint > UINT64_MAX - uncertainty_seconds - latest_extra_seconds)
         return -34;
+    /* The midpoint is rounded down to whole seconds.  The upper bound
+       therefore includes the remaining fractional second; report the larger
+       side of the interval as the conservative symmetric uncertainty. */
     uint64_t uncertainty_milliseconds =
-        uncertainty_seconds * 1000U + fractional_milliseconds;
+        (uncertainty_seconds + latest_extra_seconds) * 1000U;
+    (void)fractional_milliseconds;
     if (uncertainty_milliseconds > maximum_uncertainty_milliseconds)
         return -34;
 
