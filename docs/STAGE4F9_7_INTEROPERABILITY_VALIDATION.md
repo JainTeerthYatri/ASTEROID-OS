@@ -21,7 +21,7 @@
 
 ## Remaining qualification gates
 
-- Longer-duration, corpus-retaining coverage-guided fuzzing for TLS records and handshake states beyond ClientHello, broader X.509/ASN.1 and malformed-chain paths, and Roughtime packets. Current 15-second CI targets cover TLS ClientHello and X.509 certificate/CRL DER parsing only.
+- Longer-duration, corpus-retaining coverage-guided fuzzing, broader X.509/ASN.1 and malformed-chain paths, and Roughtime packets remain open. The CI now also fuzzes TLS record/handshake input delivered in fragmented chunks (15 seconds, up to 100,000 runs, 8 KiB input cap); this is bounded coverage, not a long-duration campaign or complete TLS state-machine qualification.
 - Independent implementation and version matrix beyond the current GnuTLS 3.8.3 classical TLS peer; hybrid TLS interoperability with independent PQ-capable stacks.
 - Latency/throughput measurements, retransmission and packet-loss behavior, memory high-water marks, and stress testing.
 - Private-key lifecycle and erasure review, including provider/allocator copies and failure paths.

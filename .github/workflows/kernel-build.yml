@@ -128,6 +128,24 @@ jobs:
               build/tls-clienthello-corpus
           echo "TLS_CLIENTHELLO_LIBFUZZER_OK"
 
+      - name: Fuzz fragmented TLS record and handshake input
+        shell: bash
+        run: |
+          set -euo pipefail
+          OPENSSL_SOURCE="build/openssl-fuzz-source"
+          clang -std=c11 -O1 -g -Wall -Wextra -Werror \
+            -fsanitize=fuzzer,address,undefined -fno-sanitize=function -fno-omit-frame-pointer \
+            -I"$OPENSSL_SOURCE/include" tests/tls_record_libfuzzer.c \
+            "$OPENSSL_SOURCE/libssl.a" "$OPENSSL_SOURCE/libcrypto.a" \
+            -ldl -pthread -lm -o build/tls-record-libfuzzer
+          mkdir -p build/tls-record-corpus
+          cp build/tls-clienthello-corpus/clienthello.bin build/tls-record-corpus/
+          ASAN_OPTIONS=detect_leaks=1:abort_on_error=1 \
+          UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1 \
+            build/tls-record-libfuzzer -max_total_time=15 -runs=100000 \
+              -max_len=8192 -timeout=2 build/tls-record-corpus
+          echo "TLS_RECORD_FRAGMENTATION_LIBFUZZER_OK"
+
 
       - name: Fuzz ASTEROID Roughtime response parser and verifier
         shell: bash
