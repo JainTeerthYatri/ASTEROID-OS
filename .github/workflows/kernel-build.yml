@@ -141,6 +141,7 @@ jobs:
             "$OPENSSL_SOURCE/libcrypto.a" -ldl -pthread -lm \
             -o build/roughtime-response-libfuzzer
           mkdir -p build/roughtime-response-corpus
+          cp tests/fuzz/roughtime/*.bin build/roughtime-response-corpus/
           ASAN_OPTIONS=detect_leaks=1:abort_on_error=1 \
           UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1 \
             build/roughtime-response-libfuzzer -max_total_time=15 -runs=100000 \
