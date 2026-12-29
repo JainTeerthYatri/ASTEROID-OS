@@ -129,6 +129,24 @@ jobs:
           echo "TLS_CLIENTHELLO_LIBFUZZER_OK"
 
 
+      - name: Fuzz ASTEROID Roughtime response parser and verifier
+        shell: bash
+        run: |
+          set -euo pipefail
+          OPENSSL_SOURCE="build/openssl-fuzz-source"
+          clang -std=c11 -O1 -g -Wall -Wextra -Werror \
+            -fsanitize=fuzzer,address,undefined -fno-sanitize=function -fno-omit-frame-pointer \
+            -Iuser/include -I"$OPENSSL_SOURCE/include" \
+            tests/roughtime_response_libfuzzer.c user/lib/roughtime.c \
+            "$OPENSSL_SOURCE/libcrypto.a" -ldl -pthread -lm \
+            -o build/roughtime-response-libfuzzer
+          mkdir -p build/roughtime-response-corpus
+          ASAN_OPTIONS=detect_leaks=1:abort_on_error=1 \
+          UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1 \
+            build/roughtime-response-libfuzzer -max_total_time=15 -runs=100000 \
+              -max_len=1036 -timeout=2 build/roughtime-response-corpus
+          echo "ROUGHTIME_RESPONSE_LIBFUZZER_OK"
+
       - name: Fuzz X.509 certificate and CRL DER parsers with sanitizers
         shell: bash
         run: |
