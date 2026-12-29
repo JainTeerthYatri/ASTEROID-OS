@@ -21,8 +21,15 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
     if (data == NULL || size > ASTEROID_ROUGHTIME_PACKET_BYTES) return 0;
     if (asteroid_roughtime_build_request(nonce, pinned_key, request,
             sizeof(request), &request_length) != 0) return 0;
+    /* Fuzz both trust boundaries: arbitrary response bytes against a valid
+       locally built request, and arbitrary request bytes against a bounded
+       response candidate. This reaches request-map parsing as well as the
+       response/delegation/SREP parsers without trusting fuzzer input. */
     (void)asteroid_roughtime_verify_response(request, request_length,
         data, size, nonce, pinned_key,
+        ASTEROID_ROUGHTIME_MAX_RADIUS_SECONDS, &sample);
+    (void)asteroid_roughtime_verify_response(data, size,
+        request, request_length, nonce, pinned_key,
         ASTEROID_ROUGHTIME_MAX_RADIUS_SECONDS, &sample);
     return 0;
 }
