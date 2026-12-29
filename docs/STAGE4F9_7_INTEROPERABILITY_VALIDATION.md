@@ -40,3 +40,10 @@ The first Clang coverage-instrumented run reported a function-pointer type diagn
 - CodeQL run 52543096379 — passed.
 - The OpenSSL Freestanding Port Probe was not triggered by this workflow-only change; its previously recorded passing run remains 51807702571 on the earlier tested implementation commit. Do not interpret it as validation of the latest commit.
 - Stage 4F.9.7 remains in progress; these CI results do not close the independent review, production trust/entropy, anti-rollback, hardware, stress, or private-key lifecycle gates.
+
+## Roughtime parser fuzzing maintenance
+
+- Added `tests/roughtime_response_libfuzzer.c` and a Boot Pipeline Clang libFuzzer target for the bounded Roughtime response parser/verifier. The target uses AddressSanitizer and UndefinedBehaviorSanitizer (with only the documented OpenSSL function-type callback check excluded), a 1,036-byte maximum input, a 2-second per-input timeout, and a 15-second / 100,000-run CI budget.
+- The harness builds a fixed, deterministic request and mutates arbitrary response bytes. The CI corpus starts empty and is ephemeral; this is a bounded smoke-fuzz gate, not retained-corpus, valid-response coverage or long-duration qualification.
+- Commit `e3f909278621382ea4a2e192b38d53d77567f72d`: Boot Pipeline run 52549335746 — passed, including the Roughtime fuzz target; CodeQL run 52549335688 — passed.
+- Stage 4F.9.7 remains in progress. Seeded valid/malformed Roughtime response corpus coverage, longer fuzz campaigns, and independent cryptographic qualification remain open.
