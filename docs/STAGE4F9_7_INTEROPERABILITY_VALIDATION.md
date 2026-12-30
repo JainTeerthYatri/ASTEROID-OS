@@ -21,7 +21,7 @@
 
 ## Remaining qualification gates
 
-- Longer-duration, corpus-retaining coverage-guided fuzzing and malformed certificate-chain verification remain open. The CI X.509 DER fuzzer now exercises certificate, CRL, certificate-request, distinguished-name, and extension decoders (15 seconds, up to 100,000 runs, 16 KiB input cap); TLS record/handshake input is also fuzzed in fragmented chunks. These are bounded parser gates, not complete ASN.1 or chain-verification qualification.
+- Longer-duration fuzzing remains open. CI now retains the bounded TLS, Roughtime, and X.509 seed/corpus directories as 14-day artifacts. The X.509 DER fuzzer exercises certificate, CRL, certificate-request, distinguished-name, and extension decoders (15 seconds, up to 100,000 runs, 16 KiB input cap). A separate sanitizer-backed X.509 chain-verification fuzzer uses a generated local CA trust anchor and valid server leaf seed, then mutates the leaf through OpenSSL's server-purpose, hostname-constrained verification path. TLS record/handshake input is fuzzed in fragmented chunks. These are bounded CI gates, not complete ASN.1 or chain-verification qualification.
 - Independent implementation and version matrix beyond the current GnuTLS 3.8.3 classical TLS peer; hybrid TLS interoperability with independent PQ-capable stacks.
 - Latency/throughput measurements, retransmission and packet-loss behavior, memory high-water marks, and stress testing.
 - Private-key lifecycle and erasure review, including provider/allocator copies and failure paths.

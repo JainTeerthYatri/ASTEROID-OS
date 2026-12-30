@@ -216,6 +216,37 @@ jobs:
               -max_len=16384 -timeout=2 "$CORPUS"
           echo "X509_CERTIFICATE_AND_CRL_DER_LIBFUZZER_OK"
 
+          # Generate a valid leaf so mutations exercise the certificate-chain
+          # verification path, not only the DER decoder.
+          cat >> build/x509-fuzz-ca/openssl.cnf <<'EOF'
+          [ leaf_ext ]
+          basicConstraints = critical,CA:FALSE
+          keyUsage = critical,digitalSignature,keyEncipherment
+          extendedKeyUsage = serverAuth
+          subjectAltName = DNS:asteroid.test
+          EOF
+          OPENSSL_CONF=/dev/null "$OPENSSL_APP" req -new -newkey rsa:2048 -nodes \
+            -subj "/CN=asteroid.test" \
+            -keyout build/x509-fuzz-ca/leaf.key \
+            -out build/x509-fuzz-ca/leaf.csr
+          OPENSSL_CONF="$PWD/build/x509-fuzz-ca/openssl.cnf" \
+            "$OPENSSL_APP" ca -batch -config build/x509-fuzz-ca/openssl.cnf \
+              -extensions leaf_ext -in build/x509-fuzz-ca/leaf.csr \
+              -out build/x509-fuzz-ca/leaf.pem
+          "$OPENSSL_APP" x509 -in build/x509-fuzz-ca/leaf.pem -outform DER \
+            -out "$CORPUS/valid-leaf.der"
+          clang -std=c11 -O1 -g -Wall -Wextra -Werror \
+            -fsanitize=fuzzer,address,undefined -fno-sanitize=function -fno-omit-frame-pointer \
+            -I"$OPENSSL_SOURCE/include" tests/x509_chain_libfuzzer.c \
+            "$OPENSSL_SOURCE/libcrypto.a" -ldl -pthread -lm \
+            -o build/x509-chain-libfuzzer
+          ASTEROID_X509_FUZZ_CA="$CORPUS/ca-certificate.der" \
+          ASAN_OPTIONS=detect_leaks=1:abort_on_error=1 \
+          UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1 \
+            build/x509-chain-libfuzzer -max_total_time=15 -runs=100000 \
+              -max_len=16384 -timeout=2 "$CORPUS/valid-leaf.der"
+          echo "X509_CHAIN_VERIFY_LIBFUZZER_OK"
+
       - name: Retain sanitizer fuzzing corpora
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
