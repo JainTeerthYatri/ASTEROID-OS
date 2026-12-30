@@ -21,7 +21,7 @@
 
 ## Remaining qualification gates
 
-- Longer-duration, corpus-retaining coverage-guided fuzzing, broader X.509/ASN.1 and malformed-chain paths, and Roughtime packets remain open. The CI now also fuzzes TLS record/handshake input delivered in fragmented chunks (15 seconds, up to 100,000 runs, 8 KiB input cap); this is bounded coverage, not a long-duration campaign or complete TLS state-machine qualification.
+- Longer-duration, corpus-retaining coverage-guided fuzzing and malformed certificate-chain verification remain open. The CI X.509 DER fuzzer now exercises certificate, CRL, certificate-request, distinguished-name, and extension decoders (15 seconds, up to 100,000 runs, 16 KiB input cap); TLS record/handshake input is also fuzzed in fragmented chunks. These are bounded parser gates, not complete ASN.1 or chain-verification qualification.
 - Independent implementation and version matrix beyond the current GnuTLS 3.8.3 classical TLS peer; hybrid TLS interoperability with independent PQ-capable stacks.
 - Latency/throughput measurements, retransmission and packet-loss behavior, memory high-water marks, and stress testing.
 - Private-key lifecycle and erasure review, including provider/allocator copies and failure paths.
