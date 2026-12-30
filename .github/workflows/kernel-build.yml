@@ -216,6 +216,19 @@ jobs:
               -max_len=16384 -timeout=2 "$CORPUS"
           echo "X509_CERTIFICATE_AND_CRL_DER_LIBFUZZER_OK"
 
+      - name: Retain sanitizer fuzzing corpora
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: asteroid-sanitizer-fuzz-corpora-${{ github.run_number }}
+          path: |
+            build/tls-clienthello-corpus/
+            build/tls-record-corpus/
+            build/roughtime-response-corpus/
+            build/x509-der-corpus/
+          if-no-files-found: warn
+          retention-days: 14
+
       - name: Run graphics camera, projection, and triangle-clipping tests
         run: |
           x86_64-linux-gnu-gcc -std=gnu11 -O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer -Wall -Wextra -Werror -Ikernel/include \
