@@ -36,7 +36,11 @@ int LLVMFuzzerInitialize(int *argc, char ***argv) {
         return -1;
     }
     X509_free(root);
-    X509_STORE_set_purpose(trust_store, X509_PURPOSE_SSL_SERVER);
+    if (X509_STORE_set_purpose(trust_store, X509_PURPOSE_SSL_SERVER) != 1) {
+        X509_STORE_free(trust_store);
+        trust_store = NULL;
+        return -1;
+    }
     X509_VERIFY_PARAM_set_auth_level(X509_STORE_get0_param(trust_store), 1);
     return 0;
 }
@@ -48,6 +52,11 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
 
     const unsigned char *cursor = data;
     X509 *candidate = d2i_X509(NULL, &cursor, (long)size);
+    /* A fuzz input must be exactly one DER certificate, never a valid prefix. */
+    if (candidate != NULL && cursor != data + size) {
+        X509_free(candidate);
+        candidate = NULL;
+    }
     if (candidate == NULL) {
         ERR_clear_error();
         return 0;
@@ -60,9 +69,10 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
             if (param != NULL) {
                 X509_VERIFY_PARAM_set_hostflags(param,
                     X509_CHECK_FLAG_NO_PARTIAL_WILDCARDS);
-                (void)X509_VERIFY_PARAM_set1_host(param, "asteroid.test", 0);
+                if (X509_VERIFY_PARAM_set1_host(
+                        param, "asteroid.test", 0U) == 1)
+                    (void)X509_verify_cert(context);
             }
-            (void)X509_verify_cert(context);
         }
         X509_STORE_CTX_free(context);
     }
