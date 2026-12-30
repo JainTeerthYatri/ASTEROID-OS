@@ -273,6 +273,14 @@ jobs:
             build/x509-crl-chain-libfuzzer -max_total_time=30 -runs=200000 \
               -max_len=16384 -timeout=2 "$CORPUS/revoked-ca-crl.der"
           echo "X509_CRL_CHAIN_LIBFUZZER_OK"
+          # Deterministically prove clean-CRL acceptance and revoked-leaf rejection.
+          clang -std=c11 -O1 -g -Wall -Wextra -Werror \
+            -I"$OPENSSL_SOURCE/include" tests/x509_crl_policy_smoke.c \
+            "$OPENSSL_SOURCE/libcrypto.a" -ldl -pthread -lm \
+            -o build/x509-crl-policy-smoke
+          build/x509-crl-policy-smoke "$CORPUS/ca-certificate.der" \
+            "$CORPUS/valid-leaf.der" "$CORPUS/ca-crl.der" \
+            "$CORPUS/revoked-ca-crl.der"
 
       - name: Retain sanitizer fuzzing corpora
         if: always()
