@@ -213,7 +213,7 @@ jobs:
             -o build/x509-der-libfuzzer
           ASAN_OPTIONS=detect_leaks=1:abort_on_error=1 \
           UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1 \
-            build/x509-der-libfuzzer -max_total_time=15 -runs=100000 \
+            build/x509-der-libfuzzer -max_total_time=30 -runs=200000 \
               -max_len=16384 -timeout=2 "$CORPUS"
           echo "X509_CERTIFICATE_AND_CRL_DER_LIBFUZZER_OK"
 
@@ -244,7 +244,7 @@ jobs:
           ASTEROID_X509_FUZZ_CA="$CORPUS/ca-certificate.der" \
           ASAN_OPTIONS=detect_leaks=1:abort_on_error=1 \
           UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1 \
-            build/x509-chain-libfuzzer -max_total_time=15 -runs=100000 \
+            build/x509-chain-libfuzzer -max_total_time=30 -runs=200000 \
               -max_len=16384 -timeout=2 "$CORPUS/valid-leaf.der"
           echo "X509_CHAIN_VERIFY_LIBFUZZER_OK"
 
