@@ -1,6 +1,7 @@
 #include <openssl/err.h>
 #include <openssl/ssl.h>
 #include <openssl/x509_vfy.h>
+#include <openssl/x509v3.h>
 #include <stdint.h>
 #include <stddef.h>
 #include <stdlib.h>
@@ -36,7 +37,7 @@ int LLVMFuzzerInitialize(int *argc, char ***argv) {
     }
     X509_free(root);
     X509_STORE_set_purpose(trust_store, X509_PURPOSE_SSL_SERVER);
-    X509_STORE_set_auth_level(trust_store, 1);
+    X509_VERIFY_PARAM_set_auth_level(X509_STORE_get0_param(trust_store), 1);
     return 0;
 }
 
