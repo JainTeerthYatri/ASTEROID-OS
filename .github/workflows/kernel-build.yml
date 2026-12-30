@@ -247,6 +247,19 @@ jobs:
             build/x509-chain-libfuzzer -max_total_time=30 -runs=200000 \
               -max_len=16384 -timeout=2 "$CORPUS/valid-leaf.der"
           echo "X509_CHAIN_VERIFY_LIBFUZZER_OK"
+          # Fuzz CRL parsing and the certificate-revocation verification path.
+          clang -std=c11 -O1 -g -Wall -Wextra -Werror \
+            -fsanitize=fuzzer,address,undefined -fno-sanitize=function -fno-omit-frame-pointer \
+            -I"$OPENSSL_SOURCE/include" tests/x509_crl_chain_libfuzzer.c \
+            "$OPENSSL_SOURCE/libcrypto.a" -ldl -pthread -lm \
+            -o build/x509-crl-chain-libfuzzer
+          ASTEROID_X509_FUZZ_CA="$CORPUS/ca-certificate.der" \
+          ASTEROID_X509_FUZZ_LEAF="$CORPUS/valid-leaf.der" \
+          ASAN_OPTIONS=detect_leaks=1:abort_on_error=1 \
+          UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1 \
+            build/x509-crl-chain-libfuzzer -max_total_time=30 -runs=200000 \
+              -max_len=16384 -timeout=2 "$CORPUS/ca-crl.der"
+          echo "X509_CRL_CHAIN_LIBFUZZER_OK"
 
       - name: Retain sanitizer fuzzing corpora
         if: always()
