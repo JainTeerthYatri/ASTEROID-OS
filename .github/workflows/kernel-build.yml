@@ -193,6 +193,7 @@ jobs:
           serial = build/x509-fuzz-ca/serial
           crlnumber = build/x509-fuzz-ca/crlnumber
           default_md = sha256
+          default_days = 2
           default_crl_days = 1
           policy = policy_any
           [ policy_any ]
