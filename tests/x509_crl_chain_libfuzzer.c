@@ -43,6 +43,11 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
 
     const unsigned char *cursor = data;
     X509_CRL *candidate = d2i_X509_CRL(NULL, &cursor, (long)size);
+    /* Only accept one complete DER object; reject trailing or concatenated data. */
+    if (candidate != NULL && cursor != data + size) {
+        X509_CRL_free(candidate);
+        candidate = NULL;
+    }
     if (candidate == NULL) {
         ERR_clear_error();
         return 0;

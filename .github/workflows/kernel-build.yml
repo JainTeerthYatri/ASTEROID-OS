@@ -236,6 +236,15 @@ jobs:
               -out build/x509-fuzz-ca/leaf.pem
           "$OPENSSL_APP" x509 -in build/x509-fuzz-ca/leaf.pem -outform DER \
             -out "$CORPUS/valid-leaf.der"
+          # Create a signed CRL that explicitly revokes the fuzz target leaf.
+          OPENSSL_CONF="$PWD/build/x509-fuzz-ca/openssl.cnf" \
+            "$OPENSSL_APP" ca -revoke build/x509-fuzz-ca/leaf.pem \
+              -config build/x509-fuzz-ca/openssl.cnf
+          OPENSSL_CONF="$PWD/build/x509-fuzz-ca/openssl.cnf" \
+            "$OPENSSL_APP" ca -gencrl -batch -config build/x509-fuzz-ca/openssl.cnf \
+              -out build/x509-fuzz-ca/revoked-ca.crl.pem
+          "$OPENSSL_APP" crl -in build/x509-fuzz-ca/revoked-ca.crl.pem \
+            -outform DER -out "$CORPUS/revoked-ca-crl.der"
           clang -std=c11 -O1 -g -Wall -Wextra -Werror \
             -fsanitize=fuzzer,address,undefined -fno-sanitize=function -fno-omit-frame-pointer \
             -I"$OPENSSL_SOURCE/include" tests/x509_chain_libfuzzer.c \
@@ -259,6 +268,10 @@ jobs:
           UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1 \
             build/x509-crl-chain-libfuzzer -max_total_time=30 -runs=200000 \
               -max_len=16384 -timeout=2 "$CORPUS/ca-crl.der"
+          ASAN_OPTIONS=detect_leaks=1:abort_on_error=1 \
+          UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1 \
+            build/x509-crl-chain-libfuzzer -max_total_time=30 -runs=200000 \
+              -max_len=16384 -timeout=2 "$CORPUS/revoked-ca-crl.der"
           echo "X509_CRL_CHAIN_LIBFUZZER_OK"
 
       - name: Retain sanitizer fuzzing corpora
