@@ -275,6 +275,7 @@ jobs:
           echo "X509_CRL_CHAIN_LIBFUZZER_OK"
           # Deterministically prove clean-CRL acceptance and revoked-leaf rejection.
           clang -std=c11 -O1 -g -Wall -Wextra -Werror \
+            -fsanitize=fuzzer-no-link,address,undefined -fno-sanitize=function -fno-omit-frame-pointer \
             -I"$OPENSSL_SOURCE/include" tests/x509_crl_policy_smoke.c \
             "$OPENSSL_SOURCE/libcrypto.a" -ldl -pthread -lm \
             -o build/x509-crl-policy-smoke
