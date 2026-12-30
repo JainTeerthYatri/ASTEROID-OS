@@ -59,17 +59,18 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
         X509_STORE_add_crl(store, candidate) == 1 &&
         X509_STORE_set_flags(store,
             X509_V_FLAG_X509_STRICT | X509_V_FLAG_CRL_CHECK |
-            X509_V_FLAG_CRL_CHECK_ALL) == 1) {
+            X509_V_FLAG_CRL_CHECK_ALL) == 1 &&
+        X509_STORE_set_purpose(store, X509_PURPOSE_SSL_SERVER) == 1) {
         X509_STORE_CTX *context = X509_STORE_CTX_new();
         if (context != NULL) {
             if (X509_STORE_CTX_init(context, store, trusted_leaf, NULL) == 1) {
                 X509_VERIFY_PARAM *param = X509_STORE_CTX_get0_param(context);
-                if (param != NULL) {
+                if (param != NULL &&
+                    X509_VERIFY_PARAM_set1_host(
+                        param, "asteroid.test", 0U) == 1) {
                     X509_VERIFY_PARAM_set_auth_level(param, 1);
-                    (void)X509_VERIFY_PARAM_set1_host(
-                        param, "asteroid.test", 0U);
+                    (void)X509_verify_cert(context);
                 }
-                (void)X509_verify_cert(context);
             }
             X509_STORE_CTX_free(context);
         }
