@@ -77,6 +77,21 @@ int main(void) {
     live.source_count = 3U;
     live.server_key_id[0] = 0xA5U;
     live.authenticated = 1U;
+
+    /* A snapshot whose authenticated quorum identity was erased is invalid. */
+    asteroid_trusted_time_snapshot_t missing_identity = live;
+    memset(missing_identity.server_key_id, 0, sizeof(missing_identity.server_key_id));
+    now = untouched;
+    if (asteroid_trusted_time_snapshot_get(&missing_identity, 1100U,
+            ASTEROID_TRUSTED_TIME_MAX_UNCERTAINTY_MILLISECONDS, &now) != -11 ||
+        memcmp(&now, &untouched, sizeof(now)) != 0)
+        return 16;
+    missing_identity = live;
+    memset(missing_identity.server_key_id, 0, sizeof(missing_identity.server_key_id));
+    sample = sample_at(base_utc + 2U, 2U);
+    if (asteroid_trusted_time_snapshot_accept(&missing_identity, &sample,
+            1200U, max_age) != -34)
+        return 17;
     memset(&now, 0, sizeof(now));
     if (asteroid_trusted_time_snapshot_get(&live, 1150U,
             ASTEROID_TRUSTED_TIME_MAX_UNCERTAINTY_MILLISECONDS, &now) != 0 ||
