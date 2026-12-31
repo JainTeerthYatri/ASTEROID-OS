@@ -159,10 +159,49 @@ static void test_fixed_capacity_fails_closed(void) {
     assert(asteroid_conntrack_count() == ASTEROID_CONNTRACK_MAX);
 }
 
+static void test_tcp_rejects_data_after_fin(void) {
+    asteroid_conntrack_reset();
+    asteroid_firewall_packet_info_t syn = packet(
+        6U, 0x0A000002U, 0x0A000001U, 42000U, 443U, 0x002U,
+        100U, 0U, 40U);
+    assert(asteroid_conntrack_process(ASTEROID_FIREWALL_EGRESS,
+        &syn, true) == ASTEROID_CONNTRACK_ALLOW);
+    asteroid_firewall_packet_info_t synack = packet(
+        6U, 0x0A000001U, 0x0A000002U, 443U, 42000U, 0x012U,
+        700U, 101U, 41U);
+    assert(asteroid_conntrack_process(ASTEROID_FIREWALL_INGRESS,
+        &synack, false) == ASTEROID_CONNTRACK_ALLOW);
+    asteroid_firewall_packet_info_t ack = packet(
+        6U, 0x0A000002U, 0x0A000001U, 42000U, 443U, 0x010U,
+        101U, 701U, 42U);
+    assert(asteroid_conntrack_process(ASTEROID_FIREWALL_EGRESS,
+        &ack, false) == ASTEROID_CONNTRACK_ALLOW);
+
+    asteroid_firewall_packet_info_t fin = packet(
+        6U, 0x0A000002U, 0x0A000001U, 42000U, 443U, 0x011U,
+        101U, 701U, 43U);
+    assert(asteroid_conntrack_process(ASTEROID_FIREWALL_EGRESS,
+        &fin, false) == ASTEROID_CONNTRACK_ALLOW);
+    fin.tcp_flags = 0x010U;
+    fin.tcp_sequence = 102U;
+    fin.tcp_payload_length = 1U;
+    fin.now_ticks = 44U;
+    assert(asteroid_conntrack_process(ASTEROID_FIREWALL_EGRESS,
+        &fin, false) == ASTEROID_CONNTRACK_DROP);
+
+    fin.tcp_payload_length = 0U;
+    fin.tcp_sequence = 101U;
+    fin.tcp_flags = 0x011U;
+    fin.now_ticks = 45U;
+    assert(asteroid_conntrack_process(ASTEROID_FIREWALL_EGRESS,
+        &fin, false) == ASTEROID_CONNTRACK_ALLOW);
+}
+
 int main(void) {
     test_udp_reverse_and_expiry();
     test_tcp_handshake_and_teardown();
     test_tcp_handshake_reset_cleanup();
+    test_tcp_rejects_data_after_fin();
     test_untracked_tcp_and_invalid_metadata();
     test_fixed_capacity_fails_closed();
     puts("ASTEROID stateful connection tracking tests: PASS");

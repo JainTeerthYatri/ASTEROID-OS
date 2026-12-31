@@ -252,6 +252,13 @@ static asteroid_conntrack_result_t process_tcp(
                 clear_entry(entry);
                 return ASTEROID_CONNTRACK_ALLOW;
             }
+            uint8_t direction_fin_bit = forward ? 1U : 2U;
+            if ((entry->fin_mask & direction_fin_bit) != 0U &&
+                (packet->tcp_payload_length != 0U || fin) &&
+                (!fin || packet->tcp_sequence +
+                    packet->tcp_payload_length + 1U != *expected_sequence))
+                return ASTEROID_CONNTRACK_DROP;
+
             if ((flags & TCP_ACK) == 0U ||
                 !tcp_sequence_in_window(packet->tcp_sequence,
                     *expected_sequence, receive_window,
