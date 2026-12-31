@@ -81,10 +81,14 @@ int main(void) {
     /* A snapshot whose authenticated quorum identity was erased is invalid. */
     asteroid_trusted_time_snapshot_t missing_identity = live;
     memset(missing_identity.server_key_id, 0, sizeof(missing_identity.server_key_id));
-    now = untouched;
+    asteroid_trusted_time_now_t identity_untouched = {
+        .utc_seconds = 21U, .earliest_utc_seconds = 22U,
+        .latest_utc_seconds = 23U, .uncertainty_milliseconds = 24U
+    };
+    now = identity_untouched;
     if (asteroid_trusted_time_snapshot_get(&missing_identity, 1100U,
             ASTEROID_TRUSTED_TIME_MAX_UNCERTAINTY_MILLISECONDS, &now) != -11 ||
-        memcmp(&now, &untouched, sizeof(now)) != 0)
+        memcmp(&now, &identity_untouched, sizeof(now)) != 0)
         return 16;
     missing_identity = live;
     memset(missing_identity.server_key_id, 0, sizeof(missing_identity.server_key_id));
