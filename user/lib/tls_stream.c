@@ -80,15 +80,19 @@ int32_t asteroid_tls_stream_set_peer_policy(
     if (hostname_length == 0U || hostname_length > 253U)
         return -22;
 
+    SSL_CTX *context = SSL_get_SSL_CTX(ssl);
+    if (context == NULL) return -22;
+
+    /* Complete the fallible SNI setup before publishing the peer policy or
+       changing the shared context's fail-closed verification callback. */
+    if (SSL_set_tlsext_host_name(ssl, policy->hostname) != 1)
+        return -5;
     int index = asteroid_tls_policy_index();
     if (index < 0 || SSL_set_ex_data(ssl, index, (void *)policy) != 1)
         return -12;
-    SSL_CTX *context = SSL_get_SSL_CTX(ssl);
-    if (context == NULL) return -22;
+
     SSL_CTX_set_cert_verify_callback(context, asteroid_tls_verify_peer, NULL);
     SSL_set_verify(ssl, SSL_VERIFY_PEER, NULL);
-    if (SSL_set_tlsext_host_name(ssl, policy->hostname) != 1)
-        return -5;
     return 0;
 }
 
