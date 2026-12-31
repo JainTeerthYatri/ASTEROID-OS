@@ -227,6 +227,20 @@ static int tls_peer_policy_input_tests(
         asteroid_tls_stream_set_peer_policy(NULL, &policy) != -22 ||
         asteroid_tls_stream_set_peer_policy(ssl, NULL) != -22)
         goto cleanup;
+    /* A Ring 3 BIO must never attach before authenticated peer policy. */
+    if (asteroid_tls_stream_attach(NULL, 0x0A000202U, 18443U,
+            43000U, 6000U) != -22 ||
+        asteroid_tls_stream_attach(ssl, 0U, 18443U,
+            43000U, 6000U) != -22 ||
+        asteroid_tls_stream_attach(ssl, 0x0A000202U, 0U,
+            43000U, 6000U) != -22 ||
+        asteroid_tls_stream_attach(ssl, 0x0A000202U, 18443U,
+            0U, 6000U) != -22 ||
+        asteroid_tls_stream_attach(ssl, 0x0A000202U, 18443U,
+            43000U, 0U) != -22 ||
+        asteroid_tls_stream_attach(ssl, 0x0A000202U, 18443U,
+            43000U, 6000U) != -22)
+        goto cleanup;
     policy.trust_store = NULL;
     if (asteroid_tls_stream_set_peer_policy(ssl, &policy) != -22)
         goto cleanup;
