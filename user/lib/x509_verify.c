@@ -30,6 +30,7 @@ static int verify_chain_at(
             X509_V_FLAG_CRL_CHECK_ALL) == 1 &&
         X509_VERIFY_PARAM_set1_host(param, hostname, hostname_length) == 1;
     X509_VERIFY_PARAM_set_auth_level(param, 2);
+    configured = configured && X509_VERIFY_PARAM_get_auth_level(param) == 2;
     X509_VERIFY_PARAM_set_depth(param, 4);
     X509_VERIFY_PARAM_set_time(param, verify_time);
 
