@@ -354,13 +354,20 @@ int32_t asteroid_roughtime_consensus(
         OPENSSL_cleanse(expected_key_id, sizeof(expected_key_id));
         if (!key_matches) return -13;
         uint64_t lower = a->midpoint_utc_seconds - a->radius_seconds;
+        uint64_t upper = a->midpoint_utc_seconds + a->radius_seconds;
         for (size_t j = i + 1U; j < measurement_count; ++j) {
             const asteroid_roughtime_sample_t *b = &measurements[j];
             if (b->server_count != 1U || b->radius_seconds == 0U ||
                 b->midpoint_utc_seconds <= b->radius_seconds ||
                 b->midpoint_utc_seconds > UINT64_MAX - (uint64_t)b->radius_seconds)
                 return -74;
-            if (lower > b->midpoint_utc_seconds + b->radius_seconds) return -34;
+            uint64_t other_lower =
+                b->midpoint_utc_seconds - b->radius_seconds;
+            uint64_t other_upper =
+                b->midpoint_utc_seconds + b->radius_seconds;
+            /* Intervals must overlap in either ordering; checking only the
+               first lower bound misses disjoint intervals in reverse order. */
+            if (lower > other_upper || other_lower > upper) return -34;
         }
         sorted[i] = a->midpoint_utc_seconds;
     }
@@ -380,6 +387,10 @@ int32_t asteroid_roughtime_consensus(
         uint64_t distance = measurements[i].midpoint_utc_seconds > median
             ? measurements[i].midpoint_utc_seconds - median
             : median - measurements[i].midpoint_utc_seconds;
+        if (distance > UINT64_MAX - measurements[i].radius_seconds) {
+            OPENSSL_cleanse(sorted, sizeof(sorted));
+            return -34;
+        }
         uint64_t candidate = distance + measurements[i].radius_seconds;
         if (candidate > radius) radius = candidate;
     }
