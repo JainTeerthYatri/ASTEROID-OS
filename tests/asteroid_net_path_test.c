@@ -107,6 +107,10 @@ static void test_net_init_rejects_invalid_reconfiguration_atomically(void) {
 
 int main(void) {
     test_net_init_rejects_invalid_reconfiguration_atomically();
+    const uint8_t lookup_ip[4] = {192U,168U,1U,1U};
+    uint8_t lookup_mac[6];
+    assert(!asteroid_net_arp_lookup(0, lookup_mac));
+    assert(!asteroid_net_arp_lookup(lookup_ip, 0));
     asteroid_net_stats_t stats;
     uint8_t outbound[60] = {0};
     outbound[0] = 0x02U; outbound[6] = 0x02U;

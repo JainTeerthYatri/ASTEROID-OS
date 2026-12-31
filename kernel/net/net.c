@@ -187,6 +187,7 @@ static bool cache_update_from_arp_reply(const asteroid_arp_packet_t *reply) {
     return true;
 }
 bool asteroid_net_arp_lookup(const uint8_t address[4], uint8_t mac[6]) {
+    if (address == 0 || mac == 0) return false;
     uint32_t ip = ipv4_to_u32(address);
     uint64_t now = asteroid_timer_ticks();
     for (uint32_t i = 0; i < ARP_CACHE_CAPACITY; ++i) {
