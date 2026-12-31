@@ -90,6 +90,7 @@ static void test_net_init_rejects_invalid_reconfiguration_atomically(void) {
     const uint8_t bad_mask[4] = {255U,0U,255U,0U};
     uint8_t observed_ip[4], observed_mask[4];
 
+    assert(!asteroid_net_init(0, valid_ip, valid_mask));
     assert(asteroid_net_init(mac, valid_ip, valid_mask));
     assert(!asteroid_net_init(mac, multicast_ip, valid_mask));
     assert(asteroid_net_get_ipv4(observed_ip, observed_mask));

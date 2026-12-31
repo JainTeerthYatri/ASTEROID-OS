@@ -210,8 +210,8 @@ void asteroid_net_arp_cache_flush(void) {
 
 bool asteroid_net_init(const uint8_t mac[6], const uint8_t ipv4[4],
                        const uint8_t netmask[4]) {
-    if (!mac_is_unicast(mac) || ipv4 == 0 || netmask == 0 ||
-        ipv4_to_u32(ipv4) == 0U) return false;
+    if (mac == 0 || ipv4 == 0 || netmask == 0 ||
+        !mac_is_unicast(mac) || ipv4_to_u32(ipv4) == 0U) return false;
     bool saw_zero = false;
     for (uint32_t i = 0; i < 4U; ++i) {
         for (uint32_t bit = 0; bit < 8U; ++bit) {
