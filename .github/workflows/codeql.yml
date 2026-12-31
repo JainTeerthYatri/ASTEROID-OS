@@ -1,18 +1,18 @@
-name: ASTEROID OS CodeQL Security Analysis
+name: ORBITRON OS CodeQL Security Analysis
 
 on:
   push:
     branches:
       - main
-      - management-asteroid-os
+      - management-ORBITRON-OS
   pull_request:
-    branches: [main, management-asteroid-os]
+    branches: [main, management-ORBITRON-OS]
   schedule:
     - cron: '17 4 * * 1'
 
 concurrency:
   # Keep each commit's validation run independent; newer pushes must not cancel it.
-  group: asteroid-${{ github.workflow }}-${{ github.ref }}-${{ github.run_id }}
+  group: orbitron-${{ github.workflow }}-${{ github.ref }}-${{ github.run_id }}
   cancel-in-progress: false
 
 permissions:
@@ -28,7 +28,7 @@ jobs:
       contents: read
       security-events: write
     steps:
-      - name: Check out ASTEROID OS
+      - name: Check out ORBITRON OS
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
 
       - name: Initialize CodeQL

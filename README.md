@@ -1,13 +1,13 @@
-# ASTEROID OS
+# ORBITRON OS
 
 **MORE POWER. LESS OVERHEAD.**
 
-ASTEROID OS is an experimental x86-64 operating system written in C and x86-64 Assembly.
+ORBITRON OS is an experimental x86-64 operating system written in C and x86-64 Assembly.
 
 ## Verified project position
 
-**Development branch:** `management-asteroid-os`  
-**Current milestone:** Stage 4E Driver Foundation complete; Stage 4F networking/firewall is in progress. Local ARP/IPv4/ICMP/UDP delivery, capability-gated UDP/TCP APIs, and a bounded TCP profile are integrated on `management-asteroid-os`; secure transport and final Stage 4F review are not complete.
+**Development branch:** `management-ORBITRON-OS`  
+**Current milestone:** Stage 4F.9.7 — independent TLS interoperability and security qualification. Stage 4F.9.1–4F.9.6 have passed their documented QEMU integration gates; 4F.9.7 has passed independent GnuTLS TLS 1.3 interoperability and bounded sanitizer/mutation checks. Production trust, entropy, fuzzing, performance, key-erasure and external review remain open; see the Project Status and Roadmap.
 
 The repository includes a Limine-bootable kernel, physical and virtual memory management, interrupt/exception handling, a timer-driven scheduler, isolated Ring 3 processes, syscall dispatch, ELF64 loading, an initramfs VFS, prototype persistent storage, and a Ring 3 serial-console shell.
 
@@ -34,7 +34,7 @@ The ATA PIO LBA28 driver and ASTFS are prototypes validated against a QEMU virtu
 
 These are engineering targets, not measured guarantees or current benchmarks.
 
-## Repository guide
+## Compatibility note\n\nThe public product name is ORBITRON OS. Existing `asteroid`-prefixed source paths, C symbols, test names and serial markers are retained as internal compatibility identifiers; they are not the product branding.\n\n## Repository guide
 
 - `kernel/` — kernel, memory, process, storage, display, graphics, and input foundations
 - `boot/` — boot configuration
@@ -45,9 +45,9 @@ These are engineering targets, not measured guarantees or current benchmarks.
 
 ## Development workflow
 
-- Ongoing integration occurs on `management-asteroid-os`.
+- Ongoing integration occurs on `management-ORBITRON-OS`.
 - `main` is the stable branch; promote only after stage-wide verification and review.
-- `backup-asteroid-os` is the stable backup and should be synchronized after a promotion.
+- `backup-ORBITRON-OS` is the stable backup and should be synchronized after a promotion.
 - Read [Project Status](docs/PROJECT_STATUS.md), [Roadmap](docs/ROADMAP.md), and [Build Guide](docs/BUILD.md) before making stage claims.
 
 ## Start here

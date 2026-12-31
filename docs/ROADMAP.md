@@ -1,6 +1,6 @@
-# ASTEROID OS roadmap
+# ORBITRON OS roadmap
 
-**Development branch:** `management-asteroid-os`  
+**Development branch:** `management-ORBITRON-OS`  
 **Current verified position (25 December 2026):** Stages 4A–4E and 4F.1–4F.8/4F.10 remain complete for their documented QEMU/CI scopes. Stages 4F.9.1–4F.9.6 pass their deterministic QEMU integration gates, including Roughtime quorum, authenticated-time X.509 policy, classical and hybrid TLS 1.3 over Ring 3 TCP, and ML-DSA-65 certificate-signature validation. Stage 4F.9.7 has passed independent GnuTLS TLS 1.3 echo interoperability, an 8,192-case ASan/UBSan TLS ClientHello mutation smoke, a bounded handshake-time guard, and an OPENSSL_cleanse primitive test. Coverage-guided fuzzing, full performance benchmarking, private-key erasure review, production trust/entropy qualification, and external security review remain open.
 
 ## Stage 0 — Repository foundation

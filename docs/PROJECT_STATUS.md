@@ -1,21 +1,21 @@
-# ASTEROID OS — Project Status
+# ORBITRON OS — Project Status
 
 **Last audited:** 7 December 2026  
-**Development branch:** `management-asteroid-os`  
+**Development branch:** `management-ORBITRON-OS`  
 **Stable branch:** `main` (promoted after Stage 4B review)  
-**Backup branch:** `backup-asteroid-os` (synchronized with the promoted stable commit)
+**Backup branch:** `backup-ORBITRON-OS` (synchronized with the promoted stable commit)
 
 ## Current stage
 
 **Current work: Stage 4F.9.7 — independent interoperability and security qualification.** Stages 4F.9.1–4F.9.6 pass their deterministic QEMU integration gates. This includes Ring 3 TCP, the three-peer/six-measurement Roughtime test quorum, authenticated in-memory trusted time, strict X.509 chain/SAN/validity/mandatory-CRL verification, classical TLS 1.3 over the custom Ring 3 TCP BIO, hybrid TLS 1.3 using X25519MLKEM768, and ML-DSA-65 signed root/leaf certificate verification with positive and negative identity/signature checks.
 
-Stage 4F.9.7 now has a separate GnuTLS 3.8.3 TLS 1.3 echo peer interoperating with the ASTEROID OpenSSL 3.5.10 client over Ring 3 TCP; 8,192 deterministic TLS ClientHello mutations passed against an ASan/UBSan-instrumented OpenSSL 3.5.10 build; TLS handshakes satisfy a 10-second QEMU tick bound; and the OPENSSL_cleanse zeroing primitive test passes. These are bounded integration tests, not a full coverage-guided fuzz campaign, throughput benchmark, or proof of private-key lifecycle erasure.
+Stage 4F.9.7 now has a separate GnuTLS 3.8.3 TLS 1.3 echo peer interoperating with the ORBITRON OpenSSL 3.5.10 client over Ring 3 TCP; 8,192 deterministic TLS ClientHello mutations passed against an ASan/UBSan-instrumented OpenSSL 3.5.10 build; TLS handshakes satisfy a 10-second QEMU tick bound; and the OPENSSL_cleanse zeroing primitive test passes. These are bounded integration tests, not a full coverage-guided fuzz campaign, throughput benchmark, or proof of private-key lifecycle erasure.
 
 Production qualification remains open: public Roughtime endpoint and trust-anchor provisioning, persistent anti-rollback, physical entropy qualification, coverage-guided fuzzing of TLS/Roughtime/X.509 parsers, latency/throughput and packet-loss benchmarks, private-key erasure review, and external cryptographic review. No FIPS validation or production quantum-safe guarantee is claimed.
 
 ### Latest security and integration audit — 25 December 2026
 
-- Development remains confined to management-asteroid-os; main and backup-asteroid-os were not modified.
+- Development remains confined to management-ORBITRON-OS; main and backup-ORBITRON-OS were not modified.
 - Commit 6000903dd4a878cb75658da32f67544e1da3aaf9: Boot Pipeline run 51807702627, CodeQL run 51807702535, and OpenSSL Freestanding Port Probe run 51807702571 all passed.
 - QEMU production serial logs verified OPENSSL_CLEANSE_ZEROING_RING3_OK, TLS_HANDSHAKE_PERF_BOUNDS_OK, MLDSA65_CERT_AUTH_RING3_OK, GNUTLS_TLS13_RING3_INTEROP_OK, and TLS13_HYBRID_RING3_E2E_OK on all three production boot passes; persistent reboot, divide, and invalid-opcode scenarios also passed.
 - Commit b2ad411a384a7d296282862c5650e63d8cf71bb5 passed 8,192 deterministic TLS 1.3 ClientHello mutations against an ASan/UBSan-instrumented OpenSSL 3.5.10 build with no sanitizer finding. The test is a bounded deterministic mutation smoke, not coverage-guided fuzzing.

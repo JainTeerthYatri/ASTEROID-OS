@@ -3,7 +3,7 @@ name: OpenSSL Freestanding Port Probe
 on:
   push:
     branches:
-      - management-asteroid-os
+      - management-ORBITRON-OS
     paths:
       - tools/crypto/openssl-3.5.10-port-probe.sh
       - tools/crypto/openssl-link-probe.c
@@ -36,7 +36,7 @@ on:
 
 concurrency:
   # Keep each commit's validation run independent; newer pushes must not cancel it.
-  group: asteroid-${{ github.workflow }}-${{ github.ref }}-${{ github.run_id }}
+  group: orbitron-${{ github.workflow }}-${{ github.ref }}-${{ github.run_id }}
   cancel-in-progress: false
 
 permissions:
@@ -61,6 +61,6 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: asteroid-openssl-3.5.10-port-probe
+          name: orbitron-openssl-3.5.10-port-probe
           path: build/openssl-port-probe/
           if-no-files-found: warn

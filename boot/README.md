@@ -1,6 +1,6 @@
 # Boot stage
 
-ASTEROID OS uses the Limine boot protocol for its current bootable x86-64 kernel prototype. Limine is the bootloader; it is not the ASTEROID OS kernel.
+ORBITRON OS uses the Limine boot protocol for its current bootable x86-64 kernel prototype. Limine is the bootloader; it is not the ORBITRON OS kernel.
 
 The repository contains the Limine protocol integration, boot configuration, kernel ELF link, and CI packaging of a bootable ISO. The GitHub Actions Boot Pipeline boots the ISO in QEMU and checks serial self-test markers.
 
