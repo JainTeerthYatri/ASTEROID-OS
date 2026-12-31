@@ -81,7 +81,32 @@ static void queue_frame(uint32_t slot, uint16_t ether_type, uint32_t length) {
     rx_lengths[slot] = length;
 }
 
+
+static void test_net_init_rejects_invalid_reconfiguration_atomically(void) {
+    const uint8_t mac[6] = {0x02U,0x11U,0x22U,0x33U,0x44U,0x55U};
+    const uint8_t valid_ip[4] = {192U,168U,1U,10U};
+    const uint8_t valid_mask[4] = {255U,255U,255U,0U};
+    const uint8_t multicast_ip[4] = {224U,0U,0U,1U};
+    const uint8_t bad_mask[4] = {255U,0U,255U,0U};
+    uint8_t observed_ip[4], observed_mask[4];
+
+    assert(asteroid_net_init(mac, valid_ip, valid_mask));
+    assert(!asteroid_net_init(mac, multicast_ip, valid_mask));
+    assert(asteroid_net_get_ipv4(observed_ip, observed_mask));
+    for (uint32_t i = 0; i < 4U; ++i) {
+        assert(observed_ip[i] == valid_ip[i]);
+        assert(observed_mask[i] == valid_mask[i]);
+    }
+    assert(!asteroid_net_init(mac, valid_ip, bad_mask));
+    assert(asteroid_net_get_ipv4(observed_ip, observed_mask));
+    for (uint32_t i = 0; i < 4U; ++i) {
+        assert(observed_ip[i] == valid_ip[i]);
+        assert(observed_mask[i] == valid_mask[i]);
+    }
+}
+
 int main(void) {
+    test_net_init_rejects_invalid_reconfiguration_atomically();
     asteroid_net_stats_t stats;
     uint8_t outbound[60] = {0};
     outbound[0] = 0x02U; outbound[6] = 0x02U;

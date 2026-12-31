@@ -214,11 +214,13 @@ bool asteroid_net_init(const uint8_t mac[6], const uint8_t ipv4[4],
             if (!one) saw_zero = true;
             else if (saw_zero) return false;
         }
+    }
+    if (!asteroid_net_guard_configure_ipv4(ipv4, netmask)) return false;
+    for (uint32_t i = 0; i < 4U; ++i) {
         local_ipv4[i] = ipv4[i];
         local_netmask[i] = netmask[i];
     }
     for (uint32_t i = 0; i < 6U; ++i) local_mac[i] = mac[i];
-    if (!asteroid_net_guard_configure_ipv4(ipv4, netmask)) return false;
     for (uint32_t i = 0; i < ARP_CACHE_CAPACITY; ++i)
         arp_cache[i] = (arp_cache_entry_t){0};
     for (uint32_t i = 0; i < ARP_PENDING_CAPACITY; ++i)
