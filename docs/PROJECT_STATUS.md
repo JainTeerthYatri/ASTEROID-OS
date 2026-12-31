@@ -1,6 +1,6 @@
 # ORBITRON OS — Project Status
 
-**Last audited:** 7 December 2026  
+**Last audited:** 31 December 2026  
 **Development branch:** `management-ORBITRON-OS`  
 **Stable branch:** `main` (promoted after Stage 4B review)  
 **Backup branch:** `backup-ORBITRON-OS` (synchronized with the promoted stable commit)
@@ -9,9 +9,9 @@
 
 **Current work: Stage 4F.9.7 — independent interoperability and security qualification.** Stages 4F.9.1–4F.9.6 pass their deterministic QEMU integration gates. This includes Ring 3 TCP, the three-peer/six-measurement Roughtime test quorum, authenticated in-memory trusted time, strict X.509 chain/SAN/validity/mandatory-CRL verification, classical TLS 1.3 over the custom Ring 3 TCP BIO, hybrid TLS 1.3 using X25519MLKEM768, and ML-DSA-65 signed root/leaf certificate verification with positive and negative identity/signature checks.
 
-Stage 4F.9.7 now has a separate GnuTLS 3.8.3 TLS 1.3 echo peer interoperating with the ORBITRON OpenSSL 3.5.10 client over Ring 3 TCP; 8,192 deterministic TLS ClientHello mutations passed against an ASan/UBSan-instrumented OpenSSL 3.5.10 build; TLS handshakes satisfy a 10-second QEMU tick bound; and the OPENSSL_cleanse zeroing primitive test passes. These are bounded integration tests, not a full coverage-guided fuzz campaign, throughput benchmark, or proof of private-key lifecycle erasure.
+Stage 4F.9.7 has a separate GnuTLS 3.8.3 TLS 1.3 echo peer interoperating with the ORBITRON OpenSSL 3.5.10 client over Ring 3 TCP. The current Boot Pipeline also runs coverage-guided libFuzzer campaigns under ASan/UBSan for TLS ClientHello (100,000-run cap), fragmented TLS records (100,000-run cap), Roughtime responses (100,000-run cap), X.509/CRL DER (200,000-run cap), X.509 chain verification (200,000-run cap), and CRL-chain verification (200,000-run cap). The verified 31 December run completed all these fuzz steps, the 10-second QEMU handshake ceiling, and the OPENSSL_cleanse zeroing primitive test. These are bounded CI campaigns, not long-duration continuous fuzzing, throughput/packet-loss benchmarks, or proof of private-key lifecycle erasure.
 
-Production qualification remains open: public Roughtime endpoint and trust-anchor provisioning, persistent anti-rollback, physical entropy qualification, coverage-guided fuzzing of TLS/Roughtime/X.509 parsers, latency/throughput and packet-loss benchmarks, private-key erasure review, and external cryptographic review. No FIPS validation or production quantum-safe guarantee is claimed.
+Production qualification remains open: public Roughtime endpoint and trust-anchor provisioning, persistent anti-rollback, physical entropy qualification, longer-duration/continuous fuzzing beyond the bounded CI campaigns, latency/throughput and packet-loss benchmarks, private-key lifecycle/erasure review, and external cryptographic review. No FIPS validation or production quantum-safe guarantee is claimed.
 
 ### Latest security and integration audit — 25 December 2026
 
@@ -22,6 +22,14 @@ Production qualification remains open: public Roughtime endpoint and trust-ancho
 - Commit 879ccc1d235ee2e6d45909cc57c3c8de6b67efa6 added the independent GnuTLS 3.8.3 TLS 1.3 echo peer; its Boot Pipeline, CodeQL, and OpenSSL port-probe checks passed.
 - Commit 2a6764bac6e7e945e36aef4697f63f727d2b66a7 introduced coverage-guided TLS ClientHello fuzzing. Its first Clang UBSan run stopped on OpenSSL 3.5.10's typed-stack callback crossing the generic OPENSSL_sk_pop_free(void *) boundary (pd_free in crypto/property/property_parse.c via crypto/stack/stack.c:440). The follow-up disables only UBSan's function-type check; AddressSanitizer and all other UndefinedBehaviorSanitizer checks remain enabled. The callback diagnostic remains an upstream review item.
 - The 10-second handshake bound is a coarse regression ceiling, not a latency/throughput benchmark. The OPENSSL_cleanse test verifies a test buffer is zeroed; it does not prove all private-key copies are erased. The kernel ChaCha20-based PRNG remains unaudited and is not a certified CSPRNG or production TLS entropy provider.
+
+### Latest ORBITRON CI verification — 31 December 2026
+
+- Branch head: `9d5501deed574a5c91a0253880be36b8976cfde5` (`Fix VFS release identity checks after ORBITRON rebrand`).
+- Boot Pipeline run `52981740119`: **SUCCESS**; the `build-and-boot` job and all steps passed, including TLS/Roughtime/X.509 fuzzing, graphics, memory, PCI, networking/firewall, TCP, trusted-time, GDT/IDT/exception self-tests, and artifact upload.
+- CodeQL run `52981740109`: **SUCCESS**.
+- OpenSSL Freestanding Port Probe run `52981740074`: **SUCCESS**.
+- The boot fix changed two VFS release-identity assertions from the former `AS` prefix to the current `OR` prefix. No claim is made here that production hardware, public trusted-time provisioning, private-key erasure, or external cryptographic review is complete.
 
 ## Verified implemented capabilities
 
