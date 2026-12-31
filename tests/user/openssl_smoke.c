@@ -687,7 +687,7 @@ static int trusted_x509_policy_tests(void) {
     /* Direct X.509 entry-point validation must reject malformed policy input. */
     char oversized_x509_hostname[255];
     memset(oversized_x509_hostname, 'a', sizeof(oversized_x509_hostname) - 1U);
-    oversized_x509_hostname[sizeof(oversized_x509_hostname) - 1U] = '\\0';
+    oversized_x509_hostname[sizeof(oversized_x509_hostname) - 1U] = '\0';
     if (asteroid_x509_verify_server(NULL, leaf, NULL, "asteroid.test",
             &snapshot, 10000U) != -22 ||
         asteroid_x509_verify_server(store, NULL, NULL, "asteroid.test",
