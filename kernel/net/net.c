@@ -41,6 +41,10 @@ static uint8_t local_netmask[4];
 static bool network_configured;
 static uint16_t next_ipv4_id = 1U;
 
+static uint64_t deadline(uint64_t now, uint64_t timeout) {
+    return now > UINT64_MAX - timeout ? UINT64_MAX : now + timeout;
+}
+
 static void increment_saturating(uint64_t *value) {
     if (*value != UINT64_MAX) ++*value;
 }
@@ -93,7 +97,7 @@ static bool pending_arp_record(uint32_t address) {
     uint32_t free_slot = ARP_PENDING_CAPACITY;
     for (uint32_t i = 0; i < ARP_PENDING_CAPACITY; ++i) {
         if (arp_pending[i].valid && arp_pending[i].address == address) {
-            arp_pending[i].expires = now + ARP_PENDING_TTL_TICKS;
+            arp_pending[i].expires = deadline(now, ARP_PENDING_TTL_TICKS);
             return true;
         }
         if (!arp_pending[i].valid && free_slot == ARP_PENDING_CAPACITY)
@@ -102,7 +106,7 @@ static bool pending_arp_record(uint32_t address) {
     if (free_slot == ARP_PENDING_CAPACITY) return false;
     arp_pending[free_slot] = (arp_pending_entry_t){
         .valid = true, .address = address,
-        .expires = now + ARP_PENDING_TTL_TICKS
+        .expires = deadline(now, ARP_PENDING_TTL_TICKS)
     };
     return true;
 }
@@ -179,7 +183,7 @@ static bool cache_update_from_arp_reply(const asteroid_arp_packet_t *reply) {
     arp_cache[slot].address = ip;
     for (uint32_t i = 0; i < 6U; ++i)
         arp_cache[slot].mac[i] = reply->sender_hardware[i];
-    arp_cache[slot].expires = now + ARP_CACHE_TTL_TICKS;
+    arp_cache[slot].expires = deadline(now, ARP_CACHE_TTL_TICKS);
     return true;
 }
 bool asteroid_net_arp_lookup(const uint8_t address[4], uint8_t mac[6]) {
