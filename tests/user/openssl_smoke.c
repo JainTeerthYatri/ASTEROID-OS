@@ -221,7 +221,7 @@ static int tls_peer_policy_input_tests(
     };
     int ok = 0;
     memset(oversized_hostname, 'a', sizeof(oversized_hostname) - 1U);
-    oversized_hostname[sizeof(oversized_hostname) - 1U] = '\\0';
+    oversized_hostname[sizeof(oversized_hostname) - 1U] = '\0';
 
     if (ssl == NULL ||
         asteroid_tls_stream_set_peer_policy(NULL, &policy) != -22 ||
