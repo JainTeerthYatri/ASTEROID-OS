@@ -3,6 +3,23 @@
 #include <stdio.h>
 #include <asteroid/arp.h>
 #include <asteroid/ipv4.h>
+#include <asteroid/ethernet.h>
+
+static void test_ethernet_vlan(void) {
+    uint8_t frame[18] = {0};
+    asteroid_ethernet_frame_t parsed;
+    frame[0] = 0x02U; frame[6] = 0x02U;
+    frame[12] = 0x81U; frame[13] = 0x00U;
+    frame[14] = 0x00U; frame[15] = 0x01U;
+    frame[16] = 0x08U; frame[17] = 0x00U;
+    assert(asteroid_ethernet_parse(frame, sizeof(frame), &parsed));
+    assert(parsed.tagged && parsed.vlan_id == 1U &&
+           parsed.ether_type == ASTEROID_NET_ETHERTYPE_IPV4);
+    frame[14] = 0x0FU; frame[15] = 0xFFU;
+    assert(!asteroid_ethernet_parse(frame, sizeof(frame), &parsed));
+}
+
+
 
 static uint16_t checksum(const uint8_t *p, uint32_t n) {
     uint32_t sum = 0U;
@@ -72,6 +89,7 @@ static void test_ipv4(void) {
 }
 
 int main(void) {
+    test_ethernet_vlan();
     test_arp();
     test_ipv4();
     puts("ASTEROID ARP and IPv4 parser tests: PASS");

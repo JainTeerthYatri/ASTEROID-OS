@@ -40,6 +40,8 @@ bool asteroid_ethernet_parse(const uint8_t *frame, uint32_t length,
         if (length < ASTEROID_NET_VLAN_HEADER_SIZE) return false;
         uint16_t tag = read_be16(frame + 14U);
         parsed->vlan_id = (uint16_t)(tag & 0x0FFFU);
+        /* VID 4095 is reserved and must not enter policy evaluation. */
+        if (parsed->vlan_id == 0x0FFFU) return false;
         ether_type = read_be16(frame + 16U);
         offset = ASTEROID_NET_VLAN_HEADER_SIZE;
         parsed->tagged = true;
