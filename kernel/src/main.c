@@ -908,7 +908,7 @@ void kmain(void) {
         halt_forever();
     }
     release_text[release_read] = '\0';
-    if (release_text[0] != 'A' || release_text[1] != 'S') {
+    if (release_text[0] != 'O' || release_text[1] != 'R') {
         asteroid_serial_write("ASTEROID OS: VFS_CONTENT_FAILED\r\n");
         halt_forever();
     }
@@ -951,7 +951,7 @@ void kmain(void) {
     if (!asteroid_vfs_read("/etc/asteroid-release", 0, partial_text,
                            sizeof(partial_text), &partial_read) ||
         partial_read != sizeof(partial_text) ||
-        partial_text[0] != 'A' || partial_text[1] != 'S' ||
+        partial_text[0] != 'O' || partial_text[1] != 'R' ||
         asteroid_vfs_stat("/etc/../etc/asteroid-release", &release_stat) ||
         asteroid_vfs_stat("/not-present", &release_stat)) {
         asteroid_serial_write("ASTEROID OS: VFS_PATH_OR_BOUNDS_FAILED\r\n");
