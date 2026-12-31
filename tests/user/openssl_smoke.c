@@ -168,6 +168,30 @@ static int trusted_time_snapshot_tests(void) {
     if (asteroid_trusted_time_snapshot_accept(&snapshot, &sample,
             1200U, UINT64_MAX) != -22)
         return 0;
+
+    asteroid_trusted_time_snapshot_t corrupted = snapshot;
+    memset(corrupted.server_key_id, 0, sizeof(corrupted.server_key_id));
+    if (asteroid_trusted_time_snapshot_get(&corrupted, 1200U,
+            10000U, &now) != -11)
+        return 0;
+
+    corrupted = snapshot;
+    corrupted.authenticated = 2U;
+    if (asteroid_trusted_time_snapshot_accept(&corrupted, &sample,
+            1200U, 60000U) != -22)
+        return 0;
+
+    corrupted = snapshot;
+    corrupted.generation = UINT64_MAX;
+    if (asteroid_trusted_time_snapshot_accept(&corrupted, &sample,
+            1200U, 60000U) != -75)
+        return 0;
+
+    corrupted = snapshot;
+    corrupted.source_count = 2U;
+    if (asteroid_trusted_time_snapshot_get(&corrupted, 1200U,
+            10000U, &now) != -11)
+        return 0;
     return 1;
 }
 
