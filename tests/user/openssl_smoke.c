@@ -683,6 +683,29 @@ static int trusted_x509_policy_tests(void) {
     if (asteroid_x509_verify_server(store, leaf, NULL, "asteroid.test",
             &snapshot, 10000U) != 0)
         goto cleanup;
+
+    /* Direct X.509 entry-point validation must reject malformed policy input. */
+    char oversized_x509_hostname[255];
+    memset(oversized_x509_hostname, 'a', sizeof(oversized_x509_hostname) - 1U);
+    oversized_x509_hostname[sizeof(oversized_x509_hostname) - 1U] = '\\0';
+    if (asteroid_x509_verify_server(NULL, leaf, NULL, "asteroid.test",
+            &snapshot, 10000U) != -22 ||
+        asteroid_x509_verify_server(store, NULL, NULL, "asteroid.test",
+            &snapshot, 10000U) != -22 ||
+        asteroid_x509_verify_server(store, leaf, NULL, NULL,
+            &snapshot, 10000U) != -22 ||
+        asteroid_x509_verify_server(store, leaf, NULL, "",
+            &snapshot, 10000U) != -22 ||
+        asteroid_x509_verify_server(store, leaf, NULL, oversized_x509_hostname,
+            &snapshot, 10000U) != -22 ||
+        asteroid_x509_verify_server(store, leaf, NULL, "asteroid.test",
+            NULL, 10000U) != -22 ||
+        asteroid_x509_verify_server(store, leaf, NULL, "asteroid.test",
+            &snapshot, 0U) != -22) {
+        OPENSSL_cleanse(oversized_x509_hostname, sizeof(oversized_x509_hostname));
+        goto cleanup;
+    }
+    OPENSSL_cleanse(oversized_x509_hostname, sizeof(oversized_x509_hostname));
     failure_stage = 10;
     if (!mldsa65_certificate_authentication_tests(&snapshot))
         goto cleanup;
