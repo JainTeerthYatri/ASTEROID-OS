@@ -5,6 +5,12 @@
 
 #define ASTEROID_TIME_DRIFT_DENOMINATOR 1000U /* conservative 1000 ppm budget */
 
+static int trusted_time_key_id_valid(const uint8_t key_id[32]) {
+    uint8_t aggregate = 0U;
+    for (size_t i = 0U; i < 32U; ++i) aggregate |= key_id[i];
+    return aggregate != 0U;
+}
+
 static uint64_t trusted_time_drift_bound(uint64_t elapsed_seconds) {
     uint64_t drift = elapsed_seconds / ASTEROID_TIME_DRIFT_DENOMINATOR;
     if ((elapsed_seconds % ASTEROID_TIME_DRIFT_DENOMINATOR) != 0U)
@@ -42,6 +48,9 @@ int32_t asteroid_trusted_time_snapshot_accept(
     if (snapshot->authenticated > 1U ||
         (snapshot->authenticated == 0U && snapshot->generation != 0U))
         return -22;
+    if (snapshot->authenticated == 1U &&
+        !trusted_time_key_id_valid(snapshot->server_key_id))
+        return -34;
     if (snapshot->authenticated == 1U &&
         snapshot->generation == UINT64_MAX)
         return -75; /* EOVERFLOW: preserve strict generation monotonicity. */
@@ -134,6 +143,7 @@ int32_t asteroid_trusted_time_snapshot_get(
     asteroid_trusted_time_now_t *now) {
     if (snapshot == NULL || now == NULL ||
         snapshot->authenticated != 1U ||
+        !trusted_time_key_id_valid(snapshot->server_key_id) ||
         snapshot->source_count < 3U ||
         snapshot->source_count > ASTEROID_ROUGHTIME_MAX_SERVERS ||
         snapshot->uncertainty_seconds == 0U ||
