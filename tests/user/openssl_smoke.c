@@ -211,6 +211,52 @@ static int openssl_cleanse_zeroing_tests(void) {
     return nonzero == 0U;
 }
 
+static int tls_peer_policy_input_tests(
+    X509_STORE *store, const asteroid_trusted_time_snapshot_t *snapshot) {
+    SSL_CTX *context = SSL_CTX_new(TLS_client_method());
+    SSL *ssl = context != NULL ? SSL_new(context) : NULL;
+    char oversized_hostname[255];
+    asteroid_tls_peer_policy_t policy = {
+        store, snapshot, "asteroid.test", 10000U
+    };
+    int ok = 0;
+    memset(oversized_hostname, 'a', sizeof(oversized_hostname) - 1U);
+    oversized_hostname[sizeof(oversized_hostname) - 1U] = '\\0';
+
+    if (ssl == NULL ||
+        asteroid_tls_stream_set_peer_policy(NULL, &policy) != -22 ||
+        asteroid_tls_stream_set_peer_policy(ssl, NULL) != -22)
+        goto cleanup;
+    policy.trust_store = NULL;
+    if (asteroid_tls_stream_set_peer_policy(ssl, &policy) != -22)
+        goto cleanup;
+    policy.trust_store = store;
+    policy.trusted_time = NULL;
+    if (asteroid_tls_stream_set_peer_policy(ssl, &policy) != -22)
+        goto cleanup;
+    policy.trusted_time = snapshot;
+    policy.hostname = NULL;
+    if (asteroid_tls_stream_set_peer_policy(ssl, &policy) != -22)
+        goto cleanup;
+    policy.hostname = "";
+    if (asteroid_tls_stream_set_peer_policy(ssl, &policy) != -22)
+        goto cleanup;
+    policy.hostname = oversized_hostname;
+    if (asteroid_tls_stream_set_peer_policy(ssl, &policy) != -22)
+        goto cleanup;
+    policy.hostname = "asteroid.test";
+    policy.maximum_uncertainty_milliseconds = 0U;
+    if (asteroid_tls_stream_set_peer_policy(ssl, &policy) != -22)
+        goto cleanup;
+    ok = 1;
+
+cleanup:
+    SSL_free(ssl);
+    SSL_CTX_free(context);
+    OPENSSL_cleanse(oversized_hostname, sizeof(oversized_hostname));
+    return ok;
+}
+
 static int tls_connect_with_performance_bound(SSL *ssl) {
     uint64_t start = asteroid_test_ticks();
     int result = SSL_connect(ssl);
@@ -625,6 +671,9 @@ static int trusted_x509_policy_tests(void) {
         goto cleanup;
     failure_stage = 10;
     if (!mldsa65_certificate_authentication_tests(&snapshot))
+        goto cleanup;
+    failure_stage = 12;
+    if (!tls_peer_policy_input_tests(store, &snapshot))
         goto cleanup;
     failure_stage = 5;
     if (!tls_ring3_bio_e2e_tests(store, &snapshot))
