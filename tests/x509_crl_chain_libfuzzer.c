@@ -66,11 +66,13 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
         if (context != NULL) {
             if (X509_STORE_CTX_init(context, store, trusted_leaf, NULL) == 1) {
                 X509_VERIFY_PARAM *param = X509_STORE_CTX_get0_param(context);
-                if (param != NULL &&
-                    X509_VERIFY_PARAM_set1_host(
-                        param, "asteroid.test", 0U) == 1 &&
-                    X509_VERIFY_PARAM_set_auth_level(param, 1) == 1) {
-                    (void)X509_verify_cert(context);
+                if (param != NULL) {
+                    X509_VERIFY_PARAM_set_auth_level(param, 1);
+                    if (X509_VERIFY_PARAM_get_auth_level(param) == 1 &&
+                        X509_VERIFY_PARAM_set1_host(
+                            param, "asteroid.test", 0U) == 1) {
+                        (void)X509_verify_cert(context);
+                    }
                 }
             }
             X509_STORE_CTX_free(context);
