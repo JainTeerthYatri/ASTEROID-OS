@@ -1001,6 +1001,11 @@ static int roughtime_consensus_tests(void) {
     measurements[1].midpoint_utc_seconds=1900000000ULL;
     if (asteroid_roughtime_consensus(measurements,6U,servers,3U,server_order,120U,&combined)!=-34)
         return 0;
+    /* Reverse the disjoint pair: overlap validation must be symmetric. */
+    measurements[0].midpoint_utc_seconds=1900000000ULL;
+    measurements[1].midpoint_utc_seconds=1900000100ULL;
+    if (asteroid_roughtime_consensus(measurements,6U,servers,3U,server_order,120U,&combined)!=-34)
+        return 0;
     measurements[0].midpoint_utc_seconds=1900000000ULL;
     measurements[1].midpoint_utc_seconds=1900000001ULL;
     measurements[2].radius_seconds=0U;
