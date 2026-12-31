@@ -169,6 +169,15 @@ int main(void) {
     assert(stats.malformed_network == 1U);
     assert(asteroid_netbuf_in_use() == 0U);
 
+    const uint8_t destination_mac[6] = {0x02U,0xAAU,0xBBU,0xCCU,0xDDU,0xEEU};
+    const uint8_t destination_ip[4] = {192U,168U,1U,2U};
+    assert(asteroid_firewall_add_ipv4_rule(ASTEROID_FIREWALL_EGRESS,
+        0xC0A8010AU, 0xFFFFFFFFU, 0xC0A80102U, 0xFFFFFFFFU,
+        99U, 0U, 0U, ASTEROID_FIREWALL_ALLOW));
+    assert(asteroid_net_send_ipv4(destination_mac, destination_ip,
+                                  99U, 0, 0U) == 0);
+    assert(tx_count == 2U);
+
     puts("ASTEROID network ingress/egress firewall path tests: PASS");
     return 0;
 }

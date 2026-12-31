@@ -270,7 +270,8 @@ static bool send_ipv4_packet(const uint8_t destination_mac[6],
                              const uint8_t destination_ip[4],
                              uint8_t protocol, const uint8_t *payload,
                              uint32_t payload_length) {
-    if (payload == 0 || payload_length > ASTEROID_NET_FRAME_MAX -
+    if ((payload_length != 0U && payload == 0) ||
+        payload_length > ASTEROID_NET_FRAME_MAX -
         14U - IPV4_HEADER_SIZE) return false;
     uint32_t total = IPV4_HEADER_SIZE + payload_length;
     uint8_t frame[ASTEROID_NET_FRAME_MAX] = {0};
