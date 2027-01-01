@@ -77,17 +77,19 @@ class Peer:
             raise ValueError("unexpected Ed25519 signature length")
         return result.stdout
 
-    def response(self, request):
+    def response(self, request, midpoint=None, radius=3, mint=None, maxt=None):
         if len(request) != 1036 or request[:8] != MAGIC:
             raise ValueError("invalid request frame")
         if request[56:88] != hashlib.sha512(b"\xff" + self.root_public).digest()[:32]:
             raise ValueError("request selected a different pinned server")
         nonce = request[88:120]
-        midpoint = int(time.time())
+        midpoint = int(time.time()) if midpoint is None else midpoint
+        mint = max(1, midpoint - 3600) if mint is None else mint
+        maxt = midpoint + 3600 if maxt is None else maxt
         root_hash = hashlib.sha512(b"\x00" + request).digest()[:32]
         srep = map_message([
             (0x00524556, u32(1)),
-            (0x49444152, u32(3)),
+            (0x49444152, u32(radius)),
             (0x5044494D, u64(midpoint)),
             (0x53524556, u32(1)),
             (0x544F4F52, root_hash),
@@ -100,8 +102,8 @@ class Peer:
         delegated_public = delegated_der[-32:]
         dele = map_message([
             (0x4B425550, delegated_public),
-            (0x544E494D, u64(max(1, midpoint - 3600))),
-            (0x5458414D, u64(midpoint + 3600)),
+            (0x544E494D, u64(mint)),
+            (0x5458414D, u64(maxt)),
         ])
         delegation_signature = self._sign(self.root_pem, DELEGATION_CONTEXT, dele)
         cert = map_message([
