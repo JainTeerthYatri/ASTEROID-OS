@@ -1,15 +1,15 @@
-# ASTEROID OS resource and storage budget
+# ORBITRON OS resource and storage budget
 
 ## Hard storage target
 
-The installed base ASTEROID OS system must fit within **12 GB maximum**. For engineering accounting, use a conservative cap of **12,288 MiB** for the complete base-system partition footprint. This is a product requirement, not a claim about the current prototype.
+The installed base ORBITRON OS system must fit within **12 GB maximum**. For engineering accounting, use a conservative cap of **12,288 MiB** for the complete base-system partition footprint. This is a product requirement, not a claim about the current prototype.
 
 The cap applies to the complete installed operating-system experience: boot files, kernel, core userland, required system services, essential drivers, desktop shell, built-in utilities, recovery components, and required compatibility/runtime components.
 
 ## Minimum hardware and memory targets
 
 - Minimum supported system memory: **8 GB RAM**.
-- Minimum supported system storage: **64 GB**.
+- Minimum supported system storage: **12 GB** (the approved maximum base-installation target; actual free space required for installation will be specified separately).
 - The baseline must support integrated graphics; dedicated GPUs are optional accelerators, not a requirement to boot or use the core OS.
 - Support both local and cloud AI workflows. Local model weights and datasets remain optional user-managed downloads and are not included in the base installation.
 - Working engineering target for the core console OS at idle: **500 MiB RAM or less**, with no desktop compositor, game, or AI model loaded. This is a target to measure, not a current benchmark or guarantee.
