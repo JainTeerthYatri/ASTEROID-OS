@@ -76,5 +76,31 @@ def main():
             print(f"ROUGHTIME_SIGNED_BOUNDARY_{name.upper().replace('-', '_')}_OK")
         print("ROUGHTIME_SIGNED_DELEGATED_VALIDITY_BOUNDARIES_OK")
 
+        # Deterministic mutation campaign against the production parser/verifier.
+        # The goal is crash-safety and bounded-input handling, not acceptance.
+        import random
+        rng = random.Random(0x0B17_2027)
+        mutations = 512
+        for iteration in range(mutations):
+            mutated = bytearray(peer.response(request_bytes, midpoint=10000, radius=5,
+                                              mint=9990, maxt=10010))
+            edits = 1 + (iteration % 4)
+            for _ in range(edits):
+                position = rng.randrange(len(mutated))
+                mutated[position] ^= 1 << rng.randrange(8)
+            if iteration % 8 == 0:
+                mutated = mutated[:rng.randrange(0, len(mutated) + 1)]
+            elif iteration % 8 == 1:
+                mutated.extend(rng.randbytes(rng.randrange(1, 17)))
+            packet = (ctypes.c_uint8 * max(1, len(mutated)))()
+            if mutated:
+                ctypes.memmove(packet, bytes(mutated), len(mutated))
+            sample = Sample()
+            verifier.asteroid_roughtime_verify_response(
+                request, request_length.value, packet, len(mutated),
+                nonce, pinned, 30, ctypes.byref(sample)
+            )
+        print(f"ROUGHTIME_MUTATION_CRASH_SAFETY_{mutations}_CASES_OK")
+
 if __name__ == "__main__":
     main()
