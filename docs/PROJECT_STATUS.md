@@ -77,7 +77,6 @@ The two owner-approved boot and desktop visual designs are final product require
 ## Hardware and resource targets
 
 - Minimum RAM target: **8 GB**.
-- Minimum storage target: not separately specified; maximum base installation target: **12 GB**.
 - Maximum base installation target: **12 GB**.
 
 These are engineering targets, not measured guarantees or current benchmarks.
