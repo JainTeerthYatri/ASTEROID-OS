@@ -9,7 +9,7 @@ The cap applies to the complete installed operating-system experience: boot file
 ## Minimum hardware and memory targets
 
 - Minimum supported system memory: **8 GB RAM**.
-- Minimum supported system storage: **12 GB** (the approved maximum base-installation target; actual free space required for installation will be specified separately).
+- Minimum supported physical drive capacity: **not yet specified**. The installed base OS must remain within the separate **12 GB maximum** footprint.
 - The baseline must support integrated graphics; dedicated GPUs are optional accelerators, not a requirement to boot or use the core OS.
 - Support both local and cloud AI workflows. Local model weights and datasets remain optional user-managed downloads and are not included in the base installation.
 - Working engineering target for the core console OS at idle: **500 MiB RAM or less**, with no desktop compositor, game, or AI model loaded. This is a target to measure, not a current benchmark or guarantee.
