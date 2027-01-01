@@ -29,7 +29,7 @@ The ATA PIO LBA28 driver and ASTFS are prototypes validated against a QEMU virtu
 - Architecture: x86-64
 - Kernel languages: C and x86-64 Assembly
 - Bootloader: Limine
-- Minimum hardware target: 8 GB RAM and 64 GB storage
+- Minimum hardware target: 8 GB RAM
 - Maximum base-installation target: 12 GB
 
 These are engineering targets, not measured guarantees or current benchmarks.
