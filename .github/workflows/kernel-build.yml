@@ -30,6 +30,10 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y build-essential gcc-x86-64-linux-gnu binutils-x86-64-linux-gnu make git curl xorriso qemu-system-x86 perl gnutls-bin clang
 
+      - name: Verify signed Roughtime delegated-key validity boundaries
+        run: |
+          python3 tools/crypto/roughtime-validity-boundary-test.py
+
       - name: Fetch official Limine protocol headers
         run: |
           git init kernel/limine-protocol
