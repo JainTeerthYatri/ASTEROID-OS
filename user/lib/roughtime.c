@@ -344,7 +344,11 @@ int32_t asteroid_roughtime_verify_response(
         return -74;
     uint64_t minimum_time = rt_read_le64(mint->data);
     uint64_t maximum_time = rt_read_le64(maxt->data);
-    if (minimum_time > midpoint || midpoint > maximum_time)
+    /* The delegated key must cover the complete authenticated time interval,
+       not only its midpoint; otherwise uncertainty can cross key expiry. */
+    uint64_t earliest_time = midpoint - (uint64_t)radius;
+    uint64_t latest_time = midpoint + (uint64_t)radius;
+    if (minimum_time > earliest_time || latest_time > maximum_time)
         return -74;
 
     static const char delegation_context[] =
