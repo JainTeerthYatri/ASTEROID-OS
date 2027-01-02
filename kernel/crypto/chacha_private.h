@@ -216,6 +216,31 @@ chacha_encrypt_bytes(chacha_ctx *x,const u8 *m,u8 *c,u32 bytes)
       }
       x->input[12] = j12;
       x->input[13] = j13;
+      /* Erase block-function temporaries: in KEYSTREAM_ONLY mode these
+         registers contain raw keystream used to derive the next DRBG key. */
+#define CHACHA_WIPE_WORD(word) do { volatile u32 *wipe_word = &(word); \
+                                   *wipe_word = 0U; } while (0)
+      CHACHA_WIPE_WORD(x0); CHACHA_WIPE_WORD(x1);
+      CHACHA_WIPE_WORD(x2); CHACHA_WIPE_WORD(x3);
+      CHACHA_WIPE_WORD(x4); CHACHA_WIPE_WORD(x5);
+      CHACHA_WIPE_WORD(x6); CHACHA_WIPE_WORD(x7);
+      CHACHA_WIPE_WORD(x8); CHACHA_WIPE_WORD(x9);
+      CHACHA_WIPE_WORD(x10); CHACHA_WIPE_WORD(x11);
+      CHACHA_WIPE_WORD(x12); CHACHA_WIPE_WORD(x13);
+      CHACHA_WIPE_WORD(x14); CHACHA_WIPE_WORD(x15);
+      CHACHA_WIPE_WORD(j0); CHACHA_WIPE_WORD(j1);
+      CHACHA_WIPE_WORD(j2); CHACHA_WIPE_WORD(j3);
+      CHACHA_WIPE_WORD(j4); CHACHA_WIPE_WORD(j5);
+      CHACHA_WIPE_WORD(j6); CHACHA_WIPE_WORD(j7);
+      CHACHA_WIPE_WORD(j8); CHACHA_WIPE_WORD(j9);
+      CHACHA_WIPE_WORD(j10); CHACHA_WIPE_WORD(j11);
+      CHACHA_WIPE_WORD(j12); CHACHA_WIPE_WORD(j13);
+      CHACHA_WIPE_WORD(j14); CHACHA_WIPE_WORD(j15);
+      for (i = 0; i < sizeof(tmp); ++i) {
+        volatile u8 *wipe_byte = &tmp[i];
+        *wipe_byte = 0U;
+      }
+#undef CHACHA_WIPE_WORD
       return;
     }
     bytes -= 64;
