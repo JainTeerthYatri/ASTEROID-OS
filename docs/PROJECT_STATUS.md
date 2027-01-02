@@ -1,6 +1,6 @@
 # ORBITRON OS — Project Status
 
-**Last audited:** 31 December 2026  
+**Last audited:** 2 January 2027  
 **Development branch:** `management-ORBITRON-OS`  
 **Stable branch:** `main` (promoted after Stage 4B review)  
 **Backup branch:** `backup-ORBITRON-OS` (synchronized with the promoted stable commit)
@@ -13,7 +13,7 @@ Stage 4F.9.7 has a separate GnuTLS 3.8.3 TLS 1.3 echo peer interoperating with t
 
 Latest verification — 1 January 2027: commit `972567026dee9062dbda46bcc3c5fc3b6ec71044` requires the complete authenticated Roughtime interval (midpoint ± radius) to remain within the delegated key validity bounds. Boot Pipeline run `53154357830` passed all steps, including the Roughtime and X.509/CRL sanitizer fuzz campaigns, graphics, memory, PCI, network/firewall, TCP, trusted-time, production kernel build, QEMU boot checks, and artifact upload. CodeQL run `53154357871` and OpenSSL Freestanding Port Probe run `53154357869` also passed.
 
-Production qualification remains open: public Roughtime endpoint and trust-anchor provisioning, persistent anti-rollback, physical entropy qualification, longer-duration/continuous fuzzing beyond the bounded CI campaigns, latency/throughput and packet-loss benchmarks, private-key lifecycle/erasure review, and external cryptographic review. No FIPS validation or production quantum-safe guarantee is claimed.
+Latest verification — 2 January 2027: commits `9909277`, `945342c`, `aadc6b0`, and `38f7756` added configurable Ed25519-signed Roughtime responses, five production-verifier delegated-key validity-boundary cases, the Boot Pipeline regression step, and host OpenSSL development headers. Boot Pipeline run `53160967908` (#1288) and CodeQL run `53160967911` (#909) passed on `38f775681be374444dd41e1e4cacb5958abd26e6`. Commit `e452a903ad441d5778f87eb67e874599e3667127` added a deterministic 512-case Roughtime response mutation campaign; commit `28912d1654487e9216138e09fbd54b050dc34738` wired it into the Boot Pipeline. Boot Pipeline run `53163052851` (#1290) and CodeQL run `53163052773` (#911) passed. The mutation campaign is bounded crash-safety coverage, not a substitute for continuous coverage-guided fuzzing or independent protocol review.\n\nProduction qualification remains open: public Roughtime endpoint and trust-anchor provisioning, persistent anti-rollback, physical entropy qualification, longer-duration/continuous fuzzing beyond the bounded CI campaigns, latency/throughput and packet-loss benchmarks, private-key lifecycle/erasure review, and external cryptographic review. No FIPS validation or production quantum-safe guarantee is claimed.
 
 ### Latest security and integration audit — 25 December 2026
 
